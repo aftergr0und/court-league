@@ -580,7 +580,7 @@
     var top = '<section class="card"><div class="arow"><h2 class="grow">상점</h2>' + (cur != null ? '<span class="muted" style="font-size:.85rem">재화</span><span class="money">' + cur + '</span>' : '') + (myEffort() != null ? '<span class="muted" style="font-size:.85rem;margin-left:8px">노력</span><span class="eff">' + myEffort() + '</span>' : '') + '</div>' +
       '<div class="arow shop-bar"><span class="grow">다음 초기화까지 <b class="cd" id="shop-cd">' + fmtCd(shopRemainingMs()) + '</b></span>' +
       '<button type="button" class="btn small' + (armR ? ' danger' : '') + '" data-act="shop-reroll"' + (poorR ? ' disabled' : '') + '>' + (armR ? '한 번 더 눌러 새로고침 (' + sh.rerollCost + ' 재화)' : '새로고침 (' + sh.rerollCost + ' 재화)') + '</button></div>' +
-      '<p class="muted" style="font-size:.85rem">30분마다 목록이 바뀌어요. 산 선수는 <a href="#team">선수단</a>에서 포지션에 배치할 수 있어요.</p></section>';
+      '<p class="muted" style="font-size:.85rem">10분마다 목록이 바뀌어요. 산 선수는 <a href="#team">선수단</a>에서 포지션에 배치할 수 있어요.</p></section>';
     view.innerHTML = top + '<div class="shop-grid">' + sh.slots.map(function (s) { return shopCardHtml(s, cur); }).join('') + '</div>';
   }
   // 카운트다운(1초마다 숫자만 바꾸고, 0이 되면 상점을 다시 불러와요)

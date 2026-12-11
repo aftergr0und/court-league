@@ -36,7 +36,7 @@ test('상점 생성: 같은 사용자·구간·새로고침·슬롯이면 항상
   assert.notEqual(JSON.stringify(gen('p_a', 100, 0, 4)), base, '슬롯마다 다른 선수');
 });
 
-test('상점 구간: 30분 경계에서 바뀌고 다음 초기화 시각이 정확하다', () => {
+test('상점 구간: 주기 경계에서 바뀌고 다음 초기화 시각이 정확하다', () => {
   const w0 = 56000;
   const t0 = w0 * SH.periodMs;
   assert.equal(shop.stateOf(null, t0).window, w0);
