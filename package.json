@@ -4,12 +4,13 @@
   "description": "코트 리그: 소규모 모임을 위한 배구 매니저 시뮬레이션 + ELO 티어 경쟁 앱 (의존성 없음)",
   "private": true,
   "license": "UNLICENSED",
-  "main": "src/server.js",
+  "main": "src/start.js",
   "scripts": {
-    "start": "node src/server.js",
-    "dev": "node --watch src/server.js",
+    "start": "node src/start.js",
+    "dev": "node --watch src/start.js",
     "test": "node --test \"test/*.test.js\"",
-    "reset-records": "node scripts/reset-records.js"
+    "reset-records": "node scripts/reset-records.js",
+    "cloud-upload": "node --env-file=.env scripts/cloud-upload.js"
   },
   "engines": {
     "node": ">=22"
