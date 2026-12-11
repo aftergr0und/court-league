@@ -110,7 +110,7 @@ function tryDump(ctx, team, setter, from, setMs, quality) {
   if (!D || quality !== 'perfect' || !cfg.launch.dump) return null;
   const opp = findAll(ctx, 1 - team, 'canReceive');
   if (!opp.length || opp.some((p) => Math.abs(p.x - cfg.court.netX) < D.oppMinDepth)) return null;
-  const chance = (D.base + D.perAttack * setter.stats.attack) * tacticOf(ctx, team, 'dumpMul', 1) * (traitOf(ctx, setter, 'dumpMul') || 1); // 특성: 트릭스터
+  const chance = (D.base + D.perAttack * (setter.eff || setter.stats).attack) * tacticOf(ctx, team, 'dumpMul', 1) * (traitOf(ctx, setter, 'dumpMul') || 1); // 특성: 트릭스터
   if (!ctx.rng.chance(Math.min(0.5, chance))) return null;
   // 세터가 살짝 뛰어올라 네트보다 높은 곳(D.height)에서 밀어 넣어요.
   const shot = launch(ctx, { by: setter, from: { x: from.x, y: Math.max(from.y, D.height || 0) }, tMs: setMs, typeKey: 'dump', kind: 'dump', depthRange: D.depth });
@@ -133,7 +133,7 @@ function tryQuick(ctx, team, fromMs, setMs, quality) {
   const plan = planMove(atker, spot, fromMs, cfg.roles[atker.pos].reactionMs);
   // 빠른 토스가 타점에 닿기 전에 도약 준비(spikeApproachMs)를 마치고, 토스보다 leadMs 먼저 자리를 잡아야 해요.
   if (plan.arriveMs > setMs - (Q.leadMs || 0)) return false;
-  const f = clamp((atker.stats.speed - cfg.stats.min) / (cfg.stats.max - cfg.stats.min), 0, 1);
+  const f = clamp(((atker.eff || atker.stats).speed - cfg.stats.min) / (cfg.stats.max - cfg.stats.min), 0, 1);
   const setter = findRole(ctx, team, 'canSet');
   const chance = (style ? style.chance : Q.chance[0] + (Q.chance[1] - Q.chance[0]) * f) * tacticOf(ctx, team, 'quickMul', 1) * (traitOf(ctx, setter, 'quickMul') || 1); // 특성: 플레이메이커
   return ctx.rng.chance(Math.min(style ? 0.97 : 0.85, chance));

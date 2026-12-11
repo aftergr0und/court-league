@@ -7,6 +7,7 @@ const path = require('node:path');
 const { createApp } = require('../src/server');
 const cfg = require('../src/config');
 const shop = require('../src/shop');
+const { Rng } = require('../src/volley/rng');
 const athletes = require('../src/athletes');
 const progression = require('../src/progression');
 const volley = require('../src/volley');
@@ -106,7 +107,7 @@ test('생성 규칙: 능력치는 등급 범위 안, 레벨은 START_LEVEL, 특�
       assert.ok(p.speed >= g.sub[0] && p.speed <= g.sub[1]);
       assert.ok(p.attack >= volley.balance.lowAttack[0] && p.attack <= volley.balance.lowAttack[1]);
     }
-    if (s.position === 'WS') { assert.ok(p.attack >= g.main[0] && p.attack <= g.main[1]); assert.ok(p.penetration >= g.pen[0] && p.penetration <= g.pen[1]); assert.ok(['power', 'allround', 'tempo'].includes(s.wsStyle)); }
+    if (s.position === 'WS') { assert.ok(p.attack >= g.main[0] && p.attack <= g.main[1]); assert.ok((p.penetration >= g.pen[0] && p.penetration <= g.pen[1]) || (g.penRare || []).some(([v]) => v === p.penetration)); assert.ok(['power', 'allround', 'tempo'].includes(s.wsStyle)); }
     else assert.equal(s.wsStyle, null);
     total[s.grade] += 1;
     if (s.traitKey) {
@@ -390,6 +391,12 @@ test('방출: 덱 선수는 안 되고, 환급(gradeBase×0.3)을 받으며, 선
     assert.equal(r.json.currency, before + refund);
     assert.equal(r.json.transaction.kind, 'athlete_release');
     assert.equal(r.json.transaction.amount, refund);
+    assert.equal(bought.releaseEffort, 79, 'Lv10 선수(경험치 0) 방출 노력');
+    assert.equal(r.json.effortGained, 79);
+    assert.equal(r.json.effort, 79);
+    assert.equal(r.json.effortTransaction.unit, 'effort');
+    assert.equal(r.json.effortTransaction.kind, 'athlete_release_effort');
+    assert.equal(userOf(t.app, u.id).effort, 79);
     const row = t.app.store.data.athletes.find((x) => x.id === bought.id);
     assert.ok(row, '선수 기록은 지우지 않음');
     assert.equal(row.ownerId, null);
@@ -446,7 +453,10 @@ test('GET /api/traits: 전체 카탈로그(key·label·desc·step·kind·pos)를
     assert.equal(r.status, 200);
     assert.equal(r.json.traits.length, Object.keys(T).length);
     const s1 = r.json.traits.find((x) => x.key === 's1_power');
-    assert.deepEqual(s1, { key: 's1_power', label: T.s1_power.label, desc: T.s1_power.desc, step: 1, kind: 'stat', pos: T.s1_power.pos });
+    assert.deepEqual(s1, Object.assign({ key: 's1_power', label: T.s1_power.label, desc: T.s1_power.desc, step: 1, kind: 'stat', pos: T.s1_power.pos }, T.s1_power.statBonus ? { statBonus: T.s1_power.statBonus } : {}));
+    for (const x of r.json.traits) for (const f of ['cdMs', 'firstMs', 'durationMs']) assert.equal(x[f], T[x.key][f] == null ? undefined : T[x.key][f], x.key + ' ' + f);
+    const sky = r.json.traits.find((x) => x.key === 'sky_spike');
+    if (T.sky_spike.cdMs != null) assert.equal(sky.cdMs, T.sky_spike.cdMs);
     assert.equal(r.json.traits.find((x) => x.key === 'sky_spike').step, 4);
   } finally { await t.close(); }
 });
@@ -621,6 +631,55 @@ test('S 풀이 비어 있으면 S 슬롯은 A급으로 나온다(서버 기본�
       t.clock.t = w * SH.periodMs;
       const s = (await t.call('GET', '/api/shop', { token: u.token })).json;
       assert.ok(s.slots.every((x) => x.grade !== 'S'));
+    }
+  } finally { await t.close(); }
+});
+
+
+test('상점 관통력: A급 윙스파이커만 약 8% 확률로 관통 3(penRare), B급은 3이 없다', () => {
+  const c = { A: { n: 0, three: 0 }, B: { n: 0, three: 0 } };
+  for (let i = 0; i < 40000; i++) {
+    const rng = new Rng(i + 1);
+    for (const grade of ['A', 'B']) {
+      const st = shop.rollStats(rng, 'WS', grade);
+      c[grade].n += 1;
+      if (st.penetration === 3) c[grade].three += 1;
+    }
+  }
+  const rate = c.A.three / c.A.n;
+  assert.ok(rate > 0.06 && rate < 0.10, 'A급 관통 3 비율 ' + rate);
+  assert.equal(c.B.three, 0);
+});
+
+test('노력: 방출 노력 공식(Lv10 약 79, Lv30 약 526)과 경험치 포함, 미보유 effort는 0', () => {
+  const economy = require('../src/economy');
+  assert.equal(economy.releaseEffort({ level: 10, exp: 0 }), 79);
+  assert.equal(economy.releaseEffort({ level: 30, exp: 0 }), 526);
+  assert.equal(economy.releaseEffort({ level: 1, exp: 80 }), 5);
+  const p = {};
+  assert.throws(() => economy.applyLedger(p, { unit: 'effort', amount: -1, kind: 'x', now: 1 }), (e) => e.code === 'insufficient_effort');
+  const tx = economy.applyLedger(p, { unit: 'effort', amount: 30, kind: 'x', now: 1 });
+  assert.equal(p.effort, 30); assert.equal(tx.unit, 'effort'); assert.equal(p.currency, undefined);
+});
+
+test('노력: 관리자 지급(unit:effort)·차감 거부, 리그 초기화는 effort 0', async () => {
+  const t = await boot();
+  try {
+    const u = await t.addUser('유저');
+    const g = await t.call('POST', `/api/admin/players/${u.id}/currency`, { admin: t.admin, body: { amount: 40, unit: 'effort' } });
+    assert.equal(g.status, 200);
+    assert.equal(g.json.player.effort, 40);
+    assert.equal(g.json.player.currency, cfg.ECONOMY.startCurrency, '재화는 그대로');
+    assert.equal(g.json.transaction.unit, 'effort');
+    const over = await t.call('POST', `/api/admin/players/${u.id}/currency`, { admin: t.admin, body: { amount: -99, unit: 'effort' } });
+    assert.equal(over.status, 409); assert.equal(over.json.code, 'insufficient_effort');
+    assert.equal((await t.call('GET', '/api/me', { token: u.token })).json.me.effort, 40);
+    const ov = (await t.call('GET', '/api/admin/overview', { admin: t.admin })).json;
+    assert.equal(ov.players.find((p) => p.id === u.id).effort, 40);
+    const { resetLeague } = require('../src/reset');
+    if (typeof resetLeague === 'function') {
+      resetLeague(t.app.store.data, { replayDir: null });
+      assert.equal(t.app.store.data.players.find((p) => p.id === u.id).effort, 0);
     }
   } finally { await t.close(); }
 });

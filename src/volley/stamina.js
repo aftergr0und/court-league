@@ -50,7 +50,7 @@ function recoverOnPenetration(ctx, p, tMs) {
 // 초당 회복 비율(최대 체력 대비). 방어력이 높을수록 빠릅니다.
 function regenRate(ctx, p) {
   const [lo, hi] = ctx.cfg.regen.ratePerSec;
-  const f = (p.stats.defense - ctx.cfg.stats.min) / (ctx.cfg.stats.max - ctx.cfg.stats.min);
+  const f = ((p.eff || p.stats).defense - ctx.cfg.stats.min) / (ctx.cfg.stats.max - ctx.cfg.stats.min);
   const T = p.trait && ctx.cfg.traits ? ctx.cfg.traits[p.trait] : null;
   return lerp(lo, hi, f) * (T && T.regenMul ? T.regenMul : 1); // 특성: 회복의 달인
 }

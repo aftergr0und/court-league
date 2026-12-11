@@ -62,6 +62,7 @@ function resetLeague(db, opts = {}) {
     p.lineup = ids;
     p.ownedAthleteIds = [ids.S, ids.L, ids.WS];
     p.currency = cfg.ECONOMY.startCurrency;
+    p.effort = 0;
     delete p.tactic;
     delete p.shop;
     summaryPlayers.push({ name: p.name, currency: p.currency, lineup: POS.map((k) => lineup[k].name) });

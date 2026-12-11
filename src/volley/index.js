@@ -14,6 +14,7 @@ module.exports = {
   hasAgility: players.hasAgility,
   hpMax: players.hpMax,
   speedMps: players.speedMps,
+  ampStat: players.ampStat,
   POSITIONS: players.POSITIONS,
   TACTICS: Object.keys(balance.teamTactics || {}),
 };

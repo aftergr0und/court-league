@@ -77,10 +77,12 @@ module.exports = {
     releaseRate: 0.3, // 방출하면 gradeBase × releaseRate 환급
     priceMax: 1000000, // S급 캐릭터 직접 가격 상한
   },
+  // 노력(v16): 경기 보상으로 받고 훈련·방출에 쓰는 재화.
+  EFFORT: { matchWin: 25, matchLoss: 15, releaseRate: 0.25, expPerEffort: 4 },
   TRAINING: {
-    // 선수 1명을 대상으로 재화를 내고 즉시 경험치를 지급하는 훈련 등급.
-    basic: { cost: 50, exp: 30 },
-    focused: { cost: 120, exp: 80 },
-    special: { cost: 250, exp: 180 },
+    // 선수 1명을 대상으로 노력을 내고 즉시 경험치를 지급하는 훈련 등급.
+    basic: { effort: 10, exp: 40 },
+    focused: { effort: 25, exp: 110 },
+    special: { effort: 50, exp: 240 },
   },
 };

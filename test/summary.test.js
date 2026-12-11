@@ -57,9 +57,11 @@ test('경기 결과 화면: 끝나기 전엔 미확정, 끝나면 승패·점수
       const s = (await t.call('GET', `/api/matches/${m.id}/summary`, { token: who.token })).json;
       assert.equal(s.finished, true);
       assert.equal(s.won, raw.winnerId === who.id);
-      const txSum = t.app.store.data.transactions.filter((x) => x.userId === who.id && x.matchId === m.id).reduce((a, x) => a + x.amount, 0);
+      const txSum = t.app.store.data.transactions.filter((x) => x.userId === who.id && x.matchId === m.id && x.unit !== 'effort').reduce((a, x) => a + x.amount, 0);
       assert.equal(s.reward, txSum);
       assert.ok(s.reward > 0);
+      assert.equal(s.effort, s.won ? cfg.EFFORT.matchWin : cfg.EFFORT.matchLoss);
+      assert.equal(s.opponentEffort, s.won ? cfg.EFFORT.matchLoss : cfg.EFFORT.matchWin);
       assert.equal(s.elo.delta > 0, s.won);
       assert.equal(s.players.length, 3);
       assert.deepEqual(s.players.map((p) => p.pos), ['S', 'L', 'WS']);
@@ -86,5 +88,7 @@ test('훈련 등급별 비용·경험치가 화면용 규칙(/api/state)에 그�
   try {
     const st = (await t.call('GET', '/api/state')).json;
     assert.deepEqual(st.rules.training, cfg.TRAINING);
+    assert.deepEqual(st.rules.training.basic, { effort: 10, exp: 40 });
+    assert.deepEqual(st.rules.effort, { matchWin: 25, matchLoss: 15, releaseRate: 0.25, expPerEffort: 4 });
   } finally { await t.close(); }
 });

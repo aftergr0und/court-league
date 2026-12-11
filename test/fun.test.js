@@ -82,7 +82,7 @@ test('역전의 흐름: 3점 이상 지던 팀이 페인트나 SMASH로 득점�
       // 흐름이 생긴 뒤 이 팀의 공격을 받은 첫 리시브 데미지는 dmgMul배(배율 1인 같은 경기와 비교)
       const a = ev.find((x) => x.t > e.t && x.type === 'touch' && x.action === 'receive' && x.dmg > 0 && x.p[0] !== String(e.team));
       const b = a && flat.events.find((x) => x.t === a.t && x.type === 'touch' && x.action === 'receive' && x.p === a.p);
-      if (a && b && b.dmg > 0) { assert.ok(Math.abs(a.dmg / b.dmg - C.dmgMul) < 0.03, a.dmg + ' / ' + b.dmg); boosted += 1; }
+      if (a && b && b.dmg > 0 && a.hp > 0 && a.dmg !== b.dmg) { /* v16: 체력이 바닥나 데미지가 잘린 경우, 흐름이 생기기 전에 발사된 공(데미지 동일)은 비교에서 뺌 */ assert.ok(Math.abs(a.dmg / b.dmg - C.dmgMul) < 0.03, a.dmg + ' / ' + b.dmg); boosted += 1; }
       break; // 같은 경기의 두 번째 흐름부터는 이후 진행이 달라져 비교하지 않아요
     }
   }

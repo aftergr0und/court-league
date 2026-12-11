@@ -35,11 +35,13 @@ test('능력치 범위는 0~200이며 경계값(0, 200)도 그대로 들어간�
   assert.deepEqual(b.stats, { defense: 200, speed: 0, attack: 200, penetration: 4 });
 });
 
-test('스피드가 높을수록 이동속도가 빠르다(70%~130%)', () => {
+test('스피드가 높을수록 이동속도가 빠르다(v16: 증폭 후 50%~150% 범위, 스피드 100에서 100%)', () => {
   const lo = V.speedMps({ speed: 0 });
   const hi = V.speedMps({ speed: 200 });
-  assert.ok(Math.abs(lo - bal.speed.baseMps * 0.7) < 1e-9);
-  assert.ok(Math.abs(hi - bal.speed.baseMps * 1.3) < 1e-9);
+  assert.ok(Math.abs(lo - bal.speed.baseMps * bal.speed.minMul) < 1e-9);
+  const fHi = V.ampStat('speed', 200) / bal.stats.max; // 증폭한 스피드(상한 300)가 200을 넘으면 범위를 넘어 달려요
+  assert.ok(Math.abs(hi - bal.speed.baseMps * (bal.speed.minMul + (bal.speed.maxMul - bal.speed.minMul) * fHi)) < 1e-9);
+  assert.ok(Math.abs(V.speedMps({ speed: 100 }) - bal.speed.baseMps) < 1e-9, '기준 능력치 100에서는 기본 속도 그대로');
   assert.ok(V.speedMps({ speed: 1 }) < V.speedMps({ speed: 199 }));
 });
 
@@ -166,7 +168,7 @@ test('리베로만 상시 회복하며 방어력이 높을수록 초당 회복�
   const ctx2 = newCtx(mk(200, 50, 50));
   const hi = stamina.regenRate(ctx2, ctx2.teams[0].byPos.L);
   assert.ok(Math.abs(lo - 0.015) < 1e-9);
-  assert.ok(Math.abs(hi - 0.03) < 1e-9);
+  assert.ok(Math.abs(hi - (0.015 + 0.015 * V.ampStat('defense', 200) / 200)) < 1e-9); // v16: 증폭한 방어력 기준
 
   const c = newCtx();
   const L = c.teams[0].byPos.L, WS = c.teams[0].byPos.WS;

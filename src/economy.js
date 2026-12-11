@@ -25,15 +25,17 @@ function computeReward({ scoreDiff, avgElo, won }, c = cfg.ECONOMY) {
 // amount: 양수(지급)·음수(차감) 모두 가능. allowNegative가 아니면 잔액이 0 밑으로 내려가는 요청을 거부합니다.
 function applyLedger(player, opts) {
   const amount = Math.round(Number(opts.amount) || 0);
-  const before = player.currency || 0;
+  const isEffort = opts.unit === 'effort';
+  const field = isEffort ? 'effort' : 'currency';
+  const before = player[field] || 0;
   const after = before + amount;
   if (!opts.allowNegative && after < 0) {
-    const err = new Error('재화가 부족해요.');
-    err.code = 'insufficient_funds';
+    const err = new Error(isEffort ? '노력이 부족해요.' : '재화가 부족해요.');
+    err.code = isEffort ? 'insufficient_effort' : 'insufficient_funds';
     throw err;
   }
-  player.currency = after;
-  return {
+  player[field] = after;
+  return Object.assign({
     userId: player.id,
     amount,
     kind: opts.kind,
@@ -43,7 +45,17 @@ function applyLedger(player, opts) {
     balanceBefore: before,
     balanceAfter: after,
     note: opts.note || null,
-  };
+  }, isEffort ? { unit: 'effort' } : {});
 }
 
-module.exports = { computeReward, applyLedger };
+// 방출 시 돌려받는 노력: round(총 경험치 × releaseRate / expPerEffort). 총 경험치 = Lv1부터 현재 레벨까지 필요 경험치 합 + 보유 경험치.
+function releaseEffort(athlete) {
+  const progression = require('./progression');
+  const lv = progression.clampLevel(athlete.level);
+  let total = Math.max(0, Number(athlete.exp) || 0);
+  for (let l = progression.MIN_LEVEL; l < lv; l++) total += progression.expToNext(l);
+  const E = cfg.EFFORT;
+  return Math.round(total * E.releaseRate / E.expPerEffort);
+}
+
+module.exports = { computeReward, applyLedger, releaseEffort };

@@ -133,11 +133,11 @@
     var h = location.hash.replace(/^#/, ''), i = h.indexOf('=');
     var name = i >= 0 ? h.slice(0, i) : h, id = i >= 0 ? decodeURIComponent(h.slice(i + 1)) : '';
     if (name === 'market') name = 'shop'; // 예전 주소
-    if (['ranking', 'match', 'shop', 'team', 'player', 'admin', 'watch'].indexOf(name) < 0) name = 'ranking';
+    if (['ranking', 'match', 'shop', 'team', 'player', 'traits', 'admin', 'watch'].indexOf(name) < 0) name = 'ranking';
     return { name: name, id: id };
   }
   function updateTabs(name) {
-    ['ranking', 'match', 'shop', 'team', 'player'].forEach(function (n) {
+    ['ranking', 'match', 'shop', 'team', 'player', 'traits'].forEach(function (n) {
       var a = $('#tab-' + n);
       if (n === name || (n === 'match' && name === 'watch')) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
@@ -165,6 +165,7 @@
       return;
     }
     if (v.name === 'match') return renderMatch();
+    if (v.name === 'traits') return renderTraits();
     if (v.name === 'shop') return renderShop();
     if (v.name === 'team') return renderTeam();
     if (v.name === 'player') return renderPlayer(v);
@@ -451,19 +452,24 @@
     return '<table class="mk-tbl"><thead><tr><th></th><th>방어</th><th>스피드</th><th>공격</th><th>관통</th>' + (ag ? '<th>민첩</th>' : '') + '</tr></thead><tbody>' +
       row('현재', cur, '', false) + row('잠재', withBonus(pot, bon), 'pot', false) + '</tbody></table>';
   }
-  // 막대 능력치: 기본 부분 + 특성 보너스 부분(다른 색)
+  // 막대 능력치: 채운 막대 = 현재(기본 + 특성 보너스는 다른 색), 옅은 막대 = 잠재(Lv30). 숫자는 '현재 / 잠재'
   function statBars(a) {
-    var cur = a.currentStats || {}, bon = a.statBonus || {}, base = a.baseStats || {};
+    var cur = a.currentStats || {}, bon = a.statBonus || {}, base = a.baseStats || {}, pot = a.potentialStats || null;
     var rows = [['defense', '방어'], ['speed', '스피드'], ['attack', '공격']];
     if (a.position === 'L') rows.push(['agility', '민첩']);
+    function clamp(x) { return Math.max(0, Math.min(100, x / 2)); }
     var h = rows.map(function (r) {
       var k = r[0], c = cur[k] != null ? Number(cur[k]) : 100, d = Number(bon[k]) || 0, b = base[k] != null ? Number(base[k]) : c - d;
-      var pb = Math.max(0, Math.min(100, b / 2)), pd = Math.max(0, Math.min(100 - pb, d / 2));
-      return '<span class="sb-l">' + r[1] + '</span><span class="sb-bar"><i class="b" style="width:' + pb + '%"></i><i class="d" style="width:' + pd + '%"></i></span><span class="sb-v">' + b + (d > 0 ? '<em class="bn">+' + d + '</em>' : '') + '</span>';
+      var pb = clamp(b), pd = Math.max(0, Math.min(100 - pb, d / 2));
+      var pv = pot && pot[k] != null ? Math.min(200, Number(pot[k]) + d) : null;
+      return '<span class="sb-l">' + r[1] + '</span><span class="sb-bar">' + (pv != null ? '<i class="g" style="width:' + clamp(pv) + '%"></i>' : '') +
+        '<i class="b" style="width:' + pb + '%"></i><i class="d" style="width:' + pd + '%"></i></span>' +
+        '<span class="sb-v"><b' + (d > 0 ? ' class="bn"' : '') + '>' + (b + d) + '</b>' + (pv != null ? '<s>/ ' + pv + '</s>' : '') + '</span>';
     }).join('');
     var pen = cur.penetration || 0, pd2 = Number(bon.penetration) || 0, pips = '';
-    for (var k = 1; k <= 4; k++) pips += '<i class="' + (k <= pen ? 'on' : '') + '"></i>';
-    h += '<span class="sb-l">관통</span><span class="st-pips">' + pips + '</span><span class="sb-v">' + pen + '단계' + (pd2 > 0 ? '<em class="bn">+' + pd2 + '</em>' : '') + '</span>';
+    var pp = pot && pot.penetration != null ? Math.min(4, Number(pot.penetration) + pd2) : pen;
+    for (var k = 1; k <= 4; k++) pips += '<i class="' + (k <= pen - pd2 ? 'on' : k <= pen ? 'd' : k <= pp ? 'p' : '') + '"></i>';
+    h += '<span class="sb-l">관통</span><span class="st-pips">' + pips + '</span><span class="sb-v"><b' + (pd2 > 0 ? ' class="bn"' : '') + '>' + pen + '</b>' + (pot ? '<s>/ ' + pp + '</s>' : '') + '</span>';
     return '<div class="sbars">' + h + '</div>';
   }
   // 상점 선수를 지금 그 포지션에 출전 중인 내 선수와 비교해 차이를 보여 줘요(보너스 포함 능력치 기준).
@@ -492,6 +498,7 @@
   }
   function posChip(pos) { return '<span class="chip">' + esc(pos) + ' · ' + esc(POS_NAME[pos] || pos) + '</span>'; }
   function myCurrency() { return state.meInfo && state.meInfo.me ? state.meInfo.me.currency : null; }
+  function myEffort() { return state.meInfo && state.meInfo.me && state.meInfo.me.effort != null ? state.meInfo.me.effort : null; }
 
   function setShop(s) {
     state.shop = s; state.shopErr = null; state.shopOffset = (s.now || Date.now()) - Date.now();
@@ -525,7 +532,7 @@
     return '<article class="card mk-card shop-card g-' + esc(s.grade) + (s.bought ? ' bought' : '') + '"><div class="mk-head">' + gradeBadge(s.grade) + '<span class="nm">' + esc(a.name) + '</span>' + posChip(a.position) + '<span class="chip">Lv ' + a.level + '</span><span class="mk-price">' + s.price + '</span></div>' +
       (a.trait ? traitHtml(a.trait, a.style) : '<p class="mk-trait muted">특성 없음</p>' + traitHtml(null, a.style)) + (a.story ? '<p class="mk-story">' + esc(a.story) + '</p>' : '') +
       statBars(a) + vsStarterHtml(a) +
-      '<div class="arow"><span class="muted grow" style="font-size:.78rem">체력 ' + a.hpMax + ' · 레벨이 오를수록 잠재 능력치에 가까워져요</span>' + (state.me ? btn : '') + '</div></article>';
+      '<div class="arow"><span class="muted grow" style="font-size:.78rem">체력 ' + a.hpMax + '</span>' + (state.me ? btn : '') + '</div></article>';
   }
 
   function drawShop() {
@@ -533,7 +540,7 @@
     var cur = myCurrency(), sh = state.shop;
     if (!sh) { view.innerHTML = '<section class="card"><h2>상점</h2></section>' + (state.shopErr ? '<div class="empty"><span>' + esc(state.shopErr) + '</span></div>' : '<p class="empty">불러오는 중…</p>'); return; }
     var armR = state.rerollConfirm, poorR = cur != null && cur < sh.rerollCost;
-    var top = '<section class="card"><div class="arow"><h2 class="grow">상점</h2>' + (cur != null ? '<span class="muted" style="font-size:.85rem">보유 재화</span><span class="money">' + cur + '</span>' : '') + '</div>' +
+    var top = '<section class="card"><div class="arow"><h2 class="grow">상점</h2>' + (cur != null ? '<span class="muted" style="font-size:.85rem">재화</span><span class="money">' + cur + '</span>' : '') + (myEffort() != null ? '<span class="muted" style="font-size:.85rem;margin-left:8px">노력</span><span class="eff">' + myEffort() + '</span>' : '') + '</div>' +
       '<div class="arow shop-bar"><span class="grow">다음 초기화까지 <b class="cd" id="shop-cd">' + fmtCd(shopRemainingMs()) + '</b></span>' +
       '<button type="button" class="btn small' + (armR ? ' danger' : '') + '" data-act="shop-reroll"' + (poorR ? ' disabled' : '') + '>' + (armR ? '한 번 더 눌러 새로고침 (' + sh.rerollCost + ' 재화)' : '새로고침 (' + sh.rerollCost + ' 재화)') + '</button></div>' +
       '<p class="muted" style="font-size:.85rem">30분마다 목록이 바뀌어요. 산 선수는 <a href="#team">선수단</a>에서 포지션에 배치할 수 있어요.</p></section>';
@@ -576,16 +583,16 @@
   }
   function lineupMap() { var lu = (state.meInfo && state.meInfo.me && state.meInfo.me.lineup) || {}, m = {}; ['S', 'L', 'WS'].forEach(function (p) { if (lu[p]) m[lu[p]] = p; }); return m; }
 
-  function trainHtml(a, currency) {
+  function trainHtml(a, effort) {
     var tiers = state.data && state.data.rules && state.data.rules.training;
     if (!tiers) return '';
     if (a.maxLevel) return '<p class="muted" style="font-size:.8rem;margin:0">최고 레벨이라 더 훈련할 수 없어요.</p>';
     var btns = Object.keys(tiers).map(function (k) {
-      var t = tiers[k], key = a.id + ':' + k, arm = state.trainConfirm === key, poor = currency < t.cost;
+      var t = tiers[k], key = a.id + ':' + k, arm = state.trainConfirm === key, cost = t.effort != null ? t.effort : t.cost, poor = effort != null && effort < cost;
       return '<button type="button" class="btn small train-btn' + (arm ? ' danger' : '') + '" data-act="train" data-id="' + esc(a.id) + '" data-tier="' + esc(k) + '"' + (poor ? ' disabled' : '') + '>' +
-        '<b>' + (arm ? '한 번 더 눌러 훈련' : esc(TRAIN_NAME[k] || k)) + '</b><small>' + t.cost + ' 재화 · +' + t.exp + ' EXP</small></button>';
+        '<b>' + (arm ? '한 번 더 눌러 훈련' : esc(TRAIN_NAME[k] || k)) + '</b><small>노력 ' + cost + ' · +' + t.exp + ' EXP</small></button>';
     }).join('');
-    return '<div class="dk-train"><h3>훈련 <small>재화로 경험치 얻기 · 두 번 눌러 실행</small></h3><div class="train-row">' + btns + '</div></div>';
+    return '<div class="dk-train"><h3>훈련 <small>노력 ' + (effort != null ? effort : 0) + ' 보유</small></h3><div class="train-row">' + btns + '</div></div>';
   }
 
   function slotHtml(pos, a) {
@@ -637,7 +644,8 @@
 
     var deck = '<section class="card dk-deck"><div class="arow"><h2 class="grow">출전 덱</h2>' +
       '<span class="muted" style="font-size:.8rem">팀 종합</span><span class="money">' + (filled.length ? teamOvr : '-') + '</span>' +
-      '<span class="muted" style="font-size:.8rem;margin-left:8px">재화</span><span class="money">' + me.currency + '</span></div>' +
+      '<span class="muted" style="font-size:.8rem;margin-left:8px">재화</span><span class="money">' + me.currency + '</span>' +
+      (me.effort != null ? '<span class="muted" style="font-size:.8rem;margin-left:8px">노력</span><span class="eff">' + me.effort + '</span>' : '') + '</div>' +
       '<div class="dk-slots">' + ['S', 'L', 'WS'].map(function (p, i) { return slotHtml(p, starters[i]); }).join('') + '</div>' +
       '<p class="muted" style="font-size:.8rem;margin:0">' + (filled.length < 3 ? '빈 칸을 눌러 선수를 넣어 주세요. 세 칸이 다 차야 경기에 나갈 수 있어요.'
         : '칸을 누르면 그 포지션 선수만 보여요. "넣기"로 바로 교체돼요. 경기는 시작하는 순간의 덱으로 치러져요.') + '</p></section>';
@@ -693,13 +701,13 @@
       '<div class="arow"><span class="dk-pos big p-' + a.position + '">' + a.position + '</span>' + gradeBadge(a.grade) + '<h2 class="grow" style="margin:0">' + esc(a.name) + '</h2><span class="dk-ovr big">' + ovrOf(a) + '</span></div>' +
       '<div class="xp-row"><strong style="color:var(--fg)">Lv ' + a.level + '</strong><div class="bar" style="--f:' + f + '" role="img" aria-label="경험치 ' + a.exp + ' / ' + a.expToNext + '"></div><span>' + (a.maxLevel ? '최고 레벨' : a.exp + ' / ' + a.expToNext) + '</span></div>' +
       traitHtml(a.trait, a.style) + (a.story ? '<p class="mk-story">' + esc(a.story) + '</p>' : '') +
-      statBars(a) + statCompare(a.currentStats, a.potentialStats, a.statBonus) + cmp +
+      statBars(a) + cmp +
       '<div class="acts">' + (on ? '<span class="chip" style="background:var(--accent);color:var(--on-accent);line-height:2.2">' + POS_NAME[on] + ' 주전으로 출전 중</span>'
         : '<button type="button" class="btn primary" data-act="set-starter" data-id="' + esc(a.id) + '" data-pos="' + esc(a.position) + '">' + POS_NAME[a.position] + ' 주전으로 넣기</button>') +
       '<button type="button" class="btn" data-act="ath-close">닫기</button></div>' +
-      trainHtml(a, info.me.currency) +
-      '<div class="dk-release"><button type="button" class="btn danger-o" data-act="ath-release" data-id="' + esc(a.id) + '"' + (on ? ' disabled' : '') + '>방출 (+' + (a.releasePrice || 0) + ' 재화)</button>' +
-      '<small class="muted">' + (on ? '출전 덱에 들어 있는 선수는 방출할 수 없어요. 덱에서 먼저 빼 주세요.' : '방출하면 재화를 돌려받고 선수는 사라져요. 되돌릴 수 없어요.') + '</small></div>';
+      trainHtml(a, info.me.effort != null ? info.me.effort : 0) +
+      '<div class="dk-release"><button type="button" class="btn danger-o" data-act="ath-release" data-id="' + esc(a.id) + '"' + (on ? ' disabled' : '') + '>방출 (+' + (a.releasePrice || 0) + ' 재화' + (a.releaseEffort != null ? ', +' + a.releaseEffort + ' 노력' : '') + ')</button>' +
+      (on ? '<small class="muted">출전 덱에 들어 있는 선수는 방출할 수 없어요. 덱에서 먼저 빼 주세요.</small>' : '') + '</div>';
     el.hidden = false;
   }
 
@@ -791,6 +799,39 @@ function traitHtml(t, s) {
 function loadTraits() {
     if (state.traits) return Promise.resolve();
     return api('/api/traits').then(function (r) { state.traits = r.traits || []; }).catch(function () { state.traits = state.traits || []; });
+  }
+  /* ---------- 특성 도감 ---------- */
+  var STAT_KO = { defense: '방어', speed: '스피드', attack: '공격', penetration: '관통', agility: '민첩' };
+  function secs(ms) { var s = ms / 1000; return (s % 1 ? s.toFixed(1) : s) + '초'; }
+  function traitRowHtml(t) {
+    var meta = [];
+    if (t.cdMs != null) meta.push('쿨타임 <b>' + secs(t.cdMs) + '</b>');
+    if (t.firstMs != null) meta.push('첫 사용 <b>' + secs(t.firstMs) + '</b>');
+    if (t.durationMs != null) meta.push('지속 <b>' + secs(t.durationMs) + '</b>');
+    if (t.statBonus && t.kind !== 'stat') Object.keys(t.statBonus).forEach(function (k) {
+      var pv = t.statBonus[k]; if (pv && typeof pv === 'object') return;
+      meta.push((STAT_KO[k] || esc(k)) + ' <b class="bn">' + signed(Number(pv)) + '</b>');
+    });
+    return '<li class="tr-row s' + t.step + '"><div class="tr-h">' + stepBadge(t) + '<b class="tr-n">' + esc(t.label) + '</b><small>' + esc(KIND_LABEL[t.kind] || t.kind || '') + ' · ' + (t.pos || []).map(esc).join(' ') + '</small></div>' +
+      '<p class="tr-d">' + esc(t.desc) + '</p>' + (meta.length ? '<p class="tr-m">' + meta.map(function (m) { return '<span>' + m + '</span>'; }).join('') + '</p>' : '') + '</li>';
+  }
+  function renderTraits() {
+    if (!state.traits) {
+      view.innerHTML = '<p class="empty">불러오는 중…</p>';
+      loadTraits().then(function () { if (parseHash().name === 'traits') renderTraits(); });
+      return;
+    }
+    var pos = state.traitPos || '', list = state.traits.filter(function (t) { return !pos || (t.pos || []).indexOf(pos) >= 0; });
+    var filt = '<div class="mk-filter" role="tablist" aria-label="포지션">' + [['', '전체'], ['S', 'S'], ['L', 'L'], ['WS', 'WS']].map(function (f) {
+      return '<button type="button" class="btn small' + (pos === f[0] ? ' on' : '') + '" data-act="traits-pos" data-pos="' + f[0] + '">' + f[1] + '</button>';
+    }).join('') + '</div>';
+    var groups = [1, 2, 3, 4].map(function (st) {
+      var g = list.filter(function (t) { return t.step === st; });
+      if (!g.length) return '';
+      return '<section class="tr-grp"><h3>' + st + '스텝 <small>' + g.length + '</small></h3><ul class="tr-list">' + g.map(traitRowHtml).join('') + '</ul></section>';
+    }).join('');
+    view.innerHTML = '<section class="card tr-page"><div class="arow"><h2 class="grow">특성 도감</h2>' + filt + '</div>' +
+      (groups || '<div class="empty"><span>표시할 특성이 없어요.</span></div>') + '</section>';
   }
   // S급 캐릭터는 포지션에 맞는 3~4스텝 특성만 가질 수 있어요.
   function legendTraitOpts(pos, cur) {
@@ -924,14 +965,14 @@ function loadTraits() {
       var TXK = { match_win_reward: '승리 보상', match_loss_reward: '패배 보상', match_win_reward_reversal: '승리 보상 취소', match_loss_reward_reversal: '패배 보상 취소',
         athlete_purchase: '선수 구매', athlete_training: '선수 훈련', admin_grant: '관리자 지급', admin_deduct: '관리자 차감' };
       var txs = det.txs ? (det.txs.length ? '<ul class="tx-list">' + det.txs.map(function (t) {
-        return '<li><span class="grow">' + esc(TXK[t.kind] || t.kind) + (t.note ? ' <span class="muted">· ' + esc(t.note) + '</span>' : '') + '</span><span class="dl ' + (t.amount >= 0 ? 'pos' : 'neg') + '">' + signed(t.amount) + '</span><span class="muted">' + t.balanceBefore + '→' + t.balanceAfter + '</span><time>' + fmtTime(t.at) + '</time></li>';
+        return '<li><span class="grow">' + esc(TXK[t.kind] || t.kind) + (t.note ? ' <span class="muted">· ' + esc(t.note) + '</span>' : '') + '</span><span class="dl ' + (t.amount >= 0 ? 'pos' : 'neg') + '">' + signed(t.amount) + (t.unit === 'effort' ? ' 노력' : '') + '</span><span class="muted">' + t.balanceBefore + '→' + t.balanceAfter + '</span><time>' + fmtTime(t.at) + '</time></li>';
       }).join('') + '</ul>' : '<p class="muted" style="font-size:.8rem">거래 내역이 없어요.</p>') : '';
       var ath = det.athletes ? (det.athletes.length ? '<ul class="tx-list">' + det.athletes.map(function (a) {
         var on = det.lineup && det.lineup[a.position] === a.id;
         return '<li><span class="grow">' + esc(a.name) + ' <span class="chip">' + esc(a.position) + '</span>' + (on ? ' <span class="chip">출전</span>' : '') + '</span><span>Lv ' + a.level + '</span><span class="muted">방' + a.currentStats.defense + ' 스' + a.currentStats.speed + ' 공' + a.currentStats.attack + ' 관' + a.currentStats.penetration + (a.currentStats.agility != null ? ' 민' + a.currentStats.agility : '') + '</span></li>';
       }).join('') + '</ul>' : '<p class="muted" style="font-size:.8rem">보유 선수가 없어요.</p>') : '';
       return '<details class="fold"' + (det.open ? ' open' : '') + ' data-econ-fold="' + esc(p.id) + '"><summary>재화 · 거래 내역 · 보유 선수 (재화 ' + p.currency + ')</summary>' +
-        '<form class="mk-price-form" data-form="currency" data-id="' + esc(p.id) + '" style="margin-top:8px;flex-wrap:wrap"><input type="number" step="1" placeholder="+지급 / -차감" aria-label="재화 변동"><input type="text" maxlength="200" placeholder="메모(선택)" aria-label="메모" style="max-width:12rem;height:34px"><button type="submit" class="btn small">적용</button></form>' +
+        '<form class="mk-price-form" data-form="currency" data-id="' + esc(p.id) + '" style="margin-top:8px;flex-wrap:wrap"><select name="unit" aria-label="종류"><option value="currency">재화</option><option value="effort">노력</option></select><input type="number" step="1" placeholder="+지급 / -차감" aria-label="변동량"><input type="text" maxlength="200" placeholder="메모(선택)" aria-label="메모" style="max-width:12rem;height:34px"><button type="submit" class="btn small">적용</button></form>' +
         '<div class="arow" style="margin-top:6px"><button type="button" class="btn small" data-act="adm-tx" data-id="' + esc(p.id) + '">거래 내역 보기</button><button type="button" class="btn small" data-act="adm-ath" data-id="' + esc(p.id) + '">보유 선수 보기</button></div>' +
         txs + ath + '</details>';
     }
@@ -939,7 +980,7 @@ function loadTraits() {
       var pinStatus = !p.hasPin ? ' · PIN 없음' : (p.mustChangePin ? ' · PIN 변경 전' : '');
       return '<li class="' + (p.active ? '' : 'off') + '"><form class="arow" data-form="rename" data-id="' + esc(p.id) + '"><input class="grow" type="text" maxlength="12" value="' + esc(p.name) + '" aria-label="이름">' +
         '<button type="submit" class="btn small">이름 저장</button></form>' +
-        '<div class="arow"><span class="muted" style="font-size:.82rem">' + p.rating + '점 · ' + p.games + '경기 · 재화 ' + p.currency + ' · 선수 ' + (p.athleteCount || 0) + '명' + (p.active ? '' : ' · 비활성') + (p.autoAccept ? ' · 자동 수락' : '') + pinStatus + '</span>' +
+        '<div class="arow"><span class="muted" style="font-size:.82rem">' + p.rating + '점 · ' + p.games + '경기 · 재화 ' + p.currency + (p.effort != null ? ' · 노력 ' + p.effort : '') + ' · 선수 ' + (p.athleteCount || 0) + '명' + (p.active ? '' : ' · 비활성') + (p.autoAccept ? ' · 자동 수락' : '') + pinStatus + '</span>' +
         '<button type="button" class="btn small" data-act="auto-accept" data-id="' + esc(p.id) + '" data-on="' + (p.autoAccept ? '0' : '1') + '">' + (p.autoAccept ? '자동 수락 끄기' : '자동 수락 켜기') + '</button>' +
         cbtn('toggle', p.id, p.active ? '비활성화' : '다시 활성화', ' data-active="' + (p.active ? '0' : '1') + '"') +
         cbtn('reset-pin', p.id, p.hasPin ? '임시 PIN 재발급' : 'PIN 발급') + '</div>' + econEditor(p) + rosterEditor(p) + '</li>';
@@ -1139,7 +1180,7 @@ function loadTraits() {
       if (window.CourtSfx) CourtSfx.tick(rp, w.sfxT, w.t); // 효과음(지난 프레임 이후 장면)
       w.sfxT = w.t;
       var st = rp.stateAt(rp.displayT(w.t)); // 히트스탑: 임팩트 순간 화면 시각만 잠깐 멈춤(w.t는 그대로 흘러 서버 시각과 어긋나지 않아요)
-      rend.draw(st);
+      rend.draw(st, w.t); // w.t: 4스텝 컷신은 서버 시각 기준이라 코트 화면이 멈춰 있는 동안에도 흘러요
       paintHud(st);
       if (w.t >= rp.durationMs && !w.resultShown) showResult();
       requestAnimationFrame(frame);
@@ -1257,6 +1298,7 @@ function loadTraits() {
       }
     }
     // 내 경기 결과(승패·점수·ELO·재화·선수별 기여도와 경험치·레벨업)
+    function effGain(sm) { var v = sm.effortGained != null ? sm.effortGained : sm.effortReward != null ? sm.effortReward : sm.effort; return typeof v === 'number' ? v : 0; }
     function summaryHtml(sm) {
       if (!sm.finished) return '<section class="card"><p class="muted">결과를 확정하는 중이에요.</p></section>';
       if (sm.voided) return '<section class="card"><h2>내 경기 결과</h2><p class="muted">관리자가 무효 처리한 경기예요. 보상과 경험치는 되돌려졌어요.</p></section>';
@@ -1268,7 +1310,8 @@ function loadTraits() {
         '<p class="lastres"><strong>' + (sm.won ? '승리' : '패배') + '</strong> · ' + sm.score[0] + ' : ' + sm.score[1] + ' (vs ' + esc(sm.opponentName) + ')</p>' +
         '<div class="me-stats">' +
         (sm.elo ? '<span><small>ELO</small><b class="dl ' + (sm.elo.delta >= 0 ? 'pos' : 'neg') + '">' + signed(sm.elo.delta) + '</b> <em class="muted">→ ' + sm.elo.ratingAfter + '</em></span>' : '') +
-        '<span><small>획득 재화</small><b class="money">+' + sm.reward + '</b></span></div>' +
+        '<span><small>획득 재화</small><b class="money">+' + sm.reward + '</b></span>' +
+        (effGain(sm) ? '<span><small>획득 노력</small><b class="eff">+' + effGain(sm) + '</b></span>' : '') + '</div>' +
         (sm.mvp ? '<p class="muted" style="font-size:.9rem">🏅 경기 MVP: <strong style="color:var(--fg)">' + esc(sm.mvp.name || sm.mvp.pos) + '</strong> (' + esc(sm.mvp.pos) + ', 기여도 ' + sm.mvp.contrib + ')' + (sm.mvp.mine ? ' · 우리 팀!' : '') + '</p>' : '') +
         (rows ? '<div class="tbl"><table class="mk-tbl"><thead><tr><th>포지션</th><th style="text-align:left">선수</th><th>기여도</th><th>경험치</th><th>레벨</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '') +
         '</section>';
@@ -1426,10 +1469,10 @@ if (act === 'shop-buy' || act === 'shop-reroll') {
     if (act === 'ath-release') {
       var ra = ((state.meInfo && state.meInfo.athletes) || []).filter(function (x) { return x.id === id; })[0];
       if (!ra) return;
-      if (!window.confirm(ra.name + ' 선수를 방출할까요?\n' + ra.releasePrice + ' 재화를 돌려받고, 선수는 사라져요. 되돌릴 수 없어요.')) return;
+      if (!window.confirm(ra.name + ' 선수를 방출할까요?\n' + ra.releasePrice + ' 재화' + (ra.releaseEffort != null ? '와 노력 ' + ra.releaseEffort : '') + '를 돌려받고, 선수는 사라져요. 되돌릴 수 없어요.')) return;
       b.disabled = true;
       api('/api/me/athletes/' + encodeURIComponent(id) + '/release', { method: 'POST' }).then(function (r) {
-        toast(ra.name + ' 선수를 방출했어요. +' + r.refund + ' 재화');
+        toast(ra.name + ' 선수를 방출했어요. +' + r.refund + ' 재화' + (r.effortGained ? ', +' + r.effortGained + ' 노력' : ''));
         state.teamDetail = null; state.meInfo = null; return loadMe();
       }).catch(handleErr).then(function () { if (parseHash().name === 'team') renderTeam(); });
       return;
@@ -1447,7 +1490,7 @@ if (act === 'shop-buy' || act === 'shop-reroll') {
       api('/api/me/athletes/' + encodeURIComponent(id) + '/train', { method: 'POST', body: { tier: b.dataset.tier } }).then(function (r) {
         toast(r.athlete.name + ' 훈련 완료 · ' + (r.leveledUp ? '레벨 ' + r.athlete.level + '로 올랐어요!' : '경험치 ' + r.athlete.exp + ' / ' + r.athlete.expToNext));
         state.meInfo = null; return loadMe();
-      }).catch(handleErr).then(function () { if (parseHash().name === 'team') renderTeam(); });
+      }).catch(function (e) { if (e && e.code === 'insufficient_effort') { toast('노력이 부족해요.'); state.meInfo = null; return loadMe(); } handleErr(e); }).then(function () { if (parseHash().name === 'team') renderTeam(); });
       return;
     }
     if (act === 'set-tactic') {
@@ -1476,6 +1519,7 @@ if (act === 'shop-buy' || act === 'shop-reroll') {
       if (state.teamSwap) { var g = document.querySelector('.dk-tools'); if (g) g.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
       return;
     }
+    if (act === 'traits-pos') { state.traitPos = b.dataset.pos || ''; renderTraits(); return; }
     if (act === 'team-filter') { state.teamPos = b.dataset.pos || ''; state.teamSwap = false; renderTeam(); return; }
     if (act === 'ath-open') { state.teamDetail = id; state.trainConfirm = null; renderAthSheet(); return; }
     if (act === 'ath-close') { closeAthSheet(); return; }
@@ -1670,9 +1714,11 @@ if (act === 'lg-edit') { state.legendEdit = state.legendEdit === id ? null : id;
     } else if (kind === 'currency') {
       var ins = f.querySelectorAll('input'), amt = ins[0].value === '' ? NaN : Number(ins[0].value);
       if (!amt) return toast('0이 아닌 숫자를 입력하세요.');
-      var pid = f.dataset.id;
-      api('/api/admin/players/' + encodeURIComponent(pid) + '/currency', { method: 'POST', admin: true, body: { amount: amt, note: ins[1].value } }).then(function (r) {
-        toast((amt > 0 ? '지급' : '차감') + '했어요. 잔액 ' + r.player.currency);
+      var pid = f.dataset.id, isEff = f.querySelector('[name="unit"]').value === 'effort';
+      var cbody = { amount: amt, note: ins[1].value };
+      if (isEff) cbody.unit = 'effort';
+      api('/api/admin/players/' + encodeURIComponent(pid) + '/currency', { method: 'POST', admin: true, body: cbody }).then(function (r) {
+        toast((amt > 0 ? '지급' : '차감') + '했어요. ' + (isEff ? '노력 잔액 ' + (r.player.effort || 0) : '잔액 ' + r.player.currency));
         var det = state.adminDetail[pid] = state.adminDetail[pid] || {};
         det.open = true;
         return api('/api/admin/players/' + encodeURIComponent(pid) + '/transactions', { admin: true }).then(function (t) { det.txs = t.transactions; });

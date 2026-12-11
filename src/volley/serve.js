@@ -21,7 +21,7 @@ function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
 // 서브 종류별 확률 { spike, float, stand } (합 1)
 function serveOdds(cfg, attack, shift = 0) {
   const T = cfg.tactics.serveTypes;
-  const f = clamp((attack - cfg.stats.min) / (cfg.stats.max - cfg.stats.min), 0, 1);
+  const f = clamp((attack - cfg.stats.min) / (cfg.stats.max - cfg.stats.min), 0, 1.5);
   const float = clamp(lerp(T.float[0], T.float[1], f), 0, 1);
   const spike = clamp(lerp(T.spike[0], T.spike[1], f) + shift, 0, 1 - float);
   return { spike, float, stand: 1 - spike - float };
@@ -34,7 +34,7 @@ function pickServe(ctx, team, server) {
     const strong = ctx.rng.chance(tacticOf(ctx, team, 'strongServeChance', cfg.tactics.strongServeChance));
     return { kind: strong ? 'strong' : 'normal', typeKey: strong ? 'serve_strong' : 'serve_normal', label: strong ? '강한 서브' : '서브', height: cfg.heights.serve, strong };
   }
-  let odds = serveOdds(cfg, server.stats.attack, tacticOf(ctx, team, 'serveSpikeShift', 0) + (traitOf(ctx, server, 'serveSpikeShift') || 0));
+  let odds = serveOdds(cfg, (server.eff || server.stats).attack, tacticOf(ctx, team, 'serveSpikeShift', 0) + (traitOf(ctx, server, 'serveSpikeShift') || 0));
   // 특성: 서브 마스터는 스파이크 서브 확률이 최소 serveSpikeMin. 나머지는 플로터·스탠딩 비율대로 나눠요.
   const smin = traitOf(ctx, server, 'serveSpikeMin');
   if (smin != null && odds.spike < smin) {

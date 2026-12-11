@@ -1,6 +1,6 @@
 'use strict';
 
-// v15 밸런스 측정 스크립트. 사용법: node scripts/sim-balance.js [traits|grades|skills|all] [시드수] [특성키...]
+// v15 밸런스 측정 스크립트. 사용법: node scripts/sim-balance.js [traits|grades|level|skills|all] [시드수] [특성키...]
 //   traits: 특성 하나만 한쪽에 줬을 때 단독 승률(기본 로스터 미러전, 좌우 번갈아)
 //   grades: 등급 범위 중앙값으로 만든 3인 팀끼리의 승률
 //   skills: 액티브 사용 횟수·득점률·경기 시간
@@ -9,6 +9,8 @@
 const V = require('../src/volley');
 const bal = V.balance;
 
+if (process.env.AMP) Object.assign(bal.amp, JSON.parse(process.env.AMP)); // 튜닝용: AMP='{"attack":1.8}'
+if (process.env.BALX) { const x = JSON.parse(process.env.BALX); for (const k of Object.keys(x)) bal[k] = Object.assign(bal[k] || {}, x[k]); } // 튜닝용: BALX='{"speed":{"minMul":0.5}}'
 const mode = process.argv[2] || 'all';
 const N = Number(process.argv[3]) || 600;
 const only = process.argv.slice(4);
@@ -106,6 +108,17 @@ function gradeRows() {
   return out;
 }
 
+// 같은 기본 로스터의 레벨 대결: 현재 능력치 = 잠재 × (0.5 + 0.5 × (L-1)/29) (progression.currentStatValue)
+function levelTeam(L) {
+  const f = 0.5 + 0.5 * (L - 1) / 29;
+  const r = clone(base);
+  for (const pos of Object.keys(r)) for (const k of ['defense', 'speed', 'attack', 'agility']) if (r[pos][k] != null) r[pos][k] = Math.round(r[pos][k] * f);
+  return r;
+}
+if (mode === 'level' || mode === 'all') {
+  const r = duel({ roster: levelTeam(20), traits: {} }, { roster: levelTeam(10), traits: {} }, N);
+  console.log(`\n## 레벨 대결 (기본 로스터, Lv20 vs Lv10, ${N}판): Lv20 승률 ${pct(r.win)}% / 평균 시간 ${r.dur.toFixed(0)}초`);
+}
 if (mode === 'traits' || mode === 'all') {
   console.log(`## 특성 단독 승률 (기본 로스터 미러전, ${N}판, 좌우 번갈아)`);
   console.log('| 특성 | 스텝 | 종류 | 포지션 | 승률% | 목표 | 판정 | 판당 발동 |');

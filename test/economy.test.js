@@ -142,7 +142,14 @@ test('거래 내역: 보상 지급이 거래 내역에 정확히 남는다', asy
     const { admin, A, m } = await volleyMatch(t, strong, weak);
     t.clock.t = m.sim.endsAt + 1;
     await t.call('GET', '/api/state');
-    const txs = (await t.call('GET', `/api/admin/players/${A.id}/transactions`, { admin })).json.transactions;
+    let txs = (await t.call('GET', `/api/admin/players/${A.id}/transactions`, { admin })).json.transactions;
+    const effortTxs = txs.filter((x) => x.unit === 'effort');
+    assert.equal(effortTxs.length, 1);
+    assert.equal(effortTxs[0].kind, 'match_effort');
+    assert.equal(effortTxs[0].amount, cfg.EFFORT.matchWin);
+    assert.equal(effortTxs[0].balanceAfter, cfg.EFFORT.matchWin);
+    assert.equal((await t.call('GET', '/api/me', { token: await t.login(A) })).json.me.effort, cfg.EFFORT.matchWin);
+    txs = txs.filter((x) => x.unit !== 'effort');
     assert.equal(txs.length, 1);
     assert.equal(txs[0].kind, 'match_win_reward');
     assert.equal(txs[0].matchId, m.id);
@@ -166,7 +173,13 @@ test('관리자 정정: 경기를 무효 처리하면 지급됐던 보상이 정
     assert.equal(after.find((p) => p.id === A.id).currency, cfg.ECONOMY.startCurrency, '보상이 되돌아가 처음 재화로 복원됨');
     assert.equal(after.find((p) => p.id === B.id).currency, cfg.ECONOMY.startCurrency);
 
-    const txs = (await t.call('GET', `/api/admin/players/${A.id}/transactions`, { admin })).json.transactions;
+    const allTxs = (await t.call('GET', `/api/admin/players/${A.id}/transactions`, { admin })).json.transactions;
+    const effTxs = allTxs.filter((x) => x.unit === 'effort');
+    assert.equal(effTxs.length, 2, '노력 지급도 되돌림 기록이 추가됨');
+    assert.equal(effTxs.find((x) => x.kind === 'match_effort').reversedByTxId, effTxs.find((x) => x.kind === 'match_effort_reversal').id);
+    assert.equal(after.find((p) => p.id === A.id).effort, 0);
+    assert.equal(after.find((p) => p.id === B.id).effort, 0);
+    const txs = allTxs.filter((x) => x.unit !== 'effort');
     assert.equal(txs.length, 2, '원본 지급 기록은 지우지 않고, 되돌림 기록을 추가함');
     // (승패는 시뮬레이션 결과에 따르므로 이긴 쪽이든 진 쪽이든 되돌림 기록만 확인해요.)
     const original = txs.find((x) => /^match_(win|loss)_reward$/.test(x.kind));
@@ -199,7 +212,7 @@ test('관리자 정정: 승자를 바꾸면 기존 보상을 되돌리고 새 �
     assert.ok(bAfter > aAfter, '정정 후에는 비(이제 승자)가 더 많이 받음');
 
     // 에이: 원래 받은 승리 보상 + 그걸 되돌리는 기록(새로 받은 패배 보상은 별도 거래로 추가됨)
-    const txsA = (await t.call('GET', `/api/admin/players/${A.id}/transactions`, { admin })).json.transactions;
+    const txsA = (await t.call('GET', `/api/admin/players/${A.id}/transactions`, { admin })).json.transactions.filter((x) => x.unit !== 'effort');
     assert.equal(txsA.length, 3);
     assert.deepEqual(txsA.map((x) => x.kind).sort(), ['match_loss_reward', 'match_win_reward', 'match_win_reward_reversal']);
   } finally { await t.close(); }

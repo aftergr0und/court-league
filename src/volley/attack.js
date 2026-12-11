@@ -62,7 +62,7 @@ function launch(ctx, { by, from, tMs, typeKey, kind, sigmaMul = 1, depthRange = 
   const g = cfg.gravity;
   const team = by.team;
   const dir = DIR[team];
-  const atk = by.stats.attack;
+  const atk = (by.eff || by.stats).attack;
   sigmaMul *= tacticOf(ctx, team, 'aimSigmaMul', 1); // 팀 전술: 공격형은 범실이 늘고 수비형은 줄어요
   if (kind === 'serve') sigmaMul *= traitOf(ctx, by, 'serveSigmaMul') || 1; // 특성: 서브 마스터
 

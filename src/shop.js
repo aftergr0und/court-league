@@ -55,7 +55,13 @@ function rollStats(rng, position, grade) {
   const r = (range) => rollInt(rng, range[0], range[1]);
   if (position === 'S') return { defense: r(g.sub), speed: r(g.main), attack: r(g.sub), penetration: 0 };
   if (position === 'L') return { defense: r(g.main), speed: r(g.sub), attack: r(volley.balance.lowAttack), penetration: 0, agility: r(g.main) };
-  return { defense: r(g.sub), speed: r(g.sub), attack: r(g.main), penetration: r(g.pen) };
+  return { defense: r(g.sub), speed: r(g.sub), attack: r(g.main), penetration: rollPen(rng, g) };
+}
+
+// penRare([[값, 확률], ...])를 순서대로 굴려 처음 맞은 값을, 없으면 pen 범위에서 고릅니다.
+function rollPen(rng, g) {
+  for (const [value, prob] of g.penRare || []) if (rng.float() < prob) return value;
+  return rollInt(rng, g.pen[0], g.pen[1]);
 }
 
 // 등급 규칙(balance.grades[g].traitSteps)으로 특성을 굴립니다. 없으면 null.
@@ -312,7 +318,7 @@ function exampleLegends(t) {
 }
 
 module.exports = {
-  SLOT_POSITIONS, fnv, rollTraitKey, priceOf, releasePrice, rerollCost,
+  SLOT_POSITIONS, fnv, rollStats, rollTraitKey, priceOf, releasePrice, rerollCost,
   generateSlot, generateSlots, stateOf, athleteFromSpec, slotView, shopView, athleteInfo,
   makeLegend, updateLegend, legendView, legendWarning, exampleLegends,
 };

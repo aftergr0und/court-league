@@ -17,8 +17,8 @@ const lerp = (a, b, f) => a + (b - a) * f;
 
 // 리베로 민첩성(0~1로 환산). 민첩성이 없는 선수(리베로가 아님)는 null.
 function agilityF(ctx, p) {
-  const a = p.stats && p.stats.agility;
-  return a == null ? null : clamp(a / ctx.cfg.stats.max, 0, 1);
+  const a = (p.eff || p.stats) && (p.eff || p.stats).agility;
+  return a == null ? null : clamp(a / ctx.cfg.stats.max, 0, 1.5);
 }
 // 반응 시간(ms): 역할 기본값 × 민첩성 배율(민첩성 100이면 1배)
 function reactionOf(ctx, p, t) {
@@ -237,7 +237,7 @@ function resolve(ctx, defTeam, shot) {
     ctx.log(contactMs, `관통력 ${penStage}단계였지만 강타가 아니라서 ${who(ctx, p)}이(가) 버텨 냈습니다.`, 'penetration');
     penStage = 0; penForce = 'unstable';
   } else if (hit.depleted && penStage >= 3 && PC.save && PC.save[penStage]) {
-    const fd = clamp((p.stats.defense - cfg.stats.min) / (cfg.stats.max - cfg.stats.min), 0, 1);
+    const fd = clamp(((p.eff || p.stats).defense - cfg.stats.min) / (cfg.stats.max - cfg.stats.min), 0, 1.5);
     if (ctx.rng.chance(lerp(PC.save[penStage][0], PC.save[penStage][1], fd))) {
       ctx.log(contactMs, `극적인 세이브! ${whoGa(ctx, p)} 관통력 ${penStage}단계 공을 끝까지 받아 냈습니다!`, 'penetration');
       ctx.emit({ type: 'effect', t: contactMs, kind: 'save', stage: penStage, p: p.id });

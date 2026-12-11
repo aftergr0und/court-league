@@ -28,7 +28,7 @@ function tryBlock(ctx, defTeam, shot) {
   const y = phys.posAt(seg, tau, g).y;
   // 블로커가 네트 근처에 있고, 그 시각에 이동을 마쳤어야 해요.
   if (Math.abs(blocker.x - netX) > B.maxDist || (blocker.freeAtMs || 0) > tMs - B.readyMs) return null;
-  const fs = (k) => clamp((blocker.stats[k] - cfg.stats.min) / (cfg.stats.max - cfg.stats.min), 0, 1);
+  const fs = (k) => clamp(((blocker.eff || blocker.stats)[k] - cfg.stats.min) / (cfg.stats.max - cfg.stats.min), 0, 1.5);
   const reach = cfg.court.netHeight + lerp(B.reach[0], B.reach[1], fs('speed'));
   if (y > reach) return null; // 손 위로 지나가는 공
   let chance = lerp(B.chance[0], B.chance[1], fs('defense'));

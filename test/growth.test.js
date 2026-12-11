@@ -190,7 +190,7 @@ test('관리자 정정: 승자를 바꿔도 경험치 지급액은 바뀌지 않
   } finally { await t.close(); }
 });
 
-test('훈련: 재화를 내고 보유 선수에게 즉시 경험치를 지급받을 수 있다(레벨업 포함)', async () => {
+test('훈련: 노력을 내고 보유 선수에게 즉시 경험치를 지급받을 수 있다(레벨업 포함)', async () => {
   const t = await boot();
   try {
     const admin = await t.adminLogin();
@@ -199,6 +199,7 @@ test('훈련: 재화를 내고 보유 선수에게 즉시 경험치를 지급받
     const a0 = t.app.store.data.athletes.find((x) => x.id === athleteId);
     a0.level = 1; a0.exp = 90;
     const beforeState = { level: a0.level, exp: a0.exp };
+    t.app.store.data.players.find((x) => x.id === A.id).effort = 100;
 
     const ta = await t.login(A);
     const tier = cfg.TRAINING.basic;
@@ -209,17 +210,19 @@ test('훈련: 재화를 내고 보유 선수에게 즉시 경험치를 지급받
     assert.equal(res.json.athlete.level, expected.level);
     assert.equal(res.json.athlete.exp, expected.exp);
     assert.equal(res.json.leveledUp, expected.leveledUp);
-    assert.equal(res.json.currency, cfg.ECONOMY.startCurrency - tier.cost);
+    assert.equal(res.json.effort, 100 - tier.effort);
+    assert.equal(res.json.currency, undefined);
 
     const txs = (await t.call('GET', `/api/admin/players/${A.id}/transactions`, { admin })).json.transactions;
     assert.equal(txs.length, 1);
-    assert.equal(txs[0].kind, 'athlete_training');
-    assert.equal(txs[0].amount, -tier.cost);
+    assert.equal(txs[0].kind, 'effort_training');
+    assert.equal(txs[0].unit, 'effort');
+    assert.equal(txs[0].amount, -tier.effort);
     assert.equal(txs[0].athleteId, athleteId);
   } finally { await t.close(); }
 });
 
-test('훈련: 재화가 부족하면 거부되고 잔액·경험치 모두 바뀌지 않는다', async () => {
+test('훈련: 노력이 부족하면 거부되고 잔액·경험치 모두 바뀌지 않는다', async () => {
   const t = await boot();
   try {
     const admin = await t.adminLogin();
@@ -228,15 +231,14 @@ test('훈련: 재화가 부족하면 거부되고 잔액·경험치 모두 바�
     const a0 = t.app.store.data.athletes.find((x) => x.id === athleteId);
     a0.level = 1; a0.exp = 0;
     const ta = await t.login(A);
-    // 잔액을 10으로 낮춤(어떤 훈련 등급 비용보다도 작게)
-    await t.call('POST', `/api/admin/players/${A.id}/currency`, { admin, body: { amount: -(cfg.ECONOMY.startCurrency - 10) } });
+    t.app.store.data.players.find((x) => x.id === A.id).effort = 10; // 어떤 상위 등급 비용보다 작게
 
     const res = await t.call('POST', `/api/me/athletes/${athleteId}/train`, { token: ta, body: { tier: 'special' } });
     assert.equal(res.status, 409);
-    assert.equal(res.json.code, 'insufficient_funds');
+    assert.equal(res.json.code, 'insufficient_effort');
 
     const me = await t.call('GET', '/api/me', { token: ta });
-    assert.equal(me.json.me.currency, 10, '실패하면 잔액이 바뀌지 않음');
+    assert.equal(me.json.me.effort, 10, '실패하면 잔액이 바뀌지 않음');
     const a1 = t.app.store.data.athletes.find((x) => x.id === athleteId);
     assert.equal(a1.level, 1);
     assert.equal(a1.exp, 0, '실패하면 경험치도 바뀌지 않음');

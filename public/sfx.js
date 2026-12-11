@@ -349,6 +349,45 @@
     momentum: function (t) { airSwell(t, 0.5, 0.25); gliss(t + 0.45, 5, 0.12, 0.04, 0); cheer(t + 0.2, 'cheer_big', 0.35, 2); },
     final: function (t) { chord(t, [0, 2, 4, 5, 7, 9], 0.14, 2.4, 0.09); cheer(t, 'cheer_big', 0.7, 2.8); },
 
+    // ---- v16 4스텝 액티브 컷신(약 0.9초, 컷신이 시작되는 발동 순간에 재생) ----
+    // 스카이 스파이크: 하늘로 끌어올리는 상승 스윕 → 묵직한 임팩트
+    cs_sky_spike: function (t) {
+      duck(t);
+      var o = ctx.createOscillator(), g = ctx.createGain(), fl = ctx.createBiquadFilter();
+      o.type = 'sawtooth'; fl.type = 'lowpass'; fl.Q.value = 2;
+      o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(1500, t + 0.58);
+      fl.frequency.setValueAtTime(400, t); fl.frequency.exponentialRampToValueAtTime(6000, t + 0.58);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.13, t + 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.62);
+      o.connect(fl); fl.connect(g); out(g, 1, 0.4); o.start(t); o.stop(t + 0.65);
+      airSwell(t, 0.58, 0.28); gliss(t + 0.2, 7, 0.09, 0.05, 2);
+      var it = t + 0.6;
+      kick(it, 1); kick(it + 0.01, 1, true); cleanBoom(it, 1, true);
+      smp(it, 'hit_spike', 0.9, 0.7, { punch: 1 }); smp(it, 'floor', 0.7, 0.75, { punch: 1 });
+      bell(it + 0.03, N[8], 0.12, 1.2, 0.9);
+    },
+    // 제로 템포: 번개 같은 전기 '지직' + 날카로운 크랙
+    cs_zero_tempo: function (t) {
+      duck(t);
+      [0, 0.035, 0.07, 0.13, 0.2, 0.24].forEach(function (d, i) { noise(t + d, 0.05, 0.5 - i * 0.05, 'highpass', 3500 + i * 700, 0.8, master); zing(t + d, 5200 - i * 450, 0.2); });
+      var o = ctx.createOscillator(), lf = ctx.createOscillator(), lg = ctx.createGain(), g = ctx.createGain();
+      o.type = 'square'; o.frequency.setValueAtTime(2600, t); o.frequency.exponentialRampToValueAtTime(180, t + 0.4);
+      lf.frequency.value = 70; lg.gain.value = 600; lf.connect(lg); lg.connect(o.frequency);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.1, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+      o.connect(g); out(g, 1, 0.3); o.start(t); lf.start(t); o.stop(t + 0.44); lf.stop(t + 0.44);
+      kick(t + 0.005, 0.8, true);
+      noise(t + 0.3, 0.35, 0.5, 'bandpass', 1800, 2, master);
+      bell(t + 0.38, N[9], 0.1, 0.8, 0.8); fizz(t + 0.3, 6, 0.15, 0.4, 900);
+    },
+    // 절대 방어: 맑은 결정 차임 → 유리가 산산이 깨지는 소리
+    cs_absolute_guard: function (t) {
+      duck(t);
+      [5, 7, 9, 10].forEach(function (k, i) { bell(t + i * 0.07, N[k], 0.15 - i * 0.015, 1.1, 0.9); });
+      kick(t + 0.3, 0.7, true);
+      smp(t + 0.32, 'shatter', 0.95, 1, { wet: 0.7 }); smp(t + 0.34, 'glass', 0.5, 1.1, { wet: 0.8 });
+      noise(t + 0.32, 0.25, 0.4, 'highpass', 6000, 0.7, master);
+      fizz(t + 0.34, 12, 0.2, 0.5, 900); bell(t + 0.45, N[10], 0.1, 1.3, 0.9);
+    },
+
     // ---- 특수 상황 ----
     // 서브 에이스: 반짝이는 유리가 위로 쏟아지고 큰 화음 + 함성
     ace: function (t) { duck(t); kick(t, 0.9); gliss(t, 8, 0.15, 0.025, 2); chord(t + 0.2, [2, 4, 7, 9], 0.14, 1.8, 0.02); cheer(t + 0.1, 'cheer_big', 0.55, 2.4); },
@@ -455,6 +494,7 @@
         if (a1 && (!a0 || a0.team !== a1.team || !!a0.match !== !!a1.match)) L.push({ t: e.t + 900, fn: 'gamePoint', e: { match: !!a1.match } });
       } catch (err) {}
     });
+    (rp.cutscenes || []).forEach(function (c) { if (S['cs_' + c.key]) L.push({ t: c.t, fn: 'cs_' + c.key, e: c }); });
     (rp.effects || []).forEach(function (e) { if (e.kind === 'penetration') L.push({ t: e.t, fn: 'pierce', e: e }); });
     (rp.netHits || []).forEach(function (e) { L.push({ t: e.t, fn: 'net', e: e }); });
     (rp.downs || []).forEach(function (e) { L.push({ t: e.t, fn: 'down', e: e }); });

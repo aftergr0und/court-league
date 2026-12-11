@@ -166,6 +166,7 @@ function createApp(opts = {}) {
       const won = p.id === m.winnerId;
       const amount = economyLib.computeReward({ scoreDiff, avgElo, won });
       recordTx(p, { amount, kind: won ? 'match_win_reward' : 'match_loss_reward', matchId: m.id, note: won ? '경기 승리 보상' : '경기 패배 보상' });
+      recordTx(p, { unit: 'effort', amount: won ? cfg.EFFORT.matchWin : cfg.EFFORT.matchLoss, kind: 'match_effort', matchId: m.id, note: won ? '경기 승리 노력' : '경기 패배 노력' });
     }
     m.econApplied = true;
   }
@@ -174,11 +175,11 @@ function createApp(opts = {}) {
   // 지급 기록은 지우지 않고, 반대 금액의 "되돌림" 거래를 추가로 남깁니다(원본에는 reversedByTxId만 표시).
   function reverseMatchEconomy(m) {
     if (!m.econApplied) return;
-    const toReverse = db.transactions.filter((t) => t.matchId === m.id && (t.kind === 'match_win_reward' || t.kind === 'match_loss_reward') && !t.reversedByTxId);
+    const toReverse = db.transactions.filter((t) => t.matchId === m.id && (t.kind === 'match_win_reward' || t.kind === 'match_loss_reward' || t.kind === 'match_effort') && !t.reversedByTxId);
     for (const tx of toReverse) {
       const p = findPlayer(tx.userId);
       if (!p) continue;
-      const rev = recordTx(p, { amount: -tx.amount, kind: tx.kind + '_reversal', matchId: m.id, note: '승자 정정/무효 처리로 보상을 되돌림', allowNegative: true });
+      const rev = recordTx(p, { unit: tx.unit === 'effort' ? 'effort' : undefined, amount: -tx.amount, kind: tx.kind + '_reversal', matchId: m.id, note: '승자 정정/무효 처리로 보상을 되돌림', allowNegative: true });
       tx.reversedByTxId = rev.id;
     }
     m.econApplied = false;
@@ -296,7 +297,7 @@ function createApp(opts = {}) {
   }
   // 바깥(관리자 화면·로그인 응답)에 내보내는 사용자 정보: 비밀번호 해시 등 민감한 필드는 절대 포함하지 않습니다.
   function playerView(p) {
-    return { id: p.id, name: p.name, active: p.active, createdAt: p.createdAt, lineup: p.lineup, ownedAthleteIds: p.ownedAthleteIds, currency: p.currency || 0, mustChangePin: !!p.mustChangePin };
+    return { id: p.id, name: p.name, active: p.active, createdAt: p.createdAt, lineup: p.lineup, ownedAthleteIds: p.ownedAthleteIds, currency: p.currency || 0, effort: p.effort || 0, mustChangePin: !!p.mustChangePin };
   }
 
   // 선수 1명의 성장 상태를 포함한 전체 정보. 소유자 본인에게만 보여 줍니다.
@@ -305,7 +306,7 @@ function createApp(opts = {}) {
     const eff = athletesLib.effectiveStats(a);
     return {
       id: a.id, ownerId: a.ownerId, name: a.name, story: a.story, position: a.position,
-      grade: a.grade || null, releasePrice: shopLib.releasePrice(a.grade),
+      grade: a.grade || null, releasePrice: shopLib.releasePrice(a.grade), releaseEffort: economyLib.releaseEffort(a),
       level: a.level, exp: a.exp, expToNext: progression.expToNext(a.level), maxLevel: a.level >= progression.MAX_LEVEL,
       potentialStats: a.potentialStats, currentStats: eff, baseStats: athletesLib.currentStats(a), statBonus: athletesLib.statBonusOf(a),
       hpMax: Math.round(volley.hpMax(eff) * 10) / 10,
@@ -359,7 +360,8 @@ function createApp(opts = {}) {
         champion: { id: cfg.CHAMPION.id, name: cfg.CHAMPION.name, holdMs: cfg.CHAMPION.holdMs },
         loginPinDigits: cfg.LOGIN_PIN_DIGITS,
         matchPin: !noMatchPin, // false면 경기 신청 즉시 시작(PIN 없음)
-        training: cfg.TRAINING, // 훈련 등급별 비용·경험치(화면에서 훈련 전에 보여 주기용)
+        training: cfg.TRAINING, // 훈련 등급별 노력 비용·경험치(화면에서 훈련 전에 보여 주기용)
+        effort: { matchWin: cfg.EFFORT.matchWin, matchLoss: cfg.EFFORT.matchLoss, releaseRate: cfg.EFFORT.releaseRate, expPerEffort: cfg.EFFORT.expPerEffort },
       },
       volley: { stats: volley.balance.stats, positions: volley.POSITIONS, hp: volley.balance.hp, setPoints: volley.balance.rules.setPoints, defaultRoster: volley.defaultRoster() },
       live: db.matches.filter((m) => m.status === 'playing' && m.sim && now() < m.sim.endsAt)
@@ -387,7 +389,12 @@ function createApp(opts = {}) {
 
   // 특성 카탈로그(화면이 목록을 따로 들고 있지 않도록). 로그인 없이 볼 수 있어요.
   route('GET', '/api/traits', () => ({
-    traits: Object.entries(volley.balance.traits).map(([key, t]) => ({ key, label: t.label, desc: t.desc, step: t.step, kind: t.kind, pos: t.pos.slice() })),
+    traits: Object.entries(volley.balance.traits).map(([key, t]) => {
+      const o = { key, label: t.label, desc: t.desc, step: t.step, kind: t.kind, pos: t.pos.slice() };
+      for (const f of ['cdMs', 'firstMs', 'durationMs']) if (t[f] != null) o[f] = t[f];
+      if (t.statBonus != null) o.statBonus = JSON.parse(JSON.stringify(t.statBonus));
+      return o;
+    }),
   }));
 
   // 이름 선택 + PIN 입력으로 로그인
@@ -447,7 +454,7 @@ function createApp(opts = {}) {
       };
     }
     const myAthletes = (me.ownedAthleteIds || []).map(findAthlete).filter(Boolean).map(athleteView);
-    return { me: { id: me.id, name: me.name, rating: row.rating, rank: row.rank, tier: row.tier, w: row.w, l: row.l, currency: me.currency || 0, lineup: me.lineup || null, tactic: tacticOfUser(me.id) }, open, lastResult, athletes: myAthletes, tactics: tacticList() };
+    return { me: { id: me.id, name: me.name, rating: row.rating, rank: row.rank, tier: row.tier, w: row.w, l: row.l, currency: me.currency || 0, effort: me.effort || 0, lineup: me.lineup || null, tactic: tacticOfUser(me.id) }, open, lastResult, athletes: myAthletes, tactics: tacticList() };
   });
 
   // 내가 보유한 선수 목록(성장 상태 포함). 훈련 화면에서 씁니다.
@@ -468,16 +475,16 @@ function createApp(opts = {}) {
     if (a.level >= progression.MAX_LEVEL) throw new HttpError(409, '이미 최고 레벨이에요.', 'max_level');
     let tx;
     try {
-      tx = recordTx(me, { amount: -tier.cost, kind: 'athlete_training', athleteId: a.id, note: `${a.name} 훈련(${tierKey})` });
+      tx = recordTx(me, { unit: 'effort', amount: -tier.effort, kind: 'effort_training', athleteId: a.id, note: `${a.name} 훈련(${tierKey})` });
     } catch (e) {
-      if (e.code === 'insufficient_funds') throw new HttpError(409, '재화가 부족해요.', 'insufficient_funds');
+      if (e.code === 'insufficient_effort') throw new HttpError(409, '노력이 부족해요.', 'insufficient_effort');
       throw e;
     }
     const result = progression.grantExp(a, tier.exp);
     a.level = result.level;
     a.exp = result.exp;
     store.save();
-    return { athlete: athleteView(a), currency: me.currency || 0, transaction: tx, leveledUp: result.leveledUp, levelsGained: result.levelsGained };
+    return { athlete: athleteView(a), effort: me.effort || 0, transaction: tx, leveledUp: result.leveledUp, levelsGained: result.levelsGained };
   });
 
   // 선수단 편성: 보유 선수 중에서 S/L/WS에 한 명씩 배치합니다.
@@ -584,13 +591,16 @@ function createApp(opts = {}) {
     if (!a || a.ownerId !== me.id || !(me.ownedAthleteIds || []).includes(a.id)) throw new HttpError(404, '본인 소유의 선수만 방출할 수 있어요.', 'no_athlete');
     if (me.lineup && athletesLib.POSITIONS.some((pos) => me.lineup[pos] === a.id)) throw new HttpError(409, '출전 덱에 있는 선수는 방출할 수 없어요. 먼저 덱에서 빼 주세요.', 'in_lineup');
     const price = shopLib.releasePrice(a.grade);
+    const effortGained = economyLib.releaseEffort(a);
     const tx = recordTx(me, { amount: price, kind: 'athlete_release', athleteId: a.id, note: `${a.grade || '-'}급 ${a.name} 방출` });
+    let effortTx = null;
+    if (effortGained > 0) effortTx = recordTx(me, { unit: 'effort', amount: effortGained, kind: 'athlete_release_effort', athleteId: a.id, note: `${a.name} 방출 노력 환급` });
     a.releasedFrom = me.id;
     a.ownerId = null;
     a.releasedAt = now();
     me.ownedAthleteIds = (me.ownedAthleteIds || []).filter((id) => id !== a.id);
     store.save();
-    return { ok: true, athleteId: a.id, refund: price, currency: me.currency || 0, transaction: tx };
+    return { ok: true, athleteId: a.id, refund: price, currency: me.currency || 0, effortGained, effort: me.effort || 0, transaction: tx, effortTransaction: effortTx };
   });
 
   // 경기 신청 → PIN 생성
@@ -756,6 +766,9 @@ function createApp(opts = {}) {
     const reward = db.transactions
       .filter((t) => t.matchId === m.id && t.userId === me.id && (t.kind === 'match_win_reward' || t.kind === 'match_loss_reward') && !t.reversedByTxId)
       .reduce((s, t) => s + t.amount, 0);
+    const effortOf = (uid) => db.transactions
+      .filter((t) => t.matchId === m.id && t.userId === uid && t.kind === 'match_effort' && !t.reversedByTxId)
+      .reduce((s, t) => s + t.amount, 0);
     const players = Object.entries(m.growthLog || {})
       .filter(([, g]) => g.side === side)
       .map(([athleteId, g]) => ({ athleteId, pos: g.pos, name: g.name, contrib: g.contrib, exp: g.exp, levelBefore: g.levelBefore, levelAfter: g.levelAfter, levelsGained: g.levelsGained }))
@@ -769,7 +782,7 @@ function createApp(opts = {}) {
       const info = m.sim.athletesInfo && m.sim.athletesInfo[mvSide] ? m.sim.athletesInfo[mvSide][m.sim.mvp.pos] : null;
       mvp = { pos: m.sim.mvp.pos, contrib: m.sim.mvp.contrib, name: info && info.name ? info.name : null, mine: mvSide === side };
     }
-    return { matchId: m.id, finished: true, won, score, sets, elo, reward, players, opponentName: nameOf(side === 'a' ? m.b : m.a), mvp, tactic: m.sim.tactics ? m.sim.tactics[side === 'a' ? 0 : 1] : null };
+    return { matchId: m.id, finished: true, won, score, sets, elo, reward, effort: effortOf(me.id), opponentEffort: effortOf(side === 'a' ? m.b : m.a), players, opponentName: nameOf(side === 'a' ? m.b : m.a), mvp, tactic: m.sim.tactics ? m.sim.tactics[side === 'a' ? 0 : 1] : null };
   });
 
   // 취소(시작한 사람) / 거절(신청받은 사람, 입장 전)
@@ -811,7 +824,7 @@ function createApp(opts = {}) {
       players: db.players.map((p) => ({
         id: p.id, name: p.name, active: p.active, createdAt: p.createdAt,
         rating: stat(p.id).rating, games: stat(p.id).w + stat(p.id).l,
-        roster: rosterOf(p.id), currency: p.currency || 0, athleteCount: (p.ownedAthleteIds || []).length,
+        roster: rosterOf(p.id), currency: p.currency || 0, effort: p.effort || 0, athleteCount: (p.ownedAthleteIds || []).length,
         hasPin: !!p.pinHash, mustChangePin: !!p.mustChangePin, autoAccept: !!p.autoAccept,
       })),
       open: db.matches.filter(isOpen).sort((x, y) => y.createdAt - x.createdAt)
@@ -949,11 +962,12 @@ function createApp(opts = {}) {
     if (!p) throw new HttpError(404, '선수를 찾을 수 없어요.', 'no_player');
     const amount = Math.round(Number(body.amount));
     if (!Number.isFinite(amount) || amount === 0) throw bad('0이 아닌 숫자를 입력하세요.', 'bad_amount');
+    const isEffort = body.unit === 'effort';
     let tx;
     try {
-      tx = recordTx(p, { amount, kind: amount > 0 ? 'admin_grant' : 'admin_deduct', note: body.note ? String(body.note).slice(0, 200) : null });
+      tx = recordTx(p, { unit: isEffort ? 'effort' : undefined, amount, kind: amount > 0 ? 'admin_grant' : 'admin_deduct', note: body.note ? String(body.note).slice(0, 200) : null });
     } catch (e) {
-      if (e.code === 'insufficient_funds') throw new HttpError(409, '차감 후 잔액이 0보다 작아질 수 없어요.', 'insufficient_funds');
+      if (e.code === 'insufficient_funds' || e.code === 'insufficient_effort') throw new HttpError(409, '차감 후 잔액이 0보다 작아질 수 없어요.', e.code);
       throw e;
     }
     store.save();

@@ -13,6 +13,8 @@
   var MEGA_KMH = 110;
   // 히트스탑: 임팩트 순간 화면 시각을 hold(ms)만큼 붙잡았다가 HS_CATCH(ms)에 걸쳐 따라잡아요(Replay.displayT)
   var HS_HOLD = { hit: 60, smash: 90, land: 110, block: 100, dig: 80 }, HS_CATCH = 380, HS_MAX = 120, HIT_STOP_KMH = 90;
+  // v16 4스텝 액티브 컷신: 화면 연출 CS_LEN(ms). 그동안 코트 화면은 히트스탑처럼 발동 순간에 멈췄다가 CS_CATCH에 걸쳐 따라잡아요.
+  var CS_LEN = 900, CS_HOLD = 900, CS_CATCH = 1300, HS_SPAN = CS_HOLD + CS_CATCH;
   var FINAL_SLOW = { from: -700, to: 250, factor: 0.3, ease: 160 }; // 경기 마지막 득점 직전 슬로우 모션
   var CUE_MS = 1500, LONG_RALLY = 18, HOT_RALLY = 12, NET_FX_MS = 750, DOWN_FX_MS = 1300;
   var MEGA_IMPACT_MS = 1100;
@@ -235,6 +237,11 @@
     // 전부 이벤트 시각에서만 계산해요. 그래서 배속·되감기·탐색을 해도 같은 시각엔 같은 그림이에요.
     var skEvs = events.filter(function (e) { return e.type === 'skill'; }).sort(function (a, b) { return a.t - b.t; });
     this.cutins = skEvs.filter(function (e) { return e.phase === 'use' || (e.key === 'last_stand' && e.phase === 'on'); }); // 발동 이름표용(이름은 예전 컷인에서 그대로)
+    // 4스텝 액티브(use)만 컷신. 코트 표시 시각을 발동 순간에 붙잡아 둬요(displayT).
+    this.cutscenes = skEvs.filter(function (e) { return e.phase === 'use' && e.step >= 4 && self.players[e.pid]; })
+      .map(function (e) { return { t: e.t, key: e.key, pid: e.pid, team: self.players[e.pid].team, label: e.label }; });
+    this.cutscenes.forEach(function (c) { self.hitStops.push({ t: c.t, hold: CS_HOLD, cm: CS_CATCH }); });
+    this.hitStops.sort(function (a, b) { return a.t - b.t; });
     this.lastStands = [];
     this.skUse = {}; // 선수별 발동 기록(HUD 쿨타임용): [{ t, off }] (off는 최후의 저항이 끝나는 시각)
     this._hud = {};
@@ -306,19 +313,27 @@
   //   서버 시계(실시간 중계의 기준)는 그대로 흐르고 화면에 보이는 시각만 displayT(t)로 되돌려 그려요 → 모두 같은 시각을 기준으로 보고,
   //   t만으로 정해지는 순수 함수라 탐색·되감기·배속에도 같은 시각엔 같은 그림이에요(예전 슬로우 모션처럼 누적 지연이 생기지 않음).
   //   멈춘 만큼 늦어진 화면은 HS_CATCH 동안 아주 조금 빠르게(최대 약 1.4배) 부드럽게 따라잡아요.
-  function lagOf(u, hold) { // 이벤트 후 경과 u(ms)에서 화면이 서버 시각보다 늦은 정도(ms)
+  function lagOf(u, hold, cm) { // 이벤트 후 경과 u(ms)에서 화면이 서버 시각보다 늦은 정도(ms)
     if (u < 0) return 0;
     if (u < hold) return u;
-    if (u < hold + HS_CATCH) return hold * (1 - smooth((u - hold) / HS_CATCH));
+    cm = cm || HS_CATCH;
+    if (u < hold + cm) return hold * (1 - smooth((u - hold) / cm));
     return 0;
   }
   Replay.prototype.displayT = function (t) {
     var hs = this.hitStops, i = lastIdx(hs, t), lag = 0;
     for (var k = i; k >= 0; k--) {
-      var u = t - hs[k].t; if (u >= HS_MAX + HS_CATCH) break;
-      var l = lagOf(u, hs[k].hold); if (l > lag) lag = l;
+      var u = t - hs[k].t; if (u >= HS_SPAN) break;
+      var l = lagOf(u, hs[k].hold, hs[k].cm); if (l > lag) lag = l;
     }
     return t - lag;
+  };
+  // 4스텝 컷신 상태(서버 시각 t 기준: 화면 시각이 멈춰 있어도 연출은 계속 흘러요). 없으면 null.
+  Replay.prototype.cutsceneAt = function (t) {
+    var cs = this.cutscenes, i = lastIdx(cs, t);
+    if (i < 0) return null;
+    var u = t - cs[i].t;
+    return u < CS_LEN ? { c: cs[i], u: u } : null;
   };
   Replay.prototype.killBlockAt = function (t) {
     for (var i = 0; i < this.killBlocks.length; i++) { var k = this.killBlocks[i]; if (t - k.t >= -60 && t - k.t < KB_MS) return k; }
@@ -760,7 +775,7 @@
   Renderer.prototype.X = function (x) { return (x - this.vx0) * this.s; };
   Renderer.prototype.Y = function (y) { return this.ground - y * this.s; };
 
-  Renderer.prototype.draw = function (st) {
+  Renderer.prototype.draw = function (st, rt) {
     if (this.canvas.clientWidth && Math.abs(this.canvas.clientWidth - this.w) > 1) this.size();
     else if (typeof window !== 'undefined' && (window.innerHeight > window.innerWidth) !== this.sizedPortrait) this.size(); // 화면 회전
     this.followCam(st);
@@ -951,6 +966,7 @@
       if (st.setFx) this.drawSetFx(st.setFx);
       c.restore();
     }
+    if (rt != null) { var cs = this.replay.cutsceneAt(rt); if (cs) this.drawCutscene(cs); } // 4스텝 컷신(서버 시각 기준 — 코트 화면이 멈춰 있는 동안에도 진행)
     if (st.phase === 'end') this.drawHighlights();
   };
 
@@ -1020,6 +1036,71 @@
     } else { c.fillStyle = colorA(pal.main, 0.7); }
     var ux = step4 ? ex : r.w * 0.5 + fs * 0.3; c.fillRect(x - ux, y + fs * 0.95, ux * 2, 1); // 스킬 색 밑줄
     c.restore(); spaced(c, 0);
+  };
+
+  // 4스텝 액티브 컷신(약 0.9초): 얇은 레터박스 + 발동 쪽에서 스치는 사선 빛 띠 + 선수 상반신 실루엣(잔상) + 굵은 영문/한글 이름(상자 없음).
+  // 서버 시각 u(ms)만으로 그려져서 탐색·배속에도 같은 시각엔 같은 그림이에요.
+  Renderer.prototype.bust = function (c, cx, by, S, dir, key) {
+    c.beginPath();
+    c.ellipse(cx, by - 0.80 * S, 0.085 * S, 0.1 * S, 0, 0, 6.3);
+    c.moveTo(cx - 0.34 * S, by); c.bezierCurveTo(cx - 0.34 * S, by - 0.46 * S, cx - 0.16 * S, by - 0.56 * S, cx - 0.05 * S, by - 0.61 * S);
+    c.lineTo(cx + 0.05 * S, by - 0.61 * S); c.bezierCurveTo(cx + 0.16 * S, by - 0.56 * S, cx + 0.34 * S, by - 0.46 * S, cx + 0.34 * S, by);
+    c.closePath(); c.fill();
+    // 포즈(굵은 팔 선): 스카이 스파이크=한 팔 높이, 제로 템포=두 손 앞으로 튕김, 절대 방어=팔 교차
+    var seg = key === 'sky_spike' ? [[0.24, 0.50, 0.36, 1.0]] : key === 'zero_tempo' ? [[0.26, 0.50, 0.36, 0.80], [0.18, 0.52, 0.27, 0.90]] : [[-0.22, 0.36, 0.2, 0.66], [0.22, 0.36, -0.2, 0.66]];
+    c.save(); c.lineCap = 'round'; c.lineWidth = 0.085 * S;
+    seg.forEach(function (g) { c.beginPath(); c.moveTo(cx + dir * g[0] * S, by - g[1] * S); c.lineTo(cx + dir * g[2] * S, by - g[3] * S); c.stroke(); });
+    c.restore();
+  };
+  Renderer.prototype.drawCutscene = function (cs) {
+    var c = this.ctx, w = this.w, h = this.h, u = cs.u, k = cs.c, dir = k.team === 0 ? 1 : -1, pal = SK_PAL[k.key] || SK_PAL.hunter;
+    var env = smooth(u / 110) * (1 - smooth((u - 720) / 180)); if (env <= 0.002) return;
+    var en = SKILL_EN[k.key] || '', ko = k.label || '';
+    c.save(); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    // 어둡게 + 시작 섬광
+    c.fillStyle = 'rgba(3,6,12,' + (0.6 * env).toFixed(3) + ')'; c.fillRect(0, 0, w, h);
+    if (u < 100) { c.fillStyle = 'rgba(255,255,255,' + (0.4 * (1 - u / 100)).toFixed(3) + ')'; c.fillRect(0, 0, w, h); }
+    // 선수 실루엣: 발동 쪽에서 밀려 들어오며, 뒤에 팀·스킬 색 잔상 두 겹
+    var S = h * 0.92, cx = w * (dir > 0 ? 0.2 : 0.8) - dir * w * 0.09 * (1 - easeOut(u / 360)) + dir * w * 0.02 * (u / CS_LEN);
+    c.save(); c.globalCompositeOperation = 'lighter';
+    for (var i = 2; i >= 1; i--) { c.globalAlpha = env * (i === 1 ? 0.2 : 0.1); c.fillStyle = c.strokeStyle = i === 1 ? pal.main : pal.acc; this.bust(c, cx - dir * w * 0.035 * i, h * 1.02, S, dir, k.key); }
+    c.restore();
+    c.globalAlpha = env * 0.96; c.fillStyle = c.strokeStyle = '#070B15'; c.shadowColor = colorA(pal.hi, 0.9); c.shadowBlur = Math.max(6, h * 0.05); // 윤곽 빛
+    this.bust(c, cx, h * 1.02, S, dir, k.key);
+    c.shadowBlur = 0;
+    c.globalAlpha = 1;
+    // 사선 빛 띠: 발동 쪽에서 반대쪽으로 한 번 스침(가산 합성) + 가는 보조선
+    var p = easeOut(u / 600), band = Math.sin(Math.PI * clamp(u / 640, 0, 1));
+    if (band > 0.01) {
+      var bw = w * 0.2, bx = (dir > 0 ? -0.25 : 1.25) * w + (dir > 0 ? 1.5 : -1.5) * w * p, sk = h * 0.32 * dir;
+      c.save(); c.globalCompositeOperation = 'lighter';
+      [[bw, 0.8, pal.hi], [bw * 0.12, 1, '#FFFFFF'], [bw * 0.05, 0.9, pal.main]].forEach(function (b, j) {
+        var off = j === 2 ? bw * 0.5 * dir : 0, x0 = bx + off - b[0] / 2, g = c.createLinearGradient(x0, 0, x0 + b[0], 0);
+        g.addColorStop(0, colorA(b[2], 0)); g.addColorStop(0.5, colorA(b[2], b[1] * band)); g.addColorStop(1, colorA(b[2], 0));
+        c.fillStyle = g; c.beginPath(); c.moveTo(x0 + sk, 0); c.lineTo(x0 + b[0] + sk, 0); c.lineTo(x0 + b[0] - sk, h); c.lineTo(x0 - sk, h); c.closePath(); c.fill();
+      });
+      c.restore();
+    }
+    // 레터박스(얇게)
+    var bar = h * 0.07 * smooth(u / 120) * (1 - smooth((u - 760) / 140));
+    c.fillStyle = '#000'; c.fillRect(0, 0, w, bar); c.fillRect(0, h - bar, w, bar);
+    // 이름: 발동 쪽에서 닦여 나오는 와이프. 영문은 굵게 기울여서, 한글은 아래에 작게. 상자 없음.
+    var rv = easeOut(u / 360), fs = Math.min(h * 0.27, 110), tx = w * 0.5 + dir * w * 0.05 + dir * (1 - rv) * w * 0.08, ty = h * 0.5;
+    font(c, fs, 900); spaced(c, fs * 0.05);
+    var tw = c.measureText(en).width;
+    if (tw > w * 0.76) { fs *= w * 0.76 / tw; font(c, fs, 900); spaced(c, fs * 0.05); tw = c.measureText(en).width; }
+    c.save();
+    c.beginPath(); c.rect(dir > 0 ? 0 : w * (1 - rv), 0, w * rv, h); c.clip();
+    c.globalAlpha = env; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.transform(1, 0, -0.16, 1, 0.16 * ty, 0);
+    c.shadowColor = colorA(pal.main, 0.9); c.shadowBlur = fs * 0.35; c.fillStyle = '#FFFFFF';
+    c.fillText(en, tx, ty);
+    c.shadowBlur = 0;
+    c.fillStyle = colorA(pal.main, 0.95); c.fillRect(tx - tw / 2, ty + fs * 0.62, tw * rv, Math.max(2, fs * 0.04));
+    var kf = Math.max(11, fs * 0.38); font(c, kf, 700); spaced(c, kf * 0.32);
+    c.fillStyle = colorA(pal.hi, 0.95); c.fillText(ko, tx, ty + fs * 0.62 + kf * 1.3);
+    c.restore(); spaced(c, 0);
+    c.restore();
   };
 
   // 최후의 저항: 선수 몸을 감싸는 은은한 불씨 오라(느리게 숨 쉬듯) + 위로 오르는 불씨 + 아지랑이. 끝날 때 서서히 꺼져요.

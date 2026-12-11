@@ -60,13 +60,28 @@ function normalizeRoster(raw, cfg = bal) {
   return { roster };
 }
 
+// 능력치 차이 증폭(v16): 기준 능력치(pivot)에서 멀수록 차이를 k배로 키워요. 기준 근처 성능은 그대로예요.
+// 엔진 계산식은 증폭한 값(p.eff)을 쓰고, 화면용 p.stats는 원래 값 그대로예요.
+function ampStat(key, v, cfg = bal) {
+  const A = cfg.amp;
+  if (!A || v == null) return v;
+  const kk = A[key] != null ? A[key] : 1;
+  const k = Array.isArray(kk) ? (v >= A.pivot ? kk[1] : kk[0]) : kk; // [기준 아래 기울기, 기준 위 기울기] 또는 하나의 값
+  return Math.min(A.max, Math.max(0, A.pivot + k * (v - A.pivot)));
+}
+function effStats(stats, cfg = bal) {
+  const out = Object.assign({}, stats);
+  for (const k of ['defense', 'speed', 'attack', 'agility']) if (stats[k] != null) out[k] = ampStat(k, stats[k], cfg);
+  return out;
+}
+
 function hpMax(stats, cfg = bal) {
-  return cfg.hp.base + cfg.hp.perDefense * stats.defense;
+  return Math.round((cfg.hp.base + cfg.hp.perDefense * ampStat('defense', stats.defense, cfg)) * 10) / 10; // 0.1 단위(화면·서버도 0.1 단위로 보여줘요)
 }
 
 // 이동속도(m/s). 스피드 1~100이 70~130%로 바뀝니다.
 function speedMps(stats, cfg = bal) {
-  const f = (stats.speed - cfg.stats.min) / (cfg.stats.max - cfg.stats.min);
+  const f = (ampStat('speed', stats.speed, cfg) - cfg.stats.min) / (cfg.stats.max - cfg.stats.min);
   return cfg.speed.baseMps * (cfg.speed.minMul + (cfg.speed.maxMul - cfg.speed.minMul) * f);
 }
 
@@ -77,6 +92,7 @@ function createPlayerState(stats, pos, team, x, cfg = bal) {
     team,
     pos,
     stats,
+    eff: effStats(stats, cfg),
     hpMax: max,
     hp: max,
     speedMps: speedMps(stats, cfg),
@@ -86,4 +102,4 @@ function createPlayerState(stats, pos, team, x, cfg = bal) {
   };
 }
 
-module.exports = { POSITIONS, hasAgility, normalizeStats, normalizeRoster, defaultRoster, hpMax, speedMps, createPlayerState };
+module.exports = { POSITIONS, hasAgility, normalizeStats, normalizeRoster, defaultRoster, hpMax, speedMps, ampStat, effStats, createPlayerState };

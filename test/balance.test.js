@@ -44,13 +44,14 @@ test('스파이크는 실제 발사 구속이 빠를수록 데미지가 크고, 
     const ctx = newCtx(mk(100, 100, 200), s);
     const by = ctx.teams[0].byPos.WS;
     const spike = attack.launch(ctx, { by, from: { x: 6.6, y: bal.heights.spike }, tMs: 0, typeKey: 'spike_strong', kind: 'spike' });
-    assert.equal(spike.baseDmg, stamina.damageOf(bal, 200, 'spike_strong'));
+    const A200 = V.ampStat('attack', 200); // v16: 엔진은 증폭한 공격력으로 계산해요
+    assert.equal(spike.baseDmg, stamina.damageOf(bal, A200, 'spike_strong'));
     assert.ok(spike.dmg >= spike.baseDmg * bal.damage.spikeSpeed.minMul - 1e-9 && spike.dmg <= bal.damage.spikeSpeed.maxDamage);
     pairs.push(spike);
     const serve = attack.launch(ctx, { by, from: { x: -0.8, y: bal.heights.serve }, tMs: 0, typeKey: 'serve_strong', kind: 'serve' });
-    assert.equal(serve.dmg, stamina.damageOf(bal, 200, 'serve_strong'), '서브는 구속 보너스 없음');
+    assert.equal(serve.dmg, stamina.damageOf(bal, A200, 'serve_strong'), '서브는 구속 보너스 없음');
     const free = attack.launch(ctx, { by, from: { x: 6.6, y: bal.heights.spike }, tMs: 0, typeKey: 'free', kind: 'free' });
-    assert.equal(free.dmg, stamina.damageOf(bal, 200, 'free'), '자유공격은 구속 보너스 없음');
+    assert.equal(free.dmg, stamina.damageOf(bal, A200, 'free'), '자유공격은 구속 보너스 없음');
   }
   pairs.sort((a, b) => a.launchSpeed - b.launchSpeed);
   const slow = pairs.slice(0, 40), fast = pairs.slice(-40);
