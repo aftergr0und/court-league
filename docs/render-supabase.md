@@ -19,7 +19,10 @@ create table public.court_league (
   updated_at timestamptz not null default now()
 );
 alter table public.court_league enable row level security;
+grant select, insert, update on public.court_league to service_role;
 ```
+
+마지막 줄(grant)은 최근 Supabase 프로젝트에서 꼭 필요해요. 빠지면 서버가 `permission denied for table court_league`(403)로 켜지지 않아요.
 
 RLS를 켜고 정책을 따로 만들지 않으면, 비밀 키를 가진 서버만 이 테이블을 읽고 쓸 수 있어요.
 

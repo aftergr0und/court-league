@@ -10,6 +10,7 @@
 // 필요한 테이블(Supabase SQL Editor에서 한 번 실행):
 //   create table public.court_league (id text primary key, data text not null, updated_at timestamptz not null default now());
 //   alter table public.court_league enable row level security;
+//   grant select, insert, update on public.court_league to service_role;
 
 const fs = require('node:fs');
 const path = require('node:path');
