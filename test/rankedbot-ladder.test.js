@@ -79,3 +79,41 @@ test('사다리: 목록 요약에 테마·소개·포지션별 특성이 들어 
   assert.equal(crimson.themeName, '사냥꾼');
   assert.equal(crimson.members.S.trait.key, 'hunt_set');
 });
+
+test('사다리: 소개·선수 이름이 예전 특성 이름(철벽 돼요·불꽃 심장·밀렵꾼·3스텝)을 쓰지 않는다 (v22 개명)', () => {
+  const OLD = ['받는 순간 철벽', '불꽃 심장', '밀렵꾼', '3스텝', '4스텝', '2~3스텝'];
+  for (const d of bots.DEFS) {
+    const text = [d.tagline, ...Object.values(d.members).map((m) => m[0])].join(' ');
+    for (const w of OLD) assert.ok(!text.includes(w), `${d.id}: 옛 표현 "${w}"`);
+  }
+  for (const t of practice.TEAMS) for (const w of OLD) assert.ok(!t.desc.includes(w), `${t.id}: 옛 표현 "${w}"`);
+});
+
+test('사다리: v22 승급 특성(철벽 블록·캐논 EX·헌터 토스·철벽 디그·헌터 EX) 팀은 점수에 맞게 낮은 레벨로 보정돼 있다', () => {
+  const byId = (id) => bots.DEFS.find((d) => d.id === id);
+  // 시뮬레이션 보정값: 4단계 특성 팀은 같은 점수대의 3단계 팀보다 레벨이 낮다
+  assert.ok(byId('rampart').level <= 18 && byId('aurora').level <= 27 && byId('crimson').level <= 26);
+  assert.equal(byId('rampart').members.S[1], 'wall');
+  assert.equal(byId('rampart').members.L[1], 'iron_wall_dig');
+  assert.equal(byId('aurora').members.WS[1], 'cannon');
+  assert.ok(volley.balance.traits.cannon.step === 4 && volley.balance.traits.hunt_exec.step === 4);
+});
+
+test('사다리: 한 칸 건너 두 팀(점수 차 40 이상)의 맞대결에서 높은 점수 팀이 더 자주 이긴다(240판, 좌우 교대)', () => {
+  const T = bots.TEAMS; const N = 240;
+  for (let i = 2; i < T.length; i++) {
+    const A = T[i], B = T[i - 2]; let w = 0;
+    for (let g = 0; g < N; g++) {
+      const s = g % 2;
+      const r = volley.simulateMatch({
+        seed: 4000 + g * 7919 + i,
+        rosters: s === 0 ? [A.roster, B.roster] : [B.roster, A.roster],
+        tactics: s === 0 ? [A.tactic, B.tactic] : [B.tactic, A.tactic],
+        traits: s === 0 ? [A.traits, B.traits] : [B.traits, A.traits],
+        styles: s === 0 ? [A.style, B.style] : [B.style, A.style],
+      });
+      if (r.winner === s) w++;
+    }
+    assert.ok(w / N > 0.5, `${A.id} vs ${B.id}: ${(100 * w / N).toFixed(0)}%`);
+  }
+});

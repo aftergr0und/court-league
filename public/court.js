@@ -45,7 +45,7 @@
   var SKILL_CAT = { hunter: { first: 10000, cd: 30000 }, sky_spike: { first: 30000, cd: 100000 }, zero_tempo: { first: 15000, cd: 60000 }, absolute_guard: { first: 15000, cd: 45000 }, last_stand: { first: 0, cd: 30000, dur: 10000 } };
   var SKY_JUMP = 4.0, SKY_PRE = 480, SKY_POST = 520;
   var SKILL_ICON = ['①', '②', '③', '④'];
-  var SKILL_EN = { sky_spike: 'SKY SPIKE', hunter: 'HUNTER', zero_tempo: 'ZERO TEMPO', absolute_guard: 'ABSOLUTE GUARD', aurora_set: 'AURORA SET', tidal_dig: 'TIDAL DIG', comet_spike: 'COMET SPIKE', last_stand: 'LAST STAND', cannon: 'CANNON', wall: 'WALL', server: 'SERVE MASTER', iron: 'IRON BODY', sniper: 'SNIPER', quick_combo: 'QUICK COMBO', hunt_set: 'HUNT SET', iron_wall_dig: 'IRON DIG', poacher: 'POACHER', jump_serve_ace: 'JUMP SERVE ACE', hunt_exec: 'HUNT INSTINCT' };
+  var SKILL_EN = { sky_spike: 'SKY SPIKE', hunter: 'HUNTER', zero_tempo: 'ZERO TEMPO', absolute_guard: 'ABSOLUTE GUARD', aurora_set: 'AURORA SET', tidal_dig: 'TIDAL DIG', comet_spike: 'COMET SPIKE', last_stand: 'LAST STAND', cannon: 'CANNON EX', wall: 'IRON WALL', server: 'SERVE MASTER', iron: 'IRON BODY', sniper: 'SNIPER', quick_combo: 'QUICK COMBO', hunt_set: 'HUNTER TOSS', iron_wall_dig: 'IRON DIG', poacher: 'POACHER', jump_serve_ace: 'JUMP SERVE ACE', hunt_exec: 'HUNTER EX' };
 
   var POINT_FX_MS = 900; // 득점 섬광
   var SET_FX_MS = 1400; // 세트 종료 띠
@@ -477,6 +477,7 @@
 
   // 공 회전(순수 시각 효과): 날아간 시간에 비례해 돌아요. 진행 방향 앞으로 구르는 회전(탑스핀), 스파이크가 가장 빠르고 일반 패스는 느리게.
   function spinAng(s, tau) { var sp0 = Math.hypot(s.vx, s.vy), k = s.kind === 'spike' ? 0.9 : s.kind === 'serve' ? 0.5 : 0.35; return (s.vx >= 0 ? 1 : -1) * k * sp0 * Math.min(tau, s.ms / 1000); }
+  var DUMP_LIFT_MS = 300;
   Replay.prototype.ballAt = function (t) {
     var balls = this.balls, i = lastIdx(balls, t), next = balls[i + 1];
     // 서브 직전 공 올리기
@@ -493,6 +494,12 @@
     }
     if (i < 0) return { vis: false };
     var s = balls[i], tau = (t - s.t) / 1000, endTau = s.ms / 1000;
+    // 세터 페인트: 엔진은 토스 높이(set)에서 도착한 공을 한 프레임에 페인트 타점(더 높음)에서 다시 시작시켜요 → 그대로면 공이 1m 넘게 순간이동.
+    //   직전 패스 포물선 끝 구간에서 공이 세터 손(점프하며 올라감)에 얹혀 같이 올라가도록 보정해 이어 붙여요(시각 전용, 접촉 시각·착지는 그대로).
+    if (next && next.kind === 'dump' && s.end === 'contact' && t < next.t && next.t - (s.t + s.ms) <= 2 && t >= next.t - DUMP_LIFT_MS) {
+      var te = (next.t - s.t) / 1000, ay = s.y0 + s.vy * te - 0.5 * G * te * te, lu = smooth((t - (next.t - DUMP_LIFT_MS)) / DUMP_LIFT_MS);
+      return { x: s.x0 + s.vx * tau, y: Math.max(0, s.y0 + s.vy * tau - 0.5 * G * tau * tau) + (next.y0 - ay) * lu, vis: true, kind: s.kind, speed: 3, ang: spinAng(s, tau) };
+    }
     if (tau <= endTau) {
       return { x: s.x0 + s.vx * tau, y: Math.max(0, s.y0 + s.vy * tau - 0.5 * G * tau * tau), vis: true, kind: s.kind, speed: Math.hypot(s.vx, s.vy - G * tau), ang: spinAng(s, tau) };
     }
@@ -1089,17 +1096,17 @@
     hunter: { main: '#FF4D5E', hi: '#FFE3E6', acc: '#FF9AA5' },
     last_stand: { main: '#FF6A3D', hi: '#FFE0C2', acc: '#FFB347' },
     // v20 3스텝 액티브(가는 이름표 색)
-    cannon: { main: '#FF7A3D', hi: '#FFE6D2', acc: '#FFC24D' },
-    wall: { main: '#9AA8C7', hi: '#EEF2FF', acc: '#5E7BFF' },
+    cannon: { main: '#FF5A1F', hi: '#FFF1D0', acc: '#FFC93D' },
+    wall: { main: '#86A2FF', hi: '#F0F4FF', acc: '#5BE6FF' },
     server: { main: '#FFD84D', hi: '#FFF8D6', acc: '#FF8A3D' },
     iron: { main: '#8FA3B8', hi: '#EAF1F8', acc: '#5BC4FF' },
     sniper: { main: '#FF4D7A', hi: '#FFE3EC', acc: '#FFB0C8' },
     quick_combo: { main: '#5BE0FF', hi: '#E3F9FF', acc: '#B6FF5B' },
     hunt_set: { main: '#FF5A4D', hi: '#FFE5E2', acc: '#FFA38F' },
-    iron_wall_dig: { main: '#47B5FF', hi: '#E0F3FF', acc: '#A9B8D0' },
+    iron_wall_dig: { main: '#9DB0C9', hi: '#F0F5FF', acc: '#FFB84D' },
     poacher: { main: '#E8503A', hi: '#FFE4DD', acc: '#7A2E24' },
     jump_serve_ace: { main: '#FFE14D', hi: '#FFFBD9', acc: '#4DD9FF' },
-    hunt_exec: { main: '#FF3D5A', hi: '#FFE0E6', acc: '#FF8F3D' }
+    hunt_exec: { main: '#E5242E', hi: '#FFE3C8', acc: '#FFB02E' }
   };
   var GH_SKY = { cols: ['#FFE28A', '#B07CFF', '#6D3DFF'], d0: -430, inn: 100, d1: 380, out: 120 };
   var GH_ZT = { cols: ['#FFF0A0', '#5BD8FF', '#FFB020'], d0: -160, inn: 80, d1: 380, out: 140 };
@@ -1168,7 +1175,8 @@
     c.lineTo(cx + 0.05 * S, by - 0.61 * S); c.bezierCurveTo(cx + 0.16 * S, by - 0.56 * S, cx + 0.34 * S, by - 0.46 * S, cx + 0.34 * S, by);
     c.closePath(); c.fill();
     // 포즈(굵은 팔 선): 스카이 스파이크=한 팔 높이, 제로 템포=두 손 앞으로 튕김, 절대 방어=팔 교차,
-    //   오로라 토스=두 팔 위로 받쳐 올림, 타이달 디그=낮게 모은 두 팔, 코메트 스파이크=뒤에서 크게 휘두른 한 팔
+    //   오로라 토스=두 팔 위로 받쳐 올림, 타이달 디그=낮게 모은 두 팔, 코메트 스파이크=뒤에서 크게 휘두른 한 팔,
+    //   캐논 EX=포신처럼 앞으로 뻗은 팔, 철벽 블록=벌려 올린 팔, 헌터 토스=겨누는 토스 손, 철벽 디그=낮고 단단한 팔, 헌터 EX=급강하 찌르기
     var P = CS_POSE[key] || CS_POSE.absolute_guard;
     c.save(); c.lineCap = 'round'; c.lineWidth = 0.085 * S;
     for (var i = 0; i < P.length; i++) { var g = P[i]; c.beginPath(); c.moveTo(cx + dir * g[0] * S, by - g[1] * S); c.lineTo(cx + dir * g[2] * S, by - g[3] * S); c.stroke(); }
@@ -1180,7 +1188,12 @@
     absolute_guard: [[-0.22, 0.36, 0.2, 0.66], [0.22, 0.36, -0.2, 0.66]],
     aurora_set: [[-0.2, 0.5, -0.12, 1.0], [0.2, 0.5, 0.12, 1.0]],
     tidal_dig: [[0.14, 0.42, 0.34, 0.24], [0.24, 0.46, 0.4, 0.3]],
-    comet_spike: [[-0.14, 0.52, -0.34, 0.94], [0.2, 0.5, 0.38, 0.74]]
+    comet_spike: [[-0.14, 0.52, -0.34, 0.94], [0.2, 0.5, 0.38, 0.74]],
+    cannon: [[0.2, 0.46, 0.46, 0.56], [0.14, 0.4, 0.4, 0.5]], // 어깨 높이로 포신처럼 앞으로 뻗은 두 팔
+    wall: [[-0.22, 0.5, -0.3, 1.02], [0.22, 0.5, 0.3, 1.02]], // 활짝 벌려 올린 블록 팔
+    hunt_set: [[0.2, 0.52, 0.46, 0.86], [-0.2, 0.48, -0.12, 0.72]], // 앞으로 겨누는 토스 손 + 뒤 균형 팔
+    iron_wall_dig: [[0.1, 0.38, 0.46, 0.18], [0.18, 0.42, 0.5, 0.24]], // 낮고 단단히 편 두 팔
+    hunt_exec: [[0.22, 0.5, 0.5, 0.3], [-0.2, 0.5, -0.4, 0.82]] // 급강하 자세: 앞팔 아래로 찌르고 뒷팔 젖힘
   };
   // 스킬별 시그니처 레이어(가산 합성 상태에서 호출). layer 0 = 실루엣 뒤(배경 빛), 1 = 실루엣 앞.
   //   v = 피크 시작 뒤 ms, fa = 페이드 가중(0~1), (cx,cy) = 실루엣 가슴.
@@ -1291,6 +1304,159 @@
         taper(c, hx, hy, hx + tdx * tlen * 0.8, hy + tdy * tlen * 0.8, S * 0.06, 1, '#FFFFFF', 0.95 * ta2);
         for (i = 0; i < 16; i++) { var f = rnd(i + 1), off = (rnd(i + 6) - 0.5) * S * 0.28 * f; glow(c, hx + tdx * tlen * f - tdy * off, hy + tdy * tlen * f + tdx * off, S * 0.04 * (1.2 - f), i % 3 ? pal.main : pal.hi, 0.9 * ta2 * (1 - f)); }
         glow(c, hx, hy, S * 0.7, pal.main, 0.85 * ta2); glow(c, hx, hy, S * 0.28, '#FFFFFF', ta2);
+      }
+    } else if (key === 'cannon') { // 캐논 EX: 총구 불꽃 고리 + 충격 원뿔 + 묵직한 포탄 줄기, 3번 끊어 쏘는 3충전
+      var mx = cx + dir * S * 0.46, my = cy + S * 0.02;
+      if (layer === 0) {
+        var cka = fa * smooth(v / 70) * (1 - 0.5 * q), cl = w * 1.1 * easeOut(v / 260), cwd = h * 0.34 * easeOut(v / 300), cxe = mx + dir * cl;
+        if (cl < 2) return;
+        g = c.createLinearGradient(mx, 0, cxe, 0);
+        g.addColorStop(0, colorA(pal.hi, 0.6 * cka)); g.addColorStop(0.35, colorA(pal.main, 0.32 * cka)); g.addColorStop(1, colorA(pal.main, 0));
+        c.fillStyle = g; c.globalAlpha = 1; c.beginPath(); c.moveTo(mx, my - S * 0.03); c.lineTo(cxe, my - cwd); c.lineTo(cxe, my + cwd); c.lineTo(mx, my + S * 0.03); c.closePath(); c.fill();
+        c.strokeStyle = pal.acc; c.lineWidth = 1; c.globalAlpha = 0.5 * cka; c.beginPath(); c.moveTo(mx, my); c.lineTo(cxe, my - cwd); c.moveTo(mx, my); c.lineTo(cxe, my + cwd); c.stroke();
+        glow(c, mx, my, S * 0.5, pal.main, 0.5 * cka);
+        return;
+      }
+      for (j = 0; j < 3; j++) { // 충전 점 3개가 차례로 켜져요
+        glow(c, cx + (j - 1) * S * 0.14, cy - S * 0.62, S * 0.055, j === 2 ? pal.hi : pal.acc, fa * (0.2 + 0.8 * smooth((v - j * 210) / 60)));
+      }
+      for (j = 0; j < 3; j++) { // 3번의 발사 맥동
+        var pv = v - j * 210; if (pv < 0 || pv > 760) continue;
+        var pk = easeOut(pv / 420), pa = fa * (1 - clamp(pv / 520, 0, 1)), py = my + (j - 1) * S * 0.05;
+        glow(c, mx, py, S * (0.55 - 0.25 * pk), pal.main, 0.9 * pa);
+        if (pa > 0.01) {
+          c.strokeStyle = j % 2 ? pal.hi : pal.acc; c.lineWidth = 3 * (1 - pk) + 1; c.globalAlpha = pa;
+          c.beginPath(); c.ellipse(mx, py, S * (0.05 + 0.2 * pk), S * (0.08 + 0.4 * pk), 0, 0, 6.3); c.stroke();
+          c.strokeStyle = pal.main; c.lineWidth = 1.2; c.globalAlpha = pa * 0.6; c.beginPath(); c.ellipse(mx, py, S * (0.08 + 0.34 * pk), S * (0.12 + 0.62 * pk), 0, 0, 6.3); c.stroke();
+        }
+        var sp = easeOut(pv / 360), sa = fa * (1 - smooth((pv - 300) / 200));
+        if (sa > 0.01) {
+          var hx2 = mx + dir * w * 1.05 * sp, tl2 = S * (0.5 + 0.7 * sp);
+          taper(c, hx2, py, hx2 - dir * tl2, py, S * 0.13, S * 0.02, pal.main, 0.85 * sa);
+          taper(c, hx2, py, hx2 - dir * tl2 * 0.8, py, S * 0.05, 1, '#FFFFFF', sa);
+          glow(c, hx2, py, S * 0.3, pal.acc, 0.9 * sa); glow(c, hx2, py, S * 0.12, '#FFFFFF', sa);
+        }
+      }
+    } else if (key === 'wall') { // 철벽 블록: 반투명한 높은 벽이 솟아오르고 벽돌·판 이음선과 방패 반짝임
+      var wx = cx + dir * S * 0.58, ww = S * 0.36, wrise = easeOut((v + 60) / 300), wh = h * 1.05 * wrise, wtop = h - wh;
+      if (wrise <= 0.01) return;
+      if (layer === 0) { glow(c, wx, h * 0.62, S * 0.85, pal.main, 0.3 * fa * wrise); return; }
+      var wa2 = fa * smooth((v + 60) / 100), wl = wx - ww / 2, bh = h * 0.09;
+      g = c.createLinearGradient(wl, 0, wl + ww, 0);
+      g.addColorStop(0, colorA(pal.main, 0.5 * wa2)); g.addColorStop(0.5, colorA(pal.main, 0.16 * wa2)); g.addColorStop(1, colorA(pal.main, 0.5 * wa2));
+      c.fillStyle = g; c.globalAlpha = 1; c.fillRect(wl, wtop, ww, wh);
+      c.lineWidth = 1; c.strokeStyle = pal.hi; c.globalAlpha = 0.45 * wa2; c.beginPath();
+      for (i = 0; i * bh < wh; i++) {
+        y = h - i * bh; c.moveTo(wl, y); c.lineTo(wl + ww, y);
+        x = wx + (i % 2 ? 0.22 : -0.22) * ww; c.moveTo(x, y); c.lineTo(x, Math.max(wtop, y - bh));
+      }
+      c.stroke();
+      c.lineWidth = 2; c.globalAlpha = 0.85 * wa2; c.beginPath(); c.moveTo(wl, h); c.lineTo(wl, wtop); c.moveTo(wl + ww, h); c.lineTo(wl + ww, wtop); c.stroke();
+      c.strokeStyle = '#FFFFFF'; c.lineWidth = 3; c.globalAlpha = wa2; c.beginPath(); c.moveTo(wl - ww * 0.04, wtop); c.lineTo(wl + ww * 1.04, wtop); c.stroke();
+      c.save(); c.beginPath(); c.rect(wl, wtop, ww, wh); c.clip(); // 벽 위를 훑는 사선 반사광
+      var sw = ((v / 780) % 1.5) - 0.25;
+      for (j = 0; j < 2; j++) { var sy = h * (1.1 - (sw + j * 0.7) * 1.3); taper(c, wl - ww * 0.2, sy + ww * 0.6, wl + ww * 1.2, sy - ww * 0.4, ww * 0.3, ww * 0.1, pal.hi, 0.5 * wa2); }
+      c.restore();
+      for (i = 0; i < 5; i++) { // 방패 반짝임(십자 별)
+        var gx = wx + (rnd(i + 3) - 0.5) * ww * 0.8, gy = wtop + h * (0.15 + 0.7 * rnd(i + 9)), tw2 = clamp(Math.sin((v + i * 190) / 150), 0, 1) * wa2;
+        if (gy > h || tw2 <= 0.02) continue;
+        glow(c, gx, gy, S * 0.07, pal.acc, tw2);
+        c.strokeStyle = '#FFFFFF'; c.lineWidth = 1; c.globalAlpha = tw2; c.beginPath(); c.moveTo(gx - S * 0.08 * tw2, gy); c.lineTo(gx + S * 0.08 * tw2, gy); c.moveTo(gx, gy - S * 0.08 * tw2); c.lineTo(gx, gy + S * 0.08 * tw2); c.stroke();
+      }
+    } else if (key === 'hunt_set') { // 헌터 토스: 조준경이 상대 쪽에 조여 락온 + 가는 붉은 추적선 + 토스 호 궤적
+      var tx = w * (dir > 0 ? 0.76 : 0.24), ty = h * 0.42, hx3 = cx + dir * S * 0.46, hy3 = h * 1.02 - S * 0.86, lk = easeOut((v - 40) / 340);
+      if (layer === 0) { glow(c, tx, ty, S * 0.7, pal.main, 0.28 * fa * lk); return; }
+      var rr2 = S * (0.16 + 0.5 * (1 - lk)), rot2 = (1 - lk) * 2.2;
+      c.lineCap = 'round';
+      for (i = 0; i < 5; i++) { // 추적선(점점 뻗어서 목표에 모여요)
+        var e2 = easeOut((v - 20 - i * 40) / 300); if (e2 <= 0) continue;
+        var sx2 = cx + dir * S * 0.3, sy2 = hy3 + (i - 2) * S * 0.14;
+        c.strokeStyle = i === 2 ? pal.hi : pal.main; c.lineWidth = i === 2 ? 1.4 : 1; c.globalAlpha = fa * (i === 2 ? 0.85 : 0.4);
+        c.beginPath(); c.moveTo(sx2, sy2); c.lineTo(sx2 + (tx - sx2) * e2, sy2 + (ty - sy2) * e2); c.stroke();
+      }
+      c.strokeStyle = pal.main; c.lineWidth = 2; c.globalAlpha = fa * lk; c.beginPath(); c.arc(tx, ty, rr2, 0, 6.3); c.stroke();
+      c.lineWidth = 1; c.strokeStyle = pal.hi; c.globalAlpha = fa * lk * 0.8; c.beginPath(); c.arc(tx, ty, rr2 * 0.55, 0, 6.3);
+      for (i = 0; i < 4; i++) { var ta3 = rot2 + i * 1.5708; c.moveTo(tx + Math.cos(ta3) * rr2 * 0.7, ty + Math.sin(ta3) * rr2 * 0.7); c.lineTo(tx + Math.cos(ta3) * rr2 * 1.4, ty + Math.sin(ta3) * rr2 * 1.4); }
+      c.stroke();
+      glow(c, tx, ty, S * 0.07, '#FFFFFF', fa * lk);
+      if (v > 380) { var lp = easeOut((v - 380) / 300); c.strokeStyle = pal.hi; c.lineWidth = 2 * (1 - lp) + 0.5; c.globalAlpha = fa * (1 - lp); c.beginPath(); c.arc(tx, ty, rr2 * (1 + 1.2 * lp), 0, 6.3); c.stroke(); }
+      // 토스 호: 헌터 손에서 목표로 위로 휘는 곡선을 따라 가는 빛 꼬리
+      var ps = easeOut((v - 120) / 520), cqx = (hx3 + tx) / 2, cqy = Math.min(hy3, ty) - h * 0.32;
+      for (i = 0; i < 14; i++) {
+        var s0 = ps - i * 0.035; if (s0 <= 0) break; var s1 = ps - (i + 1) * 0.035; if (s1 < 0) s1 = 0;
+        var m0 = 1 - s0, m1 = 1 - s1;
+        c.strokeStyle = i % 2 ? pal.acc : pal.main; c.lineWidth = 3.2 * (1 - i / 14) + 0.6; c.globalAlpha = fa * (1 - i / 14) * 0.9;
+        c.beginPath(); c.moveTo(m0 * m0 * hx3 + 2 * m0 * s0 * cqx + s0 * s0 * tx, m0 * m0 * hy3 + 2 * m0 * s0 * cqy + s0 * s0 * ty);
+        c.lineTo(m1 * m1 * hx3 + 2 * m1 * s1 * cqx + s1 * s1 * tx, m1 * m1 * hy3 + 2 * m1 * s1 * cqy + s1 * s1 * ty); c.stroke();
+      }
+      if (ps > 0.01) { m0 = 1 - ps; glow(c, m0 * m0 * hx3 + 2 * m0 * ps * cqx + ps * ps * tx, m0 * m0 * hy3 + 2 * m0 * ps * cqy + ps * ps * ty, S * 0.16, pal.main, fa * (1 - smooth((v - 700) / 200))); }
+    } else if (key === 'iron_wall_dig') { // 철골 판 껍질 돔이 몸을 감싸고, 바닥에서 동심 파문 + 철 부딪히는 불꽃
+      var gy2 = h * 0.965, rk0;
+      if (layer === 0) {
+        for (j = 0; j < 3; j++) { // 바닥 파문(납작한 동심 타원)
+          rk0 = easeOut((v - j * 130) / 640); if (rk0 <= 0) continue;
+          var rx0 = S * (0.25 + 0.95 * rk0);
+          c.strokeStyle = j === 1 ? pal.acc : pal.hi; c.lineWidth = 3 - j * 0.8; c.globalAlpha = fa * (1 - rk0 * 0.8) * 0.9;
+          c.beginPath(); c.ellipse(cx, gy2, rx0, rx0 * 0.14, 0, 0, 6.3); c.stroke();
+        }
+        c.save(); c.translate(cx, gy2); c.scale(1, 0.2); glow(c, 0, 0, S * 0.9, pal.hi, 0.35 * fa * smooth(v / 160)); c.restore();
+        return;
+      }
+      var ncp = 9, rxO = S * 0.52, ryO = S * 0.68, by2 = h * 1.02;
+      c.lineJoin = 'round';
+      for (j = 0; j < 2; j++) { // 바깥·안쪽 두 겹 판
+        var fo = j ? 0.8 : 1, fi = j ? 0.62 : 0.8;
+        for (i = 0; i < ncp; i++) {
+          var asm = easeOut((v + 160 - i * 28 - j * 60) / 280); if (asm <= 0) continue;
+          var sc = 1 + (1 - asm) * 0.9, a0 = 3.1416 + (i + (j ? 0.5 : 0)) * 3.1416 / ncp + 0.03, a1 = a0 + 3.1416 / ncp - 0.06;
+          if (a1 > 6.2832) continue;
+          c.beginPath(); c.ellipse(cx, by2, rxO * fo * sc, ryO * fo * sc, 0, a0, a1); c.ellipse(cx, by2, rxO * fi * sc, ryO * fi * sc, 0, a1, a0, true); c.closePath();
+          c.globalAlpha = fa * asm * 0.3; c.fillStyle = i % 2 ? pal.main : pal.hi; c.fill();
+          c.globalAlpha = fa * asm * 0.85; c.strokeStyle = pal.hi; c.lineWidth = 1.4; c.stroke();
+          var am = (a0 + a1) / 2; c.globalAlpha = fa * asm; c.fillStyle = '#FFFFFF';
+          c.fillRect(cx + Math.cos(am) * rxO * (fo + fi) / 2 * sc - 1.5, by2 + Math.sin(am) * ryO * (fo + fi) / 2 * sc - 1.5, 3, 3);
+        }
+      }
+      if (v < 260) { // 철 부딪히는 '쨍' 섬광 + 불꽃
+        var ck = clamp(v / 260, 0, 1), cfa = fa * (1 - ck);
+        glow(c, cx, by2 - ryO, S * 0.45, '#FFFFFF', 0.9 * cfa); glow(c, cx, by2 - ryO, S * 0.8, pal.acc, 0.5 * cfa);
+        c.strokeStyle = pal.acc; c.lineWidth = 1.2; c.globalAlpha = cfa; c.beginPath();
+        for (i = 0; i < 9; i++) ray(c, cx, by2 - ryO, 3.6 + i * 0.28 + rnd(i) * 0.2, S * 0.1, S * (0.22 + 0.5 * ck * (0.5 + rnd(i + 4))));
+        c.stroke();
+      }
+    } else if (key === 'hunt_exec') { // 헌터 EX: 포식자의 눈 + 조준 → 급강하 일격 사선 베기(적·황)
+      var ex1 = w * (dir > 0 ? 0.12 : 0.88), ey1 = h * 0.06, ex2 = w * (dir > 0 ? 0.9 : 0.1), ey2 = h * 0.96;
+      var tgx = ex2, tgy = ey2, eye = smooth(v / 80) * (1 - smooth((v - 250) / 140));
+      if (layer === 0) { glow(c, tgx, tgy, S * 0.9, pal.main, 0.22 * fa * smooth((v - 40) / 160)); return; }
+      if (eye > 0.01) { // 가늘게 째진 한 쌍의 눈
+        var ecx = w * 0.5 + dir * w * 0.06, ecy = h * 0.3, ew = w * 0.055, eh = h * 0.045 * (0.6 + 0.4 * eye);
+        for (j = -1; j <= 1; j += 2) {
+          x = ecx + j * w * 0.07; c.beginPath(); c.moveTo(x - ew, ecy + j * dir * eh * 0.5); c.quadraticCurveTo(x, ecy - eh * 1.6, x + ew, ecy - j * dir * eh * 0.5); c.quadraticCurveTo(x, ecy + eh * 0.9, x - ew, ecy + j * dir * eh * 0.5); c.closePath();
+          c.globalAlpha = fa * eye * 0.9; c.fillStyle = pal.acc; c.fill(); c.strokeStyle = pal.main; c.lineWidth = 1.5; c.stroke();
+          c.fillStyle = '#FFFFFF'; c.globalAlpha = fa * eye; c.fillRect(x - 1.2, ecy - eh * 0.7, 2.4, eh * 1.3);
+          glow(c, x, ecy, S * 0.22, pal.main, 0.55 * fa * eye);
+        }
+      }
+      var cl2 = easeOut((v - 60) / 220) * (1 - smooth((v - 300) / 120)); // 급강하 직전 조준
+      if (cl2 > 0.01) {
+        var cr = S * (0.14 + 0.34 * (1 - cl2)); c.strokeStyle = pal.main; c.lineWidth = 2; c.globalAlpha = fa * cl2; c.beginPath(); c.arc(tgx, tgy, cr, 0, 6.3);
+        for (i = 0; i < 4; i++) { var ta4 = i * 1.5708 + 0.785; c.moveTo(tgx + Math.cos(ta4) * cr * 0.5, tgy + Math.sin(ta4) * cr * 0.5); c.lineTo(tgx + Math.cos(ta4) * cr * 1.5, tgy + Math.sin(ta4) * cr * 1.5); }
+        c.stroke();
+      }
+      var sl = easeOut((v - 260) / 240), sla = fa * (1 - smooth((v - 560) / 420));
+      if (sl > 0.01 && sla > 0.01) { // 대각선 베기 3줄(발톱) + 머리의 섬광
+        var shx = ex1 + (ex2 - ex1) * sl, shy = ey1 + (ey2 - ey1) * sl;
+        for (j = -1; j <= 1; j++) {
+          var ox = j * S * 0.12 * dir, oy = j * S * 0.03;
+          taper(c, shx + ox, shy + oy, ex1 + ox, ey1 + oy, j ? S * 0.07 : S * 0.2, 1, j ? pal.acc : pal.main, (j ? 0.7 : 0.9) * sla);
+        }
+        taper(c, shx, shy, ex1, ey1, S * 0.05, 1, '#FFFFFF', sla);
+        glow(c, shx, shy, S * 0.4, pal.acc, 0.9 * sla); glow(c, shx, shy, S * 0.16, '#FFFFFF', sla);
+        if (v > 480) { // 적중: 사방으로 튀는 붉은 빛살
+          var ik = easeOut((v - 480) / 380); c.strokeStyle = pal.acc; c.lineWidth = 1.4; c.globalAlpha = sla * (1 - ik); c.beginPath();
+          for (i = 0; i < 10; i++) ray(c, tgx, tgy, 3.6 + i * 0.3 + rnd(i) * 0.2, S * 0.1 * ik, S * (0.2 + 0.7 * ik * (0.5 + rnd(i + 2))));
+          c.stroke(); glow(c, tgx, tgy, S * 0.6 * (0.5 + ik), pal.main, 0.7 * sla * (1 - ik));
+        }
       }
     }
   };

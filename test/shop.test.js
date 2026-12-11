@@ -491,14 +491,14 @@ test('S급 캐릭터 풀(관리자): 3·4스텝 특성만, 능력치 검사, S �
     assert.equal(t.app.store.data.legends.length, 0);
 
     // 정상 등록(S 판정 → warning 없음)
-    const ok = await t.call('POST', '/api/admin/legends', { admin: A, body: legendBody({ traitKey: 'wall' }) }); // wall은 3스텝 S 패시브
+    const ok = await t.call('POST', '/api/admin/legends', { admin: A, body: legendBody({ traitKey: 'wall' }) }); // wall은 4스텝 S 액티브(v22 승격)
     assert.equal(ok.status, 200, JSON.stringify(ok.json));
     assert.equal(ok.json.warning, undefined);
     const lg = ok.json.legend;
     assert.match(lg.id, /^lg_/);
     assert.equal(lg.active, true);
     assert.equal(lg.grade, 'S');
-    assert.equal(lg.trait.step, 3);
+    assert.equal(lg.trait.step, 4);
     assert.equal(lg.price, null);
     assert.ok(lg.createdAt && lg.updatedAt);
 

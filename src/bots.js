@@ -3,10 +3,10 @@
 // 랭크 가상 상대: 혼자서도 ELO를 올릴 수 있게 하는 고정 점수의 가상 팀 사다리(테마 팀 여러 개).
 // 가상 팀의 점수는 절대 변하지 않고, 순위·프로필·챔피언·상대 전적에도 나오지 않아요.
 // 내 ELO는 "가상 팀의 고정 점수를 상대 점수로" 해서 보통 경기와 똑같이 오르내려요.
-// (티어가 2단계 이상 벌어지면 league.js/server.js의 TIER_GAP 규칙으로 점수·재화가 줄어요.)
+// (세부 티어가 5단계 이상 벌어지면 league.js/server.js의 TIER_GAP 규칙으로 점수·재화가 줄어요.)
 // 팀 구성은 연습 상대(practice.js)와 같은 방식으로 만들고, 등급·레벨·특성 단계가 점수에 맞춰 올라가요.
 // 팀마다 테마(theme)가 있어요: 사냥꾼·폭풍·요새·환영·정밀·화염·해일·그림자 … 대표 특성이 팀의 색깔이에요.
-// 점수는 scripts 시뮬레이션(경기 수백~수천 판)으로 이웃 팀과의 승률을 맞춰 정했어요(밸런스 v20 기준).
+// 점수는 scripts 시뮬레이션(경기 수백~수천 판)으로 이웃 팀과의 승률을 맞춰 정했어요(밸런스 v22 기준).
 
 const practice = require('./practice');
 const athletes = require('./athletes');
@@ -18,10 +18,10 @@ const isRankedBotId = (id) => typeof id === 'string' && id.startsWith(RBOT_PREFI
 const DEFS = [
   // ── 브론즈 ──
   { id: 'sprout', name: '새싹 클럽', theme: 'rookie', themeName: '입문', tagline: '이제 막 모인 입문 팀이에요.',
-    rating: 450, grade: 'C', level: 7, tactic: 'balanced',
+    rating: 450, grade: 'C', level: 8, tactic: 'balanced',
     members: { S: ['새싹 토스', null], L: ['새싹 리시브', null], WS: ['새싹 스윙', null] } },
   { id: 'kennel', name: '사냥개 훈련소', theme: 'hunt', themeName: '사냥꾼', tagline: '아직 어리지만, 약한 상대부터 물고 늘어져요.',
-    rating: 500, grade: 'C', level: 7, tactic: 'attack',
+    rating: 500, grade: 'C', level: 8, tactic: 'attack',
     members: { S: ['어린 몰이꾼', 's1_dash'], L: ['풋내기 덫꾼', 's1_guard'], WS: ['새끼 사냥개', 'hunter'] } },
   { id: 'harbor', name: '항구 배구단', theme: 'harbor', themeName: '항구', tagline: '잘 받아 내는 동네 팀이에요.',
     rating: 550, grade: 'C', level: 13, tactic: 'defense',
@@ -64,10 +64,10 @@ const DEFS = [
     rating: 880, grade: 'B', level: 24, tactic: 'defense',
     members: { S: ['방파제 세터', 's2_core'], L: ['조류 수문장', 'tide_guard'], WS: ['해일 윙', 's2_allround'] } },
   { id: 'umbra', name: '그림자 결사', theme: 'shadow', themeName: '그림자', tagline: '보이지 않는 발걸음. 어떤 공도 그림자처럼 따라가요.',
-    rating: 900, grade: 'A', level: 16, tactic: 'trick',
+    rating: 900, grade: 'A', level: 15, tactic: 'trick',
     members: { S: ['그늘 세터', 'trickster'], L: ['그림자 발', 'shadow_step'], WS: ['밤 스파이커', 's2_slugger'] } },
-  { id: 'rampart', name: '성채 방패단', theme: 'fortress', themeName: '요새', tagline: '받는 순간 철벽이 돼요. 한 번 막으면 안 뚫려요.',
-    rating: 930, grade: 'A', level: 20, tactic: 'defense',
+  { id: 'rampart', name: '성채 방패단', theme: 'fortress', themeName: '요새', tagline: '철벽 블록과 철벽 디그로 벽을 세워요. 한 번 막으면 안 뚫려요.',
+    rating: 930, grade: 'A', level: 17, tactic: 'defense',
     members: { S: ['방패 세터', 'wall'], L: ['성채 수문장', 'iron_wall_dig'], WS: ['보루 윙', 's2_allround'] } },
 
   // ── 플래티넘 ──
@@ -75,16 +75,16 @@ const DEFS = [
     rating: 950, grade: 'A', level: 23, tactic: 'defense',
     members: { S: ['화강 세터', 's2_tempo'], L: ['바위 리베로', 's2_core'], WS: ['돌풍 윙', 's2_slugger'] } },
   { id: 'crimson', name: '붉은 사냥꾼단', theme: 'hunt', themeName: '사냥꾼', tagline: '체력이 약한 상대를 낙인찍고, 쿨타임도 없이 사냥해요.',
-    rating: 1000, grade: 'A', level: 26, tactic: 'attack',
-    members: { S: ['몰이 대장', 'hunt_set'], L: ['밀렵꾼', 'poacher'], WS: ['붉은 헌터', 'hunt_exec'] } },
-  { id: 'forge', name: '화염 대장간', theme: 'flame', themeName: '화염', tagline: '불꽃 심장에서 나오는 스파이크는 막아도 뜨거워요.',
+    rating: 1000, grade: 'A', level: 25, tactic: 'attack',
+    members: { S: ['몰이 대장', 'hunt_set'], L: ['사냥터지기', 'poacher'], WS: ['붉은 헌터', 'hunt_exec'] } },
+  { id: 'forge', name: '화염 대장간', theme: 'flame', themeName: '화염', tagline: '캐논처럼 터지는 스파이크는 막아도 뜨거워요.',
     rating: 1030, grade: 'A', level: 28, tactic: 'attack',
     members: { S: ['풀무 세터', 's2_tempo'], L: ['잿불 리베로', 'last_stand'], WS: ['용광로 윙', 'flame_core'] } },
-  { id: 'aurora', name: '오로라 스타즈', theme: 'aurora', themeName: '극광', tagline: 'A급 완성형. 3스텝 특성으로 무장했어요.',
-    rating: 1050, grade: 'A', level: 29, tactic: 'attack',
+  { id: 'aurora', name: '오로라 스타즈', theme: 'aurora', themeName: '극광', tagline: 'A급 완성형. 정밀 토스와 캐논 EX로 무장했어요.',
+    rating: 1050, grade: 'A', level: 26, tactic: 'attack',
     members: { S: ['극광 세터', 'precision'], L: ['북극성 리베로', 'safehands'], WS: ['오로라 캐논', 'cannon'] } },
   { id: 'gale', name: '질풍 스톰라이더', theme: 'storm', themeName: '폭풍', tagline: '속공, 속공, 또 속공. 블로커가 따라오지 못해요.',
-    rating: 1080, grade: 'A', level: 26, tactic: 'attack',
+    rating: 1080, grade: 'A', level: 27, tactic: 'attack',
     members: { S: ['번개 세터', 'quick_combo'], L: ['돌풍 리베로', 'quickstep'], WS: ['질풍 윙', 'storm_runner'] } },
 
   // ── 다이아 ──
@@ -95,12 +95,12 @@ const DEFS = [
     rating: 1150, grade: 'S', level: 25, tactic: 'trick',
     members: { S: ['환영 세터', 'playmaker'], L: ['그림자 리베로', 'digger'], WS: ['유령 스파이커', 'blaster'] } },
   { id: 'citadel', name: '철옹성 기사단', theme: 'fortress', themeName: '요새', tagline: '뚫을 수 없는 절대 방어. 요새는 무너지지 않아요.',
-    rating: 1170, grade: 'S', level: 24, tactic: 'defense',
+    rating: 1170, grade: 'S', level: 23, tactic: 'defense',
     members: { S: ['성벽 세터', 'wall'], L: ['불괴의 수문장', 'absolute_guard'], WS: ['기사 스파이커', 'clutch'] } },
   { id: 'tempest', name: '폭풍의 군주', theme: 'storm', themeName: '폭풍', tagline: '폭풍 한가운데서 혜성이 떨어져요.',
     rating: 1190, grade: 'S', level: 30, tactic: 'attack',
-    members: { S: ['뇌우 세터', 'quick_combo'], L: ['태풍의 눈', 'quickstep'], WS: ['혜성 스파이커', 'comet_spike'] } },
-  { id: 'olympus', name: '올림푸스 레전드', theme: 'olympus', themeName: '신화', tagline: 'S급 완성형에 4스텝 특성까지. 사다리의 끝이에요.',
+    members: { S: ['뇌우 세터', 'quick_combo'], L: ['태풍의 눈', 'absolute_guard'], WS: ['혜성 스파이커', 'comet_spike'] } },
+  { id: 'olympus', name: '올림푸스 레전드', theme: 'olympus', themeName: '신화', tagline: 'S급 완성형에 4단계 특성까지. 사다리의 끝이에요.',
     rating: 1250, grade: 'S', level: 30, tactic: 'attack',
     members: { S: ['신탁의 세터', 'zero_tempo'], L: ['불멸의 수문장', 'absolute_guard'], WS: ['천둥의 스파이커', 'sky_spike'] } },
 ];

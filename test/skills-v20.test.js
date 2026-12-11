@@ -11,18 +11,20 @@ const SEEDS = Array.from({ length: 30 }, (_, i) => i * 41 + 7);
 const CONVERTED = [['cannon', 'WS'], ['wall', 'S'], ['server', 'WS'], ['iron', 'L'], ['sniper', 'WS']];
 const NEW_ACTIVE = [['quick_combo', 'S'], ['hunt_set', 'S'], ['iron_wall_dig', 'L'], ['poacher', 'L'], ['jump_serve_ace', 'WS'], ['hunt_exec', 'WS']];
 const NEW_PASSIVE = [['calm_hand', 'S'], ['mind_game', 'S'], ['shadow_step', 'L'], ['tide_guard', 'L'], ['flame_core', 'WS'], ['storm_runner', 'WS']];
+const PROMOTED = ['cannon', 'wall', 'hunt_set', 'iron_wall_dig', 'hunt_exec']; // v22: 3스텝 → 4스텝
+const stepOf = (key) => (PROMOTED.includes(key) ? 4 : 3);
 const ACTIVES = CONVERTED.concat(NEW_ACTIVE);
 
 const run = (seed, t0, t1 = {}) => volley.simulateMatch({ seed, rosters: [R, R], traits: [t0, t1] });
 const skillEv = (r, key, phase) => r.events.filter((e) => e.type === 'skill' && e.key === key && e.phase === phase);
 
-test('v20: 버전 20, 3스텝 29종, 새 12종은 addedIn 20·포지션당 액티브 2·패시브 2', () => {
-  assert.equal(volley.balance.version, 20);
-  assert.equal(Object.values(T).filter((t) => t.step === 3).length, 29);
+test('v20: 버전 20, 3스텝 24종(v22: 5종 4스텝 승격), 새 12종은 addedIn 20·포지션당 액티브 2·패시브 2', () => {
+  assert.equal(volley.balance.version, 22);
+  assert.equal(Object.values(T).filter((t) => t.step === 3).length, 24);
   assert.equal(Object.keys(T).length, 45);
   for (const [key, pos] of NEW_ACTIVE.concat(NEW_PASSIVE)) {
     assert.equal(T[key].addedIn, 20, key);
-    assert.equal(T[key].step, 3, key);
+    assert.equal(T[key].step, PROMOTED.includes(key) ? 4 : 3, key); // v22: hunt_set·iron_wall_dig·hunt_exec는 4스텝으로 승격
     assert.deepEqual(T[key].pos, [pos], key);
     assert.ok(T[key].label && T[key].desc.length > 10 && !T[key].desc.includes('\n'), key);
   }
@@ -30,10 +32,10 @@ test('v20: 버전 20, 3스텝 29종, 새 12종은 addedIn 20·포지션당 액�
     assert.equal(NEW_ACTIVE.filter((x) => x[1] === pos).length, 2);
     assert.equal(NEW_PASSIVE.filter((x) => x[1] === pos).length, 2);
   }
-  assert.equal(T.quick_combo.label, '퀵 콤비');
+  assert.equal(T.quick_combo.label, '퀵 콤비 EX');
   assert.equal(T.iron_wall_dig.label, '철벽 디그');
   assert.equal(T.jump_serve_act, undefined);
-  assert.equal(T.jump_serve_ace.label, '점프 서브 에이스');
+  assert.equal(T.jump_serve_ace.label, '점프 서브 EX');
   for (const [key] of NEW_ACTIVE.concat(NEW_PASSIVE, CONVERTED)) {
     const t = T[key];
     assert.ok(t.kind === 'active' || t.kind === 'passive', key);
@@ -44,8 +46,8 @@ test('v20: 전환·새 액티브는 kind active, 쿨타임·첫 사용 시각이
   for (const [key, pos] of ACTIVES) {
     const t = T[key];
     assert.equal(t.kind, 'active', key);
-    assert.equal(t.step, 3, key);
-    assert.ok(t.cdMs >= 30000 && t.cdMs <= 50000, `${key} cd ${t.cdMs}`);
+    assert.equal(t.step, stepOf(key), key);
+    assert.ok(t.cdMs >= 20000 && t.cdMs <= 50000, `${key} cd ${t.cdMs}`);
     assert.ok(t.firstMs >= 5000 && t.firstMs <= 15000, `${key} first ${t.firstMs}`);
     if (t.durationMs != null) assert.ok(t.durationMs >= 6000 && t.durationMs < t.cdMs, key);
     const r = run(SEEDS[0], { [pos]: key });
@@ -59,13 +61,13 @@ test('v20: 전환·새 액티브는 kind active, 쿨타임·첫 사용 시각이
   }
 });
 
-test('v20: 액티브 발동 이벤트는 step 3이고, 첫 사용은 firstMs 이후, 다음 사용은 쿨타임 뒤이며, 지속형은 durationMs·off 이벤트를 가져요', () => {
+test('v20: 액티브 발동 이벤트는 특성의 step이고, 첫 사용은 firstMs 이후, 다음 사용은 쿨타임 뒤이며, 지속형은 durationMs·off 이벤트를 가져요', () => {
   for (const [key, pos] of ACTIVES) {
     let uses = 0, spaced = 0;
     for (const seed of SEEDS) {
       const r = run(seed, { [pos]: key });
       const us = skillEv(r, key, 'use');
-      assert.ok(us.every((e) => e.team === 0 && e.step === 3), key);
+      assert.ok(us.every((e) => e.team === 0 && e.step === stepOf(key)), key);
       uses += us.length;
       if (us.length) assert.ok(us[0].t >= T[key].firstMs - 1, `${key} 첫 사용 ${us[0].t}`);
       for (let i = 1; i < us.length; i++) { if (key !== 'hunt_exec') assert.ok(us[i].t - us[i - 1].t >= T[key].cdMs - 1, `${key} 쿨타임`); spaced++; }
@@ -79,7 +81,7 @@ test('v20: 액티브 발동 이벤트는 step 3이고, 첫 사용은 firstMs 이
   }
 });
 
-test('v20: 캐논 스파이크 — 발동하면 다음 스파이크 2번이 캐논 샷(구속 빠름)', () => {
+test('v20: 캐논 EX — 발동하면 다음 스파이크 3번이 캐논 샷(구속 빠름)', () => {
   let shots = 0, fast = 0, plain = 0, uses = 0;
   for (const seed of SEEDS) {
     const r = run(seed, { WS: 'cannon' });
@@ -113,17 +115,17 @@ test('v20: 서브 마스터·점프 서브 에이스 — 발동한 서브는 스
   }
 });
 
-test('v20: 철벽(액티브) — 블로킹 시도가 가능할 때 8초 구간이 열리고, 구간 중 블로킹이 더 자주 나온다', () => {
+test('v20: 철벽 블록(액티브) — 블로킹 시도가 가능할 때 9초 구간이 열리고, 구간 중 블로킹이 더 자주 나온다', () => {
   let on = 0, off = 0, blocksOn = 0, blocksOff = 0;
   for (const seed of SEEDS) {
     const r = run(seed, { S: 'wall' });
     const ms = r.events.find((e) => e.type === 'match_start');
     const sid = ms.teams[0].players.find((q) => q.pos === 'S').id;
     const us = skillEv(r, 'wall', 'use');
-    for (const u of us) assert.equal(u.durationMs, 8000);
+    for (const u of us) assert.equal(u.durationMs, 9000);
     const blocks = r.events.filter((e) => e.type === 'touch' && e.p === sid && e.action === 'block');
-    for (const b of blocks) { if (us.some((u) => b.t >= u.t && b.t < u.t + 8000)) blocksOn++; else blocksOff++; }
-    on += us.length * 8000; off += Math.max(0, r.durationMs - us.length * 8000);
+    for (const b of blocks) { if (us.some((u) => b.t >= u.t && b.t < u.t + 9000)) blocksOn++; else blocksOff++; }
+    on += us.length * 9000; off += Math.max(0, r.durationMs - us.length * 9000);
   }
   assert.ok(blocksOn > 0);
   assert.ok(blocksOn / on > blocksOff / Math.max(1, off), '구간 중 블로킹 비율이 더 높아야 함');
@@ -202,10 +204,10 @@ test('v20: 새 패시브 6종 — 경기 전개가 달라지고 쿨타임 표시
   }
 });
 
-test('v20: 3스텝 액티브 발동은 4스텝 컷신 대상이 아니다(step 3)', () => {
+test('v20: 승격하지 않은 3스텝 액티브 발동은 4스텝 컷신 대상이 아니다(step 3), 승격한 5종은 step 4', () => {
   for (const [key, pos] of ACTIVES) {
     const r = run(SEEDS[2], { [pos]: key });
-    assert.ok(r.events.filter((e) => e.type === 'skill' && e.key === key).every((e) => e.step === 3), key);
+    assert.ok(r.events.filter((e) => e.type === 'skill' && e.key === key).every((e) => e.step === stepOf(key)), key);
   }
 });
 

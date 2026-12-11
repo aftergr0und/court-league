@@ -61,25 +61,29 @@ test('랭크 가상 상대 사다리: 점수가 고정이고 점점 강해진다
   assert.equal(bots.getBot('olympus').grade, 'S');
 });
 
-test('티어 차이 판정: 큰 티어가 2단계 이상 벌어질 때만', () => {
+test('티어 차이 판정: 세부 티어(브론즈 3 = 0 … 다이아 1 = 14)가 5단계 이상 벌어질 때만', () => {
+  assert.equal(cfg.TIER_GAP.minGap, 5);
   assert.equal(league.tierIndex(0), 0);
-  assert.equal(league.tierIndex(649), 0);
-  assert.equal(league.tierIndex(650), 1);
-  assert.equal(league.tierIndex(1100), 4);
-  assert.equal(league.tierIndex(2000), 4);
-  assert.equal(league.isTierGap(500, 800), true); // 브론즈 vs 골드
-  assert.equal(league.isTierGap(500, 700), false); // 브론즈 vs 실버(1단계)
+  assert.equal(league.tierIndex(549), 0);
+  assert.equal(league.tierIndex(550), 1); // 브론즈 2
+  assert.equal(league.tierIndex(650), 3); // 실버 3
+  assert.equal(league.tierIndex(1100), 12); // 다이아 3
+  assert.equal(league.tierIndex(2000), 14); // 다이아 1
+  assert.equal(league.isTierGap(500, 800), true); // 브론즈 3 vs 골드 3(6단계)
+  assert.equal(league.isTierGap(500, 700), false); // 브론즈 3 vs 실버 2(4단계)
   assert.equal(league.isTierGap(1250, 500), true);
 });
 
-test('티어 차이 판정: 골드 949와 다이아 1100은 2단계 차이', () => {
-  assert.equal(league.isTierGap(949, 1100), true);
-  assert.equal(league.isTierGap(950, 1100), false);
+test('티어 차이 판정: 정확히 5단계부터', () => {
+  assert.equal(league.isTierGap(549, 750), true); // 브론즈 3 vs 실버 1 = 5단계
+  assert.equal(league.isTierGap(550, 750), false); // 브론즈 2 vs 실버 1 = 4단계
+  assert.equal(league.isTierGap(650, 949), true); // 실버 3 vs 골드 1 = 5단계
+  assert.equal(league.isTierGap(650, 899), false); // 실버 3 vs 골드 2 = 4단계
 });
 
 test('ELO 계산: 티어 차이가 크면 플레이어끼리도 상승·하락이 1/4로 준다', () => {
   // 브론즈 0 / 실버 520 / 골드 540 으로 좁혀서, 한 판 이긴 사람(548)과 진 사람(452)이 2단계 벌어지게 만든다.
-  const c = Object.assign({}, cfg, { TIERS: [{ id: 'bronze', name: '브론즈', min: 0 }, { id: 'silver', name: '실버', min: 520 }, { id: 'gold', name: '골드', min: 540 }], TIER_DIVISIONS: 1 });
+  const c = Object.assign({}, cfg, { TIERS: [{ id: 'bronze', name: '브론즈', min: 0 }, { id: 'silver', name: '실버', min: 520 }, { id: 'gold', name: '골드', min: 540 }], TIER_DIVISIONS: 1, TIER_GAP: Object.assign({}, cfg.TIER_GAP, { minGap: 2 }) }); // 큰 티어 3개만 쓰는 설정이라 2단계로 둔다
   const players = [{ id: 'A', name: 'A', active: true }, { id: 'B', name: 'B', active: true }];
   const mk = (id, t) => ({ id, status: 'done', a: 'A', b: 'B', winnerId: 'A', finishedAt: t });
   const lg = league.computeLeague({ players, matches: [mk('m1', 1), mk('m2', 2)], now: 10 }, c);
@@ -176,7 +180,7 @@ test('API: 랭크 가상 상대 목록과 경기 — 내 ELO·재화·노력이 
   } finally { await t.close(); }
 });
 
-test('API: 티어가 2단계 이상 차이나면 ELO와 재화가 1/4로 줄고, 동시 경기 수 제한을 같이 쓴다', async () => {
+test('API: 세부 티어가 5단계 이상 차이나면 ELO와 재화가 1/4로 줄고, 동시 경기 수 제한을 같이 쓴다', async () => {
   const t = await boot();
   try {
     const A = await t.addUser('에이');

@@ -233,7 +233,7 @@ test('선수 특성: 선수 ID로 정해지고 포지션에 맞는 특성만 나
   assert.ok(r.events.find((e) => e.type === 'match_start').teams[0].players.every((p) => p.trait === null));
 });
 
-test('선수 특성: 캐논 스파이크는 같은 상황에서 스파이크 구속을 올린다', () => {
+test('선수 특성: 캐논 EX는 같은 상황에서 스파이크 구속을 올린다', () => {
   const plain = sim(21, null).events.filter((e) => e.type === 'touch' && e.action === 'spike' && e.p === '0WS');
   const fast = volley.simulateMatch({ seed: 21, rosters: [R, R], traits: [{ WS: 'cannon' }, {}] }).events.filter((e) => e.type === 'touch' && e.action === 'spike' && e.p === '0WS');
   assert.ok(fast[0].kmh >= plain[0].kmh);
@@ -340,7 +340,7 @@ test('윙스파이커 성격: 선수 고유 값이고, 시장 등록·수정 때
 // ── v12: 관리자가 고르는 선수 특성 ──
 test('선수 특성: 관리자가 시장 등록·수정 때 포지션에 맞는 특성을 고를 수 있고, 산 선수에게 그대로 이어진다', () => {
   const base = { id: 'mk_t1', name: '특성이', story: '', position: 'S', price: 100, level: 1, potentialStats: { defense: 100, speed: 100, attack: 100, penetration: 0 }, createdAt: 1 };
-  assert.ok(marketLib.makeListing(Object.assign({}, base, { traitKey: 'cannon' })).error, 'S는 캐논 스파이크를 가질 수 없음');
+  assert.ok(marketLib.makeListing(Object.assign({}, base, { traitKey: 'cannon' })).error, 'S는 캐논 EX를 가질 수 없음');
   assert.ok(marketLib.makeListing(Object.assign({}, base, { traitKey: 'nope' })).error);
   const made = marketLib.makeListing(Object.assign({}, base, { traitKey: 'wall' })).listing;
   assert.equal(marketLib.publicView(made).trait.key, 'wall');
@@ -362,11 +362,15 @@ test('팀 종합 능력치: 선수는 방어·스피드·공격(리베로는 민
   assert.deepEqual(o, { S: 90, L: 100, WS: 50, team: 80 });
 });
 
-test('특성 v13·v15: 모든 특성에 포지션·스텝·종류가 있고, 3스텝 29종(기존 17 + v20 새 12), 새 특성이 경기에 영향을 준다', () => {
+test('특성 v13·v15: 모든 특성에 포지션·스텝·종류가 있고, 3스텝 24종·4스텝 11종(v22: 3스텝 5종 승격), 새 특성이 경기에 영향을 준다', () => {
   const T = volley.balance.traits;
   assert.equal(Object.keys(T).length, 45); // v20: 3스텝 새 12종 추가
-  assert.equal(Object.values(T).filter((t) => t.step === 3).length, 29);
-  assert.equal(Object.values(T).filter((t) => t.step === 4).length, 6);
+  assert.equal(Object.values(T).filter((t) => t.step === 3).length, 24);
+  assert.equal(Object.values(T).filter((t) => t.step === 4).length, 11)
+  for (const pos of ['S', 'L', 'WS']) assert.ok(Object.values(T).filter((t) => t.step === 4 && t.pos.includes(pos)).length >= 3, `${pos} 4스텝 3종 이상`);
+  // v22: 계열(family) — 모든 특성이 계열 id를 갖고, 이름은 8자 이하
+  for (const k of Object.keys(T)) { assert.ok(/^[a-z_]+$/.test(T[k].family || ''), `${k} family`); assert.ok([...T[k].label].length <= 8, `${k} 이름 길이`); }
+  assert.deepEqual(['hunter', 'hunt_exec'].map((k) => [T[k].family, T[k].label]), [['hunt', '헌터'], ['hunt', '헌터 EX']]);;
   for (const k of Object.keys(T)) {
     assert.ok(T[k].label && T[k].pos.length, k);
     assert.ok([1, 2, 3, 4].includes(T[k].step) && ['stat', 'passive', 'active'].includes(T[k].kind), k);

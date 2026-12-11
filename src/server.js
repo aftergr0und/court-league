@@ -147,7 +147,7 @@ function createApp(opts = {}) {
     const out = {};
     for (const pos of athletesLib.POSITIONS) {
       const a = lineup && lineup[pos] ? findAthlete(lineup[pos]) : null;
-      out[pos] = a ? { name: a.name, level: a.level, grade: a.grade || null, trait: athletesLib.traitOf(a), style: athletesLib.styleOf(a) } : null;
+      out[pos] = a ? { name: a.name, level: a.level, grade: a.grade || null, trait: athletesLib.traitOf(a), extraTrait: athletesLib.extraTraitOf(a), style: athletesLib.styleOf(a) } : null;
     }
     return out;
   }
@@ -218,6 +218,7 @@ function createApp(opts = {}) {
     const contrib = m.sim.contrib;
     const sideTeam = { a: 0, b: 1 };
     const snapshot = {}; // 되돌리기용(관리자 무효 처리 시) — 지급 직전의 레벨/경험치
+    const usageLog = {}; // 한계 돌파 사용 기록으로 더해진 횟수(무효 처리 시 같은 값을 뺌)
     const log = {}; // 지급 내역(경기 결과 화면용): 선수별 기여도·경험치·레벨 변화
     for (const side of ['a', 'b']) {
       const lineup = m.sim.lineup[side];
@@ -237,11 +238,19 @@ function createApp(opts = {}) {
         const result = progression.grantExp(a, exp);
         a.level = result.level;
         a.exp = result.exp;
-        log[a.id] = { side, pos: e.pos, name: a.name, contrib: e.c, exp, levelBefore: snapshot[a.id].level, levelAfter: a.level, levelsGained: result.levelsGained };
+        const gain = m.sim.usage && m.sim.usage[side] ? m.sim.usage[side][e.pos] : null; // startVolley가 이벤트에서 센 이 경기 성공 동작 수
+        if (gain) {
+          if (!a.usage) a.usage = athletesLib.emptyUsage();
+          const rec = {};
+          for (const k of athletesLib.USAGE_FIELDS) { const n = Math.max(0, Math.round(Number(gain[k]) || 0)); a.usage[k] = (a.usage[k] || 0) + n; rec[k] = n; }
+          usageLog[a.id] = rec;
+        }
+        log[a.id] = { side, pos: e.pos, usageGain: usageLog[a.id] || null, name: a.name, contrib: e.c, exp, levelBefore: snapshot[a.id].level, levelAfter: a.level, levelsGained: result.levelsGained };
       }
     }
     m.growthSnapshot = snapshot;
     m.growthLog = log;
+    m.usageLog = usageLog;
     m.growthApplied = true;
   }
 
@@ -256,6 +265,12 @@ function createApp(opts = {}) {
       a.level = snap.level;
       a.exp = snap.exp;
     }
+    for (const [athleteId, rec] of Object.entries(m.usageLog || {})) { // 사용 기록도 같은 양만큼 되돌림
+      const a = findAthlete(athleteId);
+      if (!a || !a.usage) continue;
+      for (const k of athletesLib.USAGE_FIELDS) a.usage[k] = Math.max(0, (a.usage[k] || 0) - (rec[k] || 0));
+    }
+    m.usageLog = null;
     m.growthApplied = false;
     m.growthSnapshot = null;
     m.growthLog = null;
@@ -333,7 +348,7 @@ function createApp(opts = {}) {
       level: a.level, exp: a.exp, expToNext: progression.expToNext(a.level), maxLevel: a.level >= progression.MAX_LEVEL,
       potentialStats: a.potentialStats, currentStats: eff, baseStats: athletesLib.currentStats(a), statBonus: athletesLib.statBonusOf(a),
       hpMax: Math.round(volley.hpMax(eff) * 10) / 10,
-      createdAt: a.createdAt, trait: athletesLib.traitOf(a), style: athletesLib.styleOf(a), wsStyle: a.wsStyle || null, legendId: a.legendId || null,
+      createdAt: a.createdAt, trait: athletesLib.traitOf(a), extraTrait: athletesLib.extraTraitOf(a), limitBreak: athletesLib.limitBreakView(a), style: athletesLib.styleOf(a), wsStyle: a.wsStyle || null, legendId: a.legendId || null,
     };
   }
 
@@ -510,6 +525,60 @@ function createApp(opts = {}) {
     return { athlete: athleteView(a), effort: me.effort || 0, transaction: tx, leveledUp: result.leveledUp, levelsGained: result.levelsGained };
   });
 
+  /* ---------------- 한계 돌파(v23) ---------------- */
+  function ownedAthlete(me, id) {
+    const a = findAthlete(id);
+    if (!a || a.ownerId !== me.id || !(me.ownedAthleteIds || []).includes(a.id)) throw new HttpError(404, '본인 소유의 선수만 할 수 있어요.', 'no_athlete');
+    return a;
+  }
+  route('POST', '/api/me/athletes/:id/limit-break', ({ req, params }) => {
+    const me = requirePlayer(req);
+    const a = ownedAthlete(me, params.id);
+    const v = athletesLib.limitBreakView(a);
+    if (v.done) throw new HttpError(409, '이미 한계 돌파한 선수예요.', 'already_done');
+    if (!v.ready) throw new HttpError(409, '아직 한계 돌파 기록이 모자라요.', 'not_ready');
+    a.limitBreak = { at: now() };
+    store.save();
+    return { athlete: athleteView(a) };
+  });
+  route('POST', '/api/me/athletes/:id/limit-break/draw', ({ req, params }) => {
+    const me = requirePlayer(req);
+    const a = ownedAthlete(me, params.id);
+    if (!(a.limitBreak && a.limitBreak.at)) throw new HttpError(409, '먼저 한계 돌파를 해야 해요.', 'not_broken');
+    if (a.extraPending) throw new HttpError(409, '새 특성과 기존 특성 중 먼저 골라 주세요.', 'pending_choice');
+    const L = cfg.LIMIT_BREAK;
+    const redraw = (a.extraDraws || 0) > 0;
+    const cost = redraw ? L.draw.redraw : L.draw.first;
+    if ((me.effort || 0) < cost) throw new HttpError(409, '노력이 부족해요.', 'insufficient_effort');
+    const cands = athletesLib.limitBreakCandidates(a);
+    if (!cands.length) throw new HttpError(409, '뽑을 수 있는 특성이 없어요.', 'no_candidates');
+    const T = volley.balance.traits;
+    const total = cands.reduce((s, k) => s + (L.weights[T[k].step] || 0), 0);
+    let r = crypto.randomInt(0, Math.max(1, Math.round(total * 1000)));
+    let key = cands[cands.length - 1];
+    for (const k of cands) { r -= Math.round((L.weights[T[k].step] || 0) * 1000); if (r < 0) { key = k; break; } }
+    const tx = recordTx(me, { unit: 'effort', amount: -cost, kind: 'limit_break_draw', athleteId: a.id, note: `${a.name} 한계 돌파 ${redraw ? '다시 ' : ''}뽑기` });
+    if (redraw) tx.redraw = true;
+    a.extraDraws = (a.extraDraws || 0) + 1;
+    let applied;
+    if (!redraw) { a.extraTraitKey = key; a.extraPending = null; applied = true; }
+    else { a.extraPending = key; applied = false; }
+    store.save();
+    const t = T[key];
+    return { athlete: athleteView(a), effort: me.effort || 0, transaction: tx, drew: { key, label: t.label, desc: t.desc, step: t.step }, applied };
+  });
+  route('POST', '/api/me/athletes/:id/limit-break/pick', ({ req, params, body }) => {
+    const me = requirePlayer(req);
+    const a = ownedAthlete(me, params.id);
+    if (!a.extraPending) throw new HttpError(409, '고를 새 특성이 없어요.', 'no_pending');
+    const choice = String(body.choice == null ? '' : body.choice);
+    if (choice !== 'new' && choice !== 'old') throw bad("choice는 'new' 또는 'old'여야 해요.", 'bad_choice');
+    if (choice === 'new') a.extraTraitKey = a.extraPending;
+    a.extraPending = null;
+    store.save();
+    return { athlete: athleteView(a) };
+  });
+
   // 선수단 편성: 보유 선수 중에서 S/L/WS에 한 명씩 배치합니다.
   // 소유권·포지션 일치·중복 배치를 서버에서 검사하고, 이미 시작된 경기는 시작 때 떠 둔 스냅샷을 쓰므로 영향이 없어요.
   route('PUT', '/api/me/lineup', ({ req, body }) => {
@@ -669,7 +738,7 @@ function createApp(opts = {}) {
   });
 
   // 랭크 가상 상대(혼자 ELO 올리기): 점수가 고정된 가상 팀과 바로 경기. 내 ELO·재화·노력은 보통 경기와 같고,
-  // 티어가 2단계 이상 차이나면 점수·재화가 줄어요. 가상 팀은 순위·프로필·상대 전적에 나오지 않아요.
+  // 세부 티어가 5단계 이상 차이나면 점수·재화가 줄어요. 가상 팀은 순위·프로필·상대 전적에 나오지 않아요.
   route('GET', '/api/ranked-bot', ({ req }) => {
     const me = requirePlayer(req);
     const lg = computeNow();
@@ -795,7 +864,10 @@ function createApp(opts = {}) {
     const lineup = { a: lineupA ? Object.assign({}, lineupA) : null, b: lineupB ? Object.assign({}, lineupB) : null };
     // 출전 선수 이름·레벨 스냅샷(중계 화면 표시용). 나중에 선수가 팔리거나 레벨이 올라도 이 경기에선 그대로 보여요.
     const athletesInfo = { a: lineupInfoOf(lineup.a), b: botTeam ? JSON.parse(JSON.stringify(botTeam.info)) : lineupInfoOf(lineup.b) };
-    m.sim = { seed, version: res.version, rosters, startAt, durationMs: res.durationMs, endsAt: startAt + res.durationMs, sets: res.sets.map((s) => s.score), eloSnapshot, lineup, athletesInfo, contrib: res.contrib, tactics, traits, styles, mvp: res.mvp, highlights: res.highlights };
+    const usageByTeam = athletesLib.usageFromEvents(res.events);
+    const usage = { a: {}, b: {} };
+    for (const pos of athletesLib.POSITIONS) { usage.a[pos] = usageByTeam['0' + pos] || athletesLib.emptyUsage(); usage.b[pos] = usageByTeam['1' + pos] || athletesLib.emptyUsage(); }
+    m.sim = { seed, usage, version: res.version, rosters, startAt, durationMs: res.durationMs, endsAt: startAt + res.durationMs, sets: res.sets.map((s) => s.score), eloSnapshot, lineup, athletesInfo, contrib: res.contrib, tactics, traits, styles, mvp: res.mvp, highlights: res.highlights };
     m.winnerId = res.winner === 0 ? m.a : m.b;
     fs.mkdirSync(replayDir, { recursive: true });
     fs.writeFileSync(path.join(replayDir, m.id + '.json'), JSON.stringify({ matchId: m.id, seed, version: res.version, rosters, tactics, traits, styles, durationMs: res.durationMs, events: res.events }));
@@ -848,7 +920,15 @@ function createApp(opts = {}) {
       .reduce((s, t) => s + t.amount, 0);
     const players = Object.entries(m.growthLog || {})
       .filter(([, g]) => g.side === side)
-      .map(([athleteId, g]) => ({ athleteId, pos: g.pos, name: g.name, contrib: g.contrib, exp: g.exp, levelBefore: g.levelBefore, levelAfter: g.levelAfter, levelsGained: g.levelsGained }))
+      .map(([athleteId, g]) => {
+        // 한계 돌파: 이번 경기로 늘어난 기록(gain)과 지금 진행 상태. becameReady = 이번 경기로 기준에 처음 닿았는지.
+        const a = findAthlete(athleteId);
+        const lb = a ? athletesLib.limitBreakView(a) : null;
+        const ug = g.usageGain || null;
+        const gain = ug ? (g.pos === 'WS' ? ug.spikes : g.pos === 'S' ? ug.sets : (ug.digs || 0) + (ug.receives || 0)) || 0 : 0;
+        const limitBreak = lb ? { label: lb.label, count: lb.count, need: lb.need, ready: lb.ready, done: lb.done, becameReady: lb.ready && lb.count - gain < lb.need } : null;
+        return { athleteId, pos: g.pos, name: g.name, contrib: g.contrib, exp: g.exp, levelBefore: g.levelBefore, levelAfter: g.levelAfter, levelsGained: g.levelsGained, usageGain: ug, gain, limitBreak };
+      })
       .sort((x, y) => athletesLib.POSITIONS.indexOf(x.pos) - athletesLib.POSITIONS.indexOf(y.pos));
     let elo = null;
     if (pm) elo = { delta: won ? pm.delta : -pm.delta, ratingAfter: won ? pm.winnerBefore + pm.delta : pm.loserBefore - pm.delta };

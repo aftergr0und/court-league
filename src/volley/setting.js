@@ -42,7 +42,8 @@ function resolve(ctx, team, pass, opts = {}) {
   }
 
   if (opts.third) {
-    const shot = launch(ctx, { by: setter, from: { x: setX, y: h }, tMs: setMs, typeKey: 'free', kind: 'free' });
+    const R = cfg.launch.free_return; // v21: 공격력 무관·안전 깊이로, 네트 근처에서 살짝 뛰어올라 넘겨요(예전엔 낮은 타점에서 free를 그대로 써서 약 절반이 아웃)
+    const shot = launch(ctx, { by: setter, from: { x: setX, y: R ? Math.max(h, R.height || 0) : h }, tMs: setMs, typeKey: R ? 'free_return' : 'free', kind: 'free' });
     ctx.emit({ type: 'touch', t: shot.tMs, p: setter.id, action: 'free', third: true });
     ctx.log(shot.tMs, `세 번째 터치라 ${whoGa(ctx, setter)} 공을 바로 네트 너머로 넘겼습니다.`, 'attack');
     settleDefense(ctx, team, shot.tMs);

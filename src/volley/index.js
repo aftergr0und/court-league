@@ -6,6 +6,7 @@ const { simulateMatch, setWinner } = require('./match');
 
 module.exports = {
   balance,
+  supportsExtraTrait: true, // v23 한계 돌파: traits[team][pos] = { main, extra }
   simulateMatch,
   setWinner,
   defaultRoster: players.defaultRoster,

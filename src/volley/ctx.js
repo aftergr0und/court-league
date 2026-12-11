@@ -73,11 +73,17 @@ function createCtx({ seed, rosters, cfg, tactics, traits, styles }) {
       const stats = rosters[team][pos];
       const p = players.createPlayerState(stats, pos, team, depthX(cfg, team, cfg.depths[pos]), cfg);
       // 선수 특성(v8): 이 포지션에 나올 수 있는 특성만 받아요.
-      const tk = traits && traits[team] ? traits[team][pos] : null;
+      // v23 한계 돌파: 문자열/null(예전) 또는 { main, extra }. 추가 특성은 패시브·능력치만(액티브·쿨타임 특성은 무시).
+      const raw = traits && traits[team] ? traits[team][pos] : null;
+      const tk = raw && typeof raw === 'object' ? raw.main : raw;
+      const ek = raw && typeof raw === 'object' ? raw.extra : null;
       if (tk && cfg.traits && cfg.traits[tk] && cfg.traits[tk].pos.includes(pos)) p.trait = tk;
+      p.extra = null;
+      if (ek && ek !== p.trait && cfg.traits && cfg.traits[ek] && cfg.traits[ek].pos.includes(pos) && cfg.traits[ek].kind !== 'active' && cfg.traits[ek].cdMs == null) p.extra = ek;
       // v15: 쿨타임이 있는 특성(액티브·최후의 저항)은 skill 상태를 가져요. readyAt = 처음 쓸 수 있는 시각(firstMs). 스텝 1·2 능력치 특성은 엔진이 몰라요.
       if (p.trait && cfg.traits[p.trait].cdMs != null) p.skill = { readyAt: cfg.traits[p.trait].firstMs || 0, until: 0, since: 0, uses: 0 };
       if (p.trait && cfg.traits[p.trait].hpMul) { p.hpMax *= cfg.traits[p.trait].hpMul; p.hp = p.hpMax; } // 특성: 지구력
+      if (p.extra && cfg.traits[p.extra].hpMul) { p.hpMax *= cfg.traits[p.extra].hpMul; p.hp = p.hpMax; }
       // 윙스파이커 성격(v11): styles[team]이 알려진 키면 윙스파이커에게만 붙어요.
       if (pos === 'WS' && styles && styles[team] && cfg.wsStyles && cfg.wsStyles[styles[team]]) p.style = styles[team];
       byPos[pos] = p;
@@ -110,15 +116,32 @@ function tacticOf(ctx, team, key, fallback) {
 }
 
 // 선수 특성 값(없으면 null)
+// v23: 주 특성과 추가 특성(p.extra)을 모두 봐요. 같은 값이 둘 다 있으면 ...Mul은 곱, 확률 가산형은 합, 그 외는 주 특성 값.
+const ADD_KEYS = new Set(['receiveBonus', 'perfectBonus', 'receiveAll', 'slideBonus', 'strongShift', 'quickOppPenalty', 'teamOppReceivePenalty', 'trailOppPenalty', 'serveSpikeShift']);
+const ADD_CAP1_KEYS = new Set(['perfectTossSave', 'trailTossSave']);
 function traitOf(ctx, p, key) {
-  if (!p || !p.trait || !ctx.cfg.traits) return null;
-  const T = ctx.cfg.traits[p.trait];
-  return T && T[key] != null ? T[key] : null;
+  if (!p || !ctx.cfg.traits) return null;
+  const T = p.trait ? ctx.cfg.traits[p.trait] : null;
+  const a = T && T[key] != null ? T[key] : null;
+  if (!p.extra) return a;
+  const E = ctx.cfg.traits[p.extra];
+  const b = E && E[key] != null ? E[key] : null;
+  if (b == null) return a;
+  if (a == null) return b;
+  if (typeof a === 'number' && typeof b === 'number') {
+    if (/Mul$/.test(key)) return a * b;
+    if (ADD_KEYS.has(key)) return a + b;
+    if (ADD_CAP1_KEYS.has(key)) return Math.min(1, a + b);
+  }
+  return a;
 }
+// 이 선수가 key 특성(패시브/능력치)을 주 특성이나 추가 특성으로 갖고 있나
+function hasTrait(p, key) { return !!p && !!key && (p.trait === key || p.extra === key); }
+function traitsOf(p) { return p ? [p.trait, p.extra].filter(Boolean) : []; }
 // 클러치 상황: 이번 세트에서 한쪽이 fromPoints점 이상
 function isClutch(ctx, p) {
   const from = traitOf(ctx, p, 'fromPoints');
   return from != null && Math.max(ctx.score[0], ctx.score[1]) >= from;
 }
 
-module.exports = { DIR, deepMerge, depthX, createCtx, tacticKey, tacticOf, traitOf, isClutch, who, whoGa, teamGa, findRole, findAll };
+module.exports = { DIR, deepMerge, depthX, createCtx, tacticKey, tacticOf, traitOf, hasTrait, traitsOf, isClutch, who, whoGa, teamGa, findRole, findAll };

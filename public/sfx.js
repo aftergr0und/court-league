@@ -423,6 +423,68 @@
       smp(p, 'hit_spike', 0.95, 0.65, { punch: 1 }); smp(p, 'floor', 0.7, 0.7, { punch: 1 });
       noise(p, 0.5, 0.35, 'lowpass', 1800, 0.7, master); fizz(p + 0.03, 14, 0.18, 0.7, 700); bell(p + 0.05, N[5], 0.1, 1.2, 0.9);
     },
+    // 캐논 EX: 낮은 충전음이 차오르다 피크(약 0.52초)에서 대포 3연발 '쾅-쾅-쾅'
+    cs_cannon: function (t) {
+      duck(t);
+      var o = ctx.createOscillator(), g = ctx.createGain(), fl = ctx.createBiquadFilter();
+      o.type = 'sawtooth'; fl.type = 'lowpass'; fl.Q.value = 4;
+      o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(420, t + 0.5);
+      fl.frequency.setValueAtTime(200, t); fl.frequency.exponentialRampToValueAtTime(2400, t + 0.5);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.15, t + 0.46); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.56);
+      o.connect(fl); fl.connect(g); out(g, 1, 0.3); o.start(t); o.stop(t + 0.6);
+      airSwell(t, 0.5, 0.2);
+      [0, 1, 2].forEach(function (i) {
+        var p = t + 0.52 + i * 0.21;
+        kick(p, 1 - i * 0.08); kick(p + 0.01, 0.9, true); cleanBoom(p, 0.9 - i * 0.1, i === 0);
+        smp(p, 'hit_spike', 0.8, 0.6 - i * 0.04, { punch: 1 }); noise(p, 0.3, 0.3, 'lowpass', 1600, 0.7, master);
+        fizz(p + 0.03, 8, 0.15, 0.4, 600 + i * 150); bell(p + 0.04, N[3 + i * 2], 0.1, 1, 0.9);
+      });
+    },
+    // 철벽 블록: 돌벽이 솟는 묵직한 쿠르릉 → 쿵 + 금속 울림
+    cs_wall: function (t) {
+      duck(t);
+      var s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain();
+      s.buffer = noiseBuf; fl.type = 'lowpass'; fl.Q.value = 1.2; fl.frequency.setValueAtTime(260, t + 0.2); fl.frequency.exponentialRampToValueAtTime(900, t + 0.5);
+      g.gain.setValueAtTime(0.0001, t + 0.2); g.gain.exponentialRampToValueAtTime(0.3, t + 0.45); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+      s.connect(fl); fl.connect(g); out(g, 1, 0.3); s.start(t + 0.2); s.stop(t + 0.75);
+      airSwell(t, 0.45, 0.14);
+      var p = t + 0.52; kick(p, 1); kick(p + 0.01, 1, true); cleanBoom(p, 1, true);
+      smp(p, 'block', 0.9, 0.7, { punch: 1 }); smp(p, 'floor', 0.6, 0.65, { punch: 1 });
+      bell(p + 0.02, N[2], 0.14, 1.4, 0.9); bell(p + 0.04, N[6], 0.1, 1.2, 0.9); fizz(p + 0.05, 6, 0.12, 0.4, 1800);
+    },
+    // 헌터 토스: 락온 삐삐 → 조이는 상승음 → 가볍게 튕기는 토스 + 날카로운 틱
+    cs_hunt_set: function (t) {
+      duck(t); airSwell(t, 0.4, 0.12);
+      [0, 0.12, 0.22, 0.3, 0.37].forEach(function (d, i) { zing(t + d, 1800 + i * 260, 0.1); });
+      gliss(t + 0.1, 5, 0.1, 0.035, 2);
+      var p = t + 0.52; kick(p, 0.7, true); smp(p, 'hit_soft', 0.8, 1.1, { punch: 1 });
+      bell(p, N[7], 0.14, 0.9, 0.9); bell(p + 0.08, N[9], 0.1, 1, 0.9); zing(p + 0.02, 4200, 0.2); fizz(p + 0.05, 6, 0.12, 0.4, 1400);
+    },
+    // 철벽 디그: 금속 판이 맞물리는 '철컹' 연속음 → 묵직한 쇳소리 울림과 물결 같은 잔향
+    cs_iron_wall_dig: function (t) {
+      duck(t);
+      [0, 0.1, 0.19, 0.27, 0.34].forEach(function (d, i) { smp(t + d, 'block', 0.3 + i * 0.05, 1.3 - i * 0.05, { punch: 1 }); noise(t + d, 0.04, 0.25, 'highpass', 4000, 1, master); bell(t + d, N[4 + (i % 3) * 2], 0.06, 0.8, 0.9); });
+      airSwell(t, 0.45, 0.12);
+      var p = t + 0.52; kick(p, 1); kick(p + 0.01, 1, true); cleanBoom(p, 0.9, true);
+      smp(p, 'block', 0.9, 0.6, { punch: 1 }); smp(p + 0.01, 'shatter', 0.4, 1.4, { wet: 0.5 });
+      bell(p + 0.02, N[1], 0.16, 1.6, 0.9); bell(p + 0.03, N[5], 0.1, 1.4, 0.9); fizz(p + 0.04, 10, 0.15, 0.5, 2200);
+    },
+    // 헌터 EX: 낮은 으르렁 + 숨죽인 조준 → 급강하 '쉬익' 베기 + 날카로운 타격
+    cs_hunt_exec: function (t) {
+      duck(t);
+      var o = ctx.createOscillator(), lf = ctx.createOscillator(), lg = ctx.createGain(), g = ctx.createGain(), fl = ctx.createBiquadFilter();
+      o.type = 'sawtooth'; fl.type = 'lowpass'; fl.frequency.value = 500; fl.Q.value = 2; o.frequency.setValueAtTime(55, t); o.frequency.exponentialRampToValueAtTime(95, t + 0.4);
+      lf.frequency.value = 22; lg.gain.value = 18; lf.connect(lg); lg.connect(o.frequency);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18, t + 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.52);
+      o.connect(fl); fl.connect(g); out(g, 1, 0.25); o.start(t); lf.start(t); o.stop(t + 0.55); lf.stop(t + 0.55);
+      var s = ctx.createBufferSource(), bf = ctx.createBiquadFilter(), sg = ctx.createGain(), q = t + 0.34;
+      s.buffer = noiseBuf; bf.type = 'bandpass'; bf.Q.value = 1.5; bf.frequency.setValueAtTime(5200, q); bf.frequency.exponentialRampToValueAtTime(700, q + 0.3);
+      sg.gain.setValueAtTime(0.0001, q); sg.gain.exponentialRampToValueAtTime(0.28, q + 0.1); sg.gain.exponentialRampToValueAtTime(0.0001, q + 0.34);
+      s.connect(bf); bf.connect(sg); out(sg, 1, 0.3); s.start(q); s.stop(q + 0.38);
+      var p = t + 0.56; kick(p, 1); kick(p + 0.008, 0.9, true); cleanBoom(p, 0.9, true);
+      smp(p, 'hit_spike', 1, 0.62, { punch: 1 }); zing(p, 3600, 0.22); noise(p, 0.25, 0.3, 'highpass', 3000, 0.8, master);
+      fizz(p + 0.03, 10, 0.18, 0.5, 900); bell(p + 0.05, N[3], 0.1, 1.2, 0.9);
+    },
 
     // ---- 특수 상황 ----
     // 서브 에이스: 반짝이는 유리가 위로 쏟아지고 큰 화음 + 함성

@@ -86,6 +86,7 @@ function launch(ctx, { by, from, tMs, typeKey, kind, sigmaMul = 1, depthRange = 
   for (let k = 0; k < 24; k++) {
     const geo = phys.maxSpeedOverNet(from.y, un, ut, cfg.court.netHeight + clearance, g);
     vh = Math.max(4, Math.min(speedStat, geo));
+    if (L.minFlightMs) vh = Math.min(vh, Math.max(0.5, ut) / (L.minFlightMs / 1000)); // v21: 네트 바로 앞에서 짧게 넘기는 공이 0.2초 만에 곤두박질치지 않게(세터 페인트 등) 최소 체공 시간
     T = Math.max(0.5, ut) / vh;
     const vy0 = (-from.y + 0.5 * g * T * T) / T;
     const apex = vy0 > 0 ? from.y + (vy0 * vy0) / (2 * g) : from.y;

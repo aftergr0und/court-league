@@ -30,12 +30,12 @@ const DEFS = [
   },
   {
     id: 'pro', name: '프로 에이스', label: '어려움', grade: 'A', level: 30, tactic: 'attack',
-    desc: 'A급 선수들에 2~3스텝 특성까지 갖춘 강팀이에요.',
+    desc: 'A급 선수들에 3~4단계 특성까지 갖춘 강팀이에요.',
     members: { S: ['에이스 세터', 'precision'], L: ['에이스 리베로', 's2_acrobat'], WS: ['에이스 캐논', 'cannon'] },
   },
   {
     id: 'legend', name: '레전드 올스타', label: '최강', grade: 'S', level: 30, tactic: 'attack',
-    desc: 'S급 선수들이 4스텝 특성을 들고 나와요. 이기면 자랑해도 좋아요.',
+    desc: 'S급 선수들이 4단계 특성을 들고 나와요. 이기면 자랑해도 좋아요.',
     members: { S: ['전설의 세터', 'zero_tempo'], L: ['전설의 수문장', 'absolute_guard'], WS: ['전설의 스파이커', 'sky_spike'] },
   },
 ];

@@ -3,7 +3,7 @@
 // staminaEngine: 체력 감소, 득점 회복, 리베로 상시 회복.
 // 상시 회복은 실제 경기 시뮬레이션 시간(ms)을 기준으로 필요할 때 한꺼번에 계산합니다.
 
-const { who } = require('./ctx');
+const { who, traitOf } = require('./ctx');
 const skills = require('./skills');
 
 function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
@@ -57,8 +57,7 @@ function recoverOnPenetration(ctx, p, tMs) {
 function regenRate(ctx, p) {
   const [lo, hi] = ctx.cfg.regen.ratePerSec;
   const f = ((p.eff || p.stats).defense - ctx.cfg.stats.min) / (ctx.cfg.stats.max - ctx.cfg.stats.min);
-  const T = p.trait && ctx.cfg.traits ? ctx.cfg.traits[p.trait] : null;
-  return lerp(lo, hi, f) * (T && T.regenMul ? T.regenMul : 1); // 특성: 회복의 달인
+  return lerp(lo, hi, f) * (traitOf(ctx, p, 'regenMul') || 1); // 특성: 회복의 달인
 }
 
 // tMs 시각까지의 상시 회복을 반영합니다. (상시 회복 역할이 없는 선수는 아무 일도 없음)
@@ -83,8 +82,8 @@ function syncAll(ctx, tMs) {
 // 리시브한 선수의 체력을 깎습니다. 체력은 0 아래로 내려가지 않아요.
 function applyDamage(ctx, p, dmg, tMs) {
   sync(ctx, p, tMs);
-  const T = p.trait && ctx.cfg.traits ? ctx.cfg.traits[p.trait] : null;
-  if (T && T.damageTakenMul) dmg *= T.damageTakenMul; // 특성: 강철 체력
+  const dtm = traitOf(ctx, p, 'damageTakenMul');
+  if (dtm) dmg *= dtm; // 특성: 강철 체력
   const lsMul = skills.buff(ctx, p, 'buffDamageTakenMul', tMs); // 특성: 최후의 저항(버프 중)
   if (lsMul != null) dmg *= lsMul;
   const hpBefore = p.hp;

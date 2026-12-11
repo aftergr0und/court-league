@@ -55,10 +55,12 @@ function nextTierOf(rating, tiers = defaults.TIERS, divisions = defaults.TIER_DI
   return t ? { id: t.id, name: t.name, min: t.min, remaining: t.min - rating } : null;
 }
 
-// 큰 티어 번호(브론즈 0 … 다이아 4). 챔피언도 다이아로 쳐요(점수 기준이라 따로 계산하지 않습니다).
+// 세부 티어 번호(브론즈 3 = 0 … 다이아 1 = 14). 챔피언도 다이아로 쳐요(점수 기준이라 따로 계산하지 않습니다).
+// (12/11 Song 요청: 점수·재화가 줄어드는 티어 차이를 큰 티어 2단계 → 세부 티어 5단계로)
 function tierIndex(rating, cfg = defaults) {
+  const list = expandTiers(cfg.TIERS, cfg.TIER_DIVISIONS || 1);
   let idx = 0;
-  cfg.TIERS.forEach((t, i) => { if (rating >= t.min) idx = i; });
+  list.forEach((t, i) => { if (rating >= t.min) idx = i; });
   return idx;
 }
 

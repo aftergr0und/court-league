@@ -24,7 +24,7 @@ module.exports = {
   TIER_DIVISIONS: 3,
   // 티어 차이 규칙(12/11 Song 요청): 경기 전 점수 기준 큰 티어(브론즈 0 … 다이아 4)가 minGap단계 이상 벌어지면
   // ELO 상승·하락(양쪽 모두)과 재화 보상이 이 배율로 줄어요. 플레이어 경기와 랭크 가상 상대 경기에 모두 적용됩니다.
-  TIER_GAP: { minGap: 2, eloMul: 0.25, rewardMul: 0.25 },
+  TIER_GAP: { minGap: 5, eloMul: 0.25, rewardMul: 0.25 }, // minGap은 세부 티어 단계 수(브론즈 3 → 2 → 1 → 실버 3 …)
 
   // 최고 티어: 1위를 holdMs 동안 연속으로 지키면 얻고, 1위를 뺏기면 사라집니다.
   CHAMPION: { id: 'champion', name: '챔피언', holdMs: 4 * DAY },
@@ -82,6 +82,14 @@ module.exports = {
   },
   // 노력(v16): 경기 보상으로 받고 훈련·방출에 쓰는 재화.
   EFFORT: { matchWin: 25, matchLoss: 15, practiceWin: 12, practiceLoss: 7, releaseRate: 0.25, expPerEffort: 4 },
+  // 한계 돌파(v23): 사용 기록 기준과 뽑기 비용. need는 한 선수가 주전으로 약 25경기 뛰면 도달하도록 시뮬레이션으로 맞췄어요
+  // (기본 로스터 미러전 400판 = 팀 800개 기준, 선수 1명의 경기당 평균: WS 스파이크 성공 4.79 / S 토스 16.68 / L 디그 0.39 + 리시브 14.92 = 15.31 → ×25 ≈ 120 / 417 / 383).
+  // 집계 방식은 athletes.usageFromEvents 주석 참고. 비용은 노력. 첫 뽑기와 다시 뽑기 모두 150.
+  LIMIT_BREAK: {
+    need: { WS: 120, S: 420, L: 380 },
+    draw: { first: 150, redraw: 150 },
+    weights: { 1: 0.45, 2: 0.35, 3: 0.2 },
+  },
   TRAINING: {
     // 선수 1명을 대상으로 노력을 내고 즉시 경험치를 지급하는 훈련 등급.
     basic: { effort: 10, exp: 40 },

@@ -64,7 +64,7 @@ function simulateMatch({ seed, rosters, cfg: override, tactics, traits, styles }
     tactics: ctx.tacticKeys.map((k) => ({ key: k, label: (cfg.teamTactics && cfg.teamTactics[k] && cfg.teamTactics[k].label) || k })),
     teams: ctx.teams.map((tm) => ({
       label: tm.label,
-      players: tm.list.map((p) => ({ id: p.id, pos: p.pos, x: Math.round(p.x * 100) / 100, hpMax: Math.round(p.hpMax * 10) / 10, stats: p.stats, trait: p.trait ? traitInfo(cfg.traits[p.trait], p.trait) : null, style: p.style ? { key: p.style, label: cfg.wsStyles[p.style].label } : null })),
+      players: tm.list.map((p) => Object.assign({ id: p.id, pos: p.pos, x: Math.round(p.x * 100) / 100, hpMax: Math.round(p.hpMax * 10) / 10, stats: p.stats, trait: p.trait ? traitInfo(cfg.traits[p.trait], p.trait) : null, style: p.style ? { key: p.style, label: cfg.wsStyles[p.style].label } : null }, p.extra ? { extraTrait: traitInfo(cfg.traits[p.extra], p.extra) } : {})),
     })),
   });
   ctx.t = 1500;

@@ -186,7 +186,7 @@ test('마이그레이션 v5→v6: 예전 시장에서 산 선수는 A 이상 등
   const out = migrateV5toV6(input);
   out.athletes.forEach((a, i) => {
     assert.equal(a.traitKey, oldTraitOf(seeds[i], 'WS'), '예전에 화면에서 보던 특성');
-    assert.equal(volley.balance.traits[a.traitKey].step, 3);
+    assert.ok(volley.balance.traits[a.traitKey].step >= 3); // v22: 일부(캐논 등)는 4스텝으로 승격
     assert.ok(athletesLib.gradeRank(a.grade) >= athletesLib.gradeRank('A'), '돈 주고 산 선수는 최소 A급');
     assert.equal(legacyTraitKeyOf(input.athletes[i]), a.traitKey);
   });

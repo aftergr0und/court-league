@@ -134,16 +134,109 @@ function effectiveStats(athlete) {
 }
 // 능력치 특성의 보너스(없으면 {}). 리베로가 아니면 민첩성 보너스는 무시해요.
 function statBonusOf(athlete) {
-  const key = traitKeyOf(athlete);
-  const T = key ? volley.balance.traits[key] : null;
   const out = {};
-  if (!T || T.kind !== 'stat' || !T.statBonus) return out;
-  for (const [k, v] of Object.entries(T.statBonus)) {
-    if (k === 'agility' && !volley.hasAgility(athlete.position)) continue;
-    if (Number.isFinite(v) && v !== 0) out[k] = v;
+  for (const key of [traitKeyOf(athlete), extraTraitKeyOf(athlete)]) {
+    const T = key ? volley.balance.traits[key] : null;
+    if (!T || T.kind !== 'stat' || !T.statBonus) continue;
+    for (const [k, v] of Object.entries(T.statBonus)) {
+      if (k === 'agility' && !volley.hasAgility(athlete.position)) continue;
+      if (Number.isFinite(v) && v !== 0) out[k] = (out[k] || 0) + v; // 주 + 추가 특성 보너스 합산
+    }
   }
   return out;
 }
+
+/* ---------------- 한계 돌파(v23) ---------------- */
+// 추가 특성 키(한계 돌파 뒤 뽑기로 얻은 패시브/능력치 특성). 그 포지션이 쓸 수 있는 특성이 아니면 무시해요.
+function extraTraitKeyOf(athlete) {
+  const k = athlete && athlete.extraTraitKey;
+  const T = k ? volley.balance.traits[k] : null;
+  return T && T.pos.includes(athlete.position) ? k : null;
+}
+function traitInfo(k) {
+  const T = volley.balance.traits[k];
+  return { key: k, label: T.label, desc: T.desc, step: T.step, kind: T.kind };
+}
+function extraTraitOf(athlete) {
+  const k = extraTraitKeyOf(athlete);
+  return k ? traitInfo(k) : null;
+}
+// 포지션별 사용 기록 지표
+const LB_METRICS = {
+  WS: { metric: 'spikes', label: '스파이크 성공', fields: ['spikes'] },
+  S: { metric: 'sets', label: '토스', fields: ['sets'] },
+  L: { metric: 'digsReceives', label: '디그·리시브', fields: ['digs', 'receives'] },
+};
+const emptyUsage = () => ({ spikes: 0, sets: 0, digs: 0, receives: 0 });
+const USAGE_FIELDS = ['spikes', 'sets', 'digs', 'receives'];
+function usageCountOf(athlete) {
+  const m = LB_METRICS[athlete.position];
+  const u = athlete.usage || {};
+  return m ? m.fields.reduce((s, f) => s + (Number(u[f]) || 0), 0) : 0;
+}
+// 뽑을 수 있는 추가 특성 후보: 그 포지션의 stat/passive 1~3스텝, 주 특성과 같은 계열 제외, 이미 가진 추가 특성 제외.
+function limitBreakCandidates(athlete) {
+  const T = volley.balance.traits || {};
+  const mainKey = traitKeyOf(athlete);
+  const mainFamily = mainKey ? T[mainKey].family : null;
+  const cur = extraTraitKeyOf(athlete);
+  return Object.keys(T).filter((k) => {
+    const t = T[k];
+    if (!t.pos.includes(athlete.position)) return false;
+    if (t.kind !== 'stat' && t.kind !== 'passive') return false;
+    if (!(t.step >= 1 && t.step <= 3)) return false;
+    if (k === mainKey || k === cur) return false;
+    if (mainFamily && t.family === mainFamily) return false;
+    return true;
+  });
+}
+function limitBreakView(athlete) {
+  const cfg = require('./config').LIMIT_BREAK;
+  const m = LB_METRICS[athlete.position];
+  const done = !!(athlete.limitBreak && athlete.limitBreak.at);
+  const need = cfg.need[athlete.position];
+  const count = usageCountOf(athlete);
+  const draws = athlete.extraDraws || 0;
+  const pk = athlete.extraPending && volley.balance.traits[athlete.extraPending] ? athlete.extraPending : null;
+  return {
+    metric: m.metric, label: m.label, count, need, ready: !done && count >= need, done,
+    extra: extraTraitOf(athlete), pending: pk ? traitInfo(pk) : null,
+    drawCost: draws === 0 ? cfg.draw.first : cfg.draw.redraw, draws,
+  };
+}
+
+// 경기 이벤트에서 선수별 성공 동작 횟수를 셉니다(엔진 이벤트만 사용). 반환: { '0S': {spikes,sets,digs,receives}, ... }
+//  - spikes: touch(action 'spike') 직후 그 랠리가 같은 팀의 point(reason kill/penetration/reception_fail)로 끝난 경우(마지막 공격이 그 스파이크일 때)
+//  - sets: touch(action 'set') (엔진도 범실 없는 토스에만 이 이벤트를 남김 = 기여도 creditSet과 같은 기준)
+//  - digs/receives: touch(action 'receive') 중 성공한 것. slide:true면 디그, 아니면 리시브.
+//    실패 = 바로 다음 이벤트가 reception_fail/penetration 득점이거나, 이어서 슬라이딩 구제(save:true) 터치가 나온 경우.
+function usageFromEvents(events) {
+  const out = {};
+  const row = (id) => out[id] || (out[id] = emptyUsage());
+  let lastAtk = null; // 마지막 공격성 터치(serve/spike/free/dump)
+  let pending = null; // 아직 성공/실패가 확정되지 않은 리시브 터치
+  const settle = (ok) => { if (pending && ok) row(pending.p)[pending.slide ? 'digs' : 'receives'] += 1; pending = null; };
+  for (const e of events || []) {
+    if (e.type === 'rally_start') { lastAtk = null; pending = null; }
+    else if (e.type === 'touch') {
+      if (e.action === 'receive') {
+        if (e.save) settle(false); else settle(true);
+        pending = { p: e.p, slide: !!e.slide };
+      } else if (e.action === 'block') { /* 블록은 리시브 확정에 영향 없음 */ }
+      else {
+        settle(true);
+        if (e.action === 'set') row(e.p).sets += 1;
+        if (e.action === 'spike' || e.action === 'serve' || e.action === 'free' || e.action === 'dump') lastAtk = { p: e.p, action: e.action, team: String(e.p).charAt(0) };
+      }
+    } else if (e.type === 'point') {
+      settle(!(e.reason === 'reception_fail' || e.reason === 'penetration'));
+      if (lastAtk && lastAtk.action === 'spike' && String(e.team) === lastAtk.team && (e.reason === 'kill' || e.reason === 'penetration' || e.reason === 'reception_fail')) row(lastAtk.p).spikes += 1;
+      lastAtk = null;
+    }
+  }
+  return out;
+}
+
 
 // { S: athlete, L: athlete, WS: athlete } → 엔진이 바로 쓰는 로스터 모양(실효 능력치).
 // 비어 있는 포지션은 기본 로스터로 채워 방어적으로 동작합니다.
@@ -196,9 +289,7 @@ function traitKeyOf(athlete) {
 }
 function traitOf(athlete) {
   const k = traitKeyOf(athlete);
-  if (!k) return null;
-  const T = volley.balance.traits[k];
-  return { key: k, label: T.label, desc: T.desc, step: T.step, kind: T.kind };
+  return k ? traitInfo(k) : null;
 }
 // 그 포지션이 가질 수 있는 특정 스텝의 특성 키 목록(카탈로그 순서)
 function traitKeysFor(position, step) {
@@ -249,7 +340,12 @@ function styleOf(athlete) {
 // { S: athlete, L: athlete, WS: athlete } → 엔진에 넘길 { S: 특성키, ... }
 function traitsFromLineup(athletesByPos) {
   const out = {};
-  for (const pos of POSITIONS) out[pos] = traitKeyOf(athletesByPos[pos]);
+  for (const pos of POSITIONS) {
+    const main = traitKeyOf(athletesByPos[pos]);
+    const extra = volley.supportsExtraTrait ? extraTraitKeyOf(athletesByPos[pos]) : null; // 엔진이 아직 모르면 주 특성만 넘겨 주 특성을 잃지 않게 해요
+    // 추가 특성이 있을 때만 { main, extra } 모양(없으면 예전처럼 키 문자열)
+    out[pos] = extra ? { main, extra } : main;
+  }
   return out;
 }
 
@@ -272,5 +368,5 @@ function teamOvr(roster) {
 module.exports = {
   POSITIONS, NAME_MAX, STORY_MAX, GRADES, GRADE_CUTS, gradeRank, gradeOfStats, positionScore, gradeScoreRange,
   ovrOfStats, teamOvr, makeAthlete, currentStats, effectiveStats, statBonusOf, rosterFromLineup, validateLineup,
-  traitKeyOf, traitOf, traitKeysFor, starterTraitKey, traitsFromLineup, cleanTrait, cleanStyle, styleKeyOf, styleOf,
+  traitKeyOf, traitOf, extraTraitKeyOf, extraTraitOf, limitBreakCandidates, limitBreakView, usageFromEvents, usageCountOf, emptyUsage, USAGE_FIELDS, LB_METRICS, traitKeysFor, starterTraitKey, traitsFromLineup, cleanTrait, cleanStyle, styleKeyOf, styleOf,
 };

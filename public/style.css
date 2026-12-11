@@ -662,3 +662,20 @@ em.bn { margin-left: 2px; font-size: 0.78em; }
 .rbot-tier:first-child { border-top: 0; }
 .rbot-tier > summary { cursor: pointer; padding: 8px 0; list-style-position: inside; }
 .rbot-row .rbot-sub { font-size: .85rem; line-height: 1.35; overflow-wrap: anywhere; }
+/* ---------- v23: 한계 돌파 ---------- */
+.lb-mark { color: var(--bonus); font-weight: 800; font-size: 0.72rem; margin-left: 4px; }
+.lb-mark.done { color: var(--muted); font-weight: 700; }
+.dk-lb { display: grid; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.dk-lb h3 { margin: 4px 0 0; font-size: 0.85rem; }
+.dk-lb h3 small { color: var(--muted); font-weight: 500; font-size: 0.72rem; margin-left: 4px; }
+.dk-lb .xp-row .lb-n { font: 700 0.8rem var(--font-num); color: var(--fg); white-space: nowrap; }
+.dk-lb .mk-trait, .dk-lb .lb-opt { margin: 0; }
+.dk-lb .lb-k { color: var(--muted); font-weight: 700; margin-right: 4px; }
+.lb-pick { display: grid; gap: 6px; }
+.lb-new { animation: lbnew 1.6s ease-out 1; }
+@keyframes lbnew { 0% { background: color-mix(in srgb, var(--bonus) 55%, transparent); color: var(--bonus); } 100% { background: color-mix(in srgb, var(--fg) 8%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .lb-new { animation: none; } }
+.sk-chip.pass.extra .sk-n { color: var(--bonus); }
+.lb-gain { margin-left: 4px; }
+.lb-ready { display: block; color: var(--bonus); font-weight: 700; font-size: 0.74rem; }
+.tr-foot { margin: 2px 0 0; color: var(--muted); font-size: 0.74rem; }
