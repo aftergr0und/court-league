@@ -976,6 +976,35 @@ function createApp(opts = {}) {
     return { athletes: (p.ownedAthleteIds || []).map(findAthlete).filter(Boolean).map(athleteView), lineup: p.lineup || null };
   });
 
+  // 관리자가 S급 캐릭터 풀의 캐릭터로 만든 선수를 선수에게 지급합니다(재화 차감 없음, 비활성 캐릭터도 가능, 중복 허용).
+  route('POST', '/api/admin/players/:id/athletes', ({ req, params, body }) => {
+    requireAdmin(req);
+    const p = findPlayer(params.id);
+    if (!p) throw new HttpError(404, '선수를 찾을 수 없어요.', 'no_player');
+    const lg = findLegend(body && body.legendId);
+    if (!lg) throw new HttpError(404, '없는 캐릭터예요.', 'no_legend');
+    let level = progression.START_LEVEL;
+    if (body.level !== undefined && body.level !== null && body.level !== '') {
+      level = Number(body.level);
+      if (!Number.isInteger(level) || level < progression.MIN_LEVEL || level > progression.MAX_LEVEL) {
+        throw bad(`레벨은 ${progression.MIN_LEVEL}~${progression.MAX_LEVEL} 사이의 정수여야 해요.`, 'bad_level');
+      }
+    }
+    const spec = {
+      grade: 'S', position: lg.position, name: lg.name, story: lg.story || '', level,
+      potentialStats: Object.assign({}, lg.potentialStats), traitKey: lg.traitKey || null,
+      wsStyle: lg.position === 'WS' ? (lg.wsStyle || null) : null, legendId: lg.id,
+    };
+    const made = shopLib.athleteFromSpec(spec, { id: newId('ath'), ownerId: p.id, createdAt: now() });
+    if (made.error) throw new HttpError(500, '선수를 만들 수 없어요.', 'server');
+    made.athlete.origin = 'admin';
+    recordTx(p, { amount: 0, kind: 'admin_grant', athleteId: made.athlete.id, note: `관리자 지급: S급 ${lg.name} Lv${level}` });
+    db.athletes.push(made.athlete);
+    p.ownedAthleteIds = (p.ownedAthleteIds || []).concat(made.athlete.id);
+    store.save();
+    return { athlete: athleteView(made.athlete) };
+  });
+
   /* ---------------- 관리자: 예전 시장(읽기 전용) ---------------- */
   // v15에서 공용 시장은 내려갔어요. 예전 매물 데이터는 그대로 남아 있고, 관리자 화면에서 읽기만 할 수 있어요.
   function adminListingView(l) {

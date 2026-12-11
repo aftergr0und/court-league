@@ -570,6 +570,47 @@ test('S급 구매: 캐릭터 풀에서 나온 S 슬롯을 사면 legendId·특�
   } finally { await t.close(); }
 });
 
+test('관리자 S급 캐릭터 지급: 레벨·legendId·특성이 맞고 소유/내 선수에 보이며, 잘못된 입력·권한은 거부된다', async () => {
+  const t = await boot();
+  try {
+    const u = await t.addUser('유저');
+    const A = t.admin;
+    const lg = (await t.call('POST', '/api/admin/legends', { admin: A, body: legendBody({ traitKey: 'zero_tempo' }) })).json.legend;
+    const url = `/api/admin/players/${u.id}/athletes`;
+    assert.equal((await t.call('POST', url, { body: { legendId: lg.id } })).status, 401, '관리자 토큰 없음');
+    assert.equal((await t.call('POST', url, { token: u.token, body: { legendId: lg.id } })).status, 401, '일반 유저 토큰');
+    for (const level of [0, 31, 1.5, 'abc']) {
+      assert.equal((await t.call('POST', url, { admin: A, body: { legendId: lg.id, level } })).status, 400, `level ${level}`);
+    }
+    assert.equal((await t.call('POST', url, { admin: A, body: { legendId: 'lg_nope' } })).status, 404);
+    assert.equal((await t.call('POST', '/api/admin/players/p_nope/athletes', { admin: A, body: { legendId: lg.id } })).status, 404);
+    const base = (await t.call('GET', '/api/me/athletes', { token: u.token })).json.athletes.length;
+
+    const cur0 = t.app.store.data.players.find((p) => p.id === u.id).currency || 0;
+    const r = await t.call('POST', url, { admin: A, body: { legendId: lg.id, level: 30 } });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal(r.json.athlete.grade, 'S');
+    assert.equal(r.json.athlete.level, 30);
+    assert.equal(r.json.athlete.legendId, lg.id);
+    assert.equal(r.json.athlete.name, lg.name);
+    assert.equal(r.json.athlete.trait.key, 'zero_tempo');
+    const player = t.app.store.data.players.find((p) => p.id === u.id);
+    assert.ok(player.ownedAthleteIds.includes(r.json.athlete.id));
+    assert.equal(player.currency || 0, cur0, '재화는 변하지 않음');
+    const mine = (await t.call('GET', '/api/me/athletes', { token: u.token })).json.athletes;
+    assert.equal(mine.length, base + 1);
+    assert.ok(mine.some((a) => a.id === r.json.athlete.id));
+
+    // 레벨 생략 → 기본 레벨, 비활성 캐릭터·중복 지급도 허용
+    await t.call('PATCH', `/api/admin/legends/${lg.id}`, { admin: A, body: { active: false } });
+    const d = await t.call('POST', url, { admin: A, body: { legendId: lg.id } });
+    assert.equal(d.status, 200, JSON.stringify(d.json));
+    assert.equal(d.json.athlete.level, progression.START_LEVEL);
+    assert.notEqual(d.json.athlete.id, r.json.athlete.id);
+    assert.equal((await t.call('GET', '/api/me/athletes', { token: u.token })).json.athletes.length, base + 2);
+  } finally { await t.close(); }
+});
+
 test('S 풀이 비어 있으면 S 슬롯은 A급으로 나온다(서버 기본값 legends: [])', async () => {
   const t = await boot();
   try {

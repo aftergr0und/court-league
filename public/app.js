@@ -62,7 +62,7 @@
     pinDraft: {}, openSig: '', autoWatched: {}, watch: null, clockOffset: 0,
     picker: { step: 'list', player: null, err: '', force: false },
     shop: null, shopErr: null, shopOffset: 0, shopLoadedAt: 0, shopLoading: false, buyConfirm: null, rerollConfirm: false,
-    adminMarket: null, legends: null, legendEdit: null, traits: null,
+    adminMarket: null, legends: null, legendEdit: null, legendGrant: null, traits: null,
     trainConfirm: null, trainOpen: null, adminDetail: {},
     tick: 0
   };
@@ -827,6 +827,14 @@ function loadTraits() {
       '<label class="field"><span>특성 (3·4스텝, 포지션에 맞는 것만)</span><select name="traitKey">' + legendTraitOpts(pos, l ? l.traitKey : '') + '</select></label>' +
       '<div class="arow"><button type="submit" class="btn primary small">' + (l ? '수정 저장' : 'S급 풀에 등록') + '</button>' + (l ? '<button type="button" class="btn small" data-act="lg-edit" data-id="' + esc(l.id) + '">취소</button>' : '') + '</div></form>';
   }
+  function legendGrantForm(l) {
+    var ps = (state.overview && state.overview.players) || [];
+    if (!ps.length) return '<p class="muted" style="font-size:.78rem">선수 목록을 불러오는 중…</p>';
+    return '<form class="mk-form mk-edit" data-form="lg-grant" data-id="' + esc(l.id) + '">' +
+      '<label class="field"><span>받을 선수</span><select name="playerId">' + ps.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field"><span>레벨 (1~30)</span><input type="number" name="level" value="30" min="1" max="30" step="1"></label>' +
+      '<div class="arow"><button type="submit" class="btn primary small">지급 확정</button></div></form>';
+  }
   function adminLegendsHtml() {
     var ls = state.legends;
     var list = !ls ? '<p class="muted">불러오는 중…</p>' : !ls.length ? '<p class="muted">등록된 캐릭터가 없어요.</p>' : '<ul class="alist">' + ls.map(function (l) {
@@ -838,7 +846,8 @@ function loadTraits() {
         (l.warning ? '<p class="lg-warn">' + esc(l.warning) + '</p>' : '') +
         '<div class="arow"><button type="button" class="btn small' + (editing ? ' primary' : '') + '" data-act="lg-edit" data-id="' + esc(l.id) + '">' + (editing ? '수정 닫기' : '수정') + '</button>' +
         '<button type="button" class="btn small" data-act="lg-toggle" data-id="' + esc(l.id) + '" data-to="' + (l.active ? '0' : '1') + '">' + (l.active ? '비활성화' : '활성화') + '</button>' +
-        mkCbtn('lg-del', l.id, '삭제') + '</div>' + (editing ? legendForm('lg-edit', l) : '') + '</li>';
+        '<button type="button" class="btn small' + (state.legendGrant === l.id ? ' primary' : '') + '" data-act="lg-grant" data-id="' + esc(l.id) + '">' + (state.legendGrant === l.id ? '지급 닫기' : '지급') + '</button>' +
+        mkCbtn('lg-del', l.id, '삭제') + '</div>' + (state.legendGrant === l.id ? legendGrantForm(l) : '') + (editing ? legendForm('lg-edit', l) : '') + '</li>';
     }).join('') + '</ul>';
     var legacy = state.adminMarket;
     var legacyHtml = '<details class="fold"><summary>예전 시장 매물 ' + (legacy ? legacy.length + '개 ' : '') + '(읽기 전용)</summary>' +
@@ -1409,6 +1418,7 @@ if (act === 'shop-buy' || act === 'shop-reroll') {
       }).catch(handleErr);
       return;
     }
+if (act === 'lg-grant') { state.legendGrant = state.legendGrant === id ? null : id; renderAdmin(); return; }
 if (act === 'lg-edit') { state.legendEdit = state.legendEdit === id ? null : id; renderAdmin(); return; }
     if (act === 'lg-del') {
       if (!isConfirmed(act, id)) return armConfirm(act, id);
@@ -1595,7 +1605,14 @@ if (act === 'lg-edit') { state.legendEdit = state.legendEdit === id ? null : id;
         det.open = true;
         return api('/api/admin/players/' + encodeURIComponent(pid) + '/transactions', { admin: true }).then(function (t) { det.txs = t.transactions; });
       }).then(function () { return loadOverview(); }).catch(handleErr);
-} else if (kind === 'lg-edit') {
+} else if (kind === 'lg-grant') {
+      var gSel = f.querySelector('[name="playerId"]'), gLv = Number(f.querySelector('[name="level"]').value);
+      if (!Number.isInteger(gLv) || gLv < 1 || gLv > 30) return toast('레벨은 1~30 사이의 정수예요.');
+      var gName = gSel.options[gSel.selectedIndex].text;
+      api('/api/admin/players/' + encodeURIComponent(gSel.value) + '/athletes', { method: 'POST', admin: true, body: { legendId: f.dataset.id, level: gLv } }).then(function (r) {
+        toast(gName + '에게 ' + r.athlete.name + ' Lv' + gLv + ' 지급했어요'); state.legendGrant = null; state.overview = null; return loadOverview();
+      }).catch(handleErr);
+    } else if (kind === 'lg-edit') {
       api('/api/admin/legends/' + encodeURIComponent(f.dataset.id), { method: 'PATCH', admin: true, body: legendBody(f) }).then(function (r) {
         toast(r.warning ? '수정했어요. ' + r.warning : (r.legend.name + ' 정보를 수정했어요.')); state.legendEdit = null; return loadLegends();
       }).catch(handleErr);
