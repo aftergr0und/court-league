@@ -286,7 +286,8 @@ test('잘못된 요청: 없는 주소, 깨진 JSON, 허용되지 않는 메서�
 
 /* ---------------- 배구 시뮬레이션 경기 ---------------- */
 const V = require('../src/volley');
-const strong = { S: { defense: 100, speed: 100, attack: 100, penetration: 4 }, L: { defense: 100, speed: 100, attack: 100, penetration: 4 }, WS: { defense: 100, speed: 100, attack: 100, penetration: 4 } };
+// (v15) 기본 선수에 1스텝 특성이 붙어 약팀도 아주 가끔 이겨서, 강팀 능력치를 200으로 올려 결과를 확실하게 해요.
+const strong = { S: { defense: 200, speed: 200, attack: 200, penetration: 4 }, L: { defense: 200, speed: 200, attack: 200, penetration: 4 }, WS: { defense: 200, speed: 200, attack: 200, penetration: 4 } };
 const weak = { S: { defense: 1, speed: 1, attack: 1, penetration: 0 }, L: { defense: 1, speed: 1, attack: 1, penetration: 0 }, WS: { defense: 1, speed: 1, attack: 1, penetration: 0 } };
 
 async function volleySetup(t, rosterA, rosterB) {
