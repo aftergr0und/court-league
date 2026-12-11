@@ -677,6 +677,7 @@ function createApp(opts = {}) {
     const myRating = row ? row.rating : cfg.START_RATING;
     return {
       myRating,
+      myTier: league.tierOf(myRating, cfg.TIERS, cfg.TIER_DIVISIONS),
       tierGap: cfg.TIER_GAP,
       bots: botsLib.list().map((b) => Object.assign({}, b, {
         tier: league.tierOf(b.rating, cfg.TIERS, cfg.TIER_DIVISIONS),

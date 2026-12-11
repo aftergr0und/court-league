@@ -656,3 +656,9 @@ em.bn { margin-left: 2px; font-size: 0.78em; }
 .lg-warn { margin: 0; padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--bonus) 15%, transparent); color: var(--bonus); font-size: 0.78rem; font-weight: 700; }
 .alist li.off { opacity: 0.55; }
 @media (max-width: 640px) { .shop-grid { grid-template-columns: 1fr; } }
+
+/* 랭크 가상 상대: 티어별 접이식 목록 */
+.rbot-tier { border-top: 1px solid var(--line, rgba(128,128,128,.25)); padding: 4px 0; }
+.rbot-tier:first-child { border-top: 0; }
+.rbot-tier > summary { cursor: pointer; padding: 8px 0; list-style-position: inside; }
+.rbot-row .rbot-sub { font-size: .85rem; line-height: 1.35; overflow-wrap: anywhere; }

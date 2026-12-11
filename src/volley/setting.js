@@ -53,10 +53,15 @@ function resolve(ctx, team, pass, opts = {}) {
   // 특성: 오로라 토스(액티브, v19) - 발동하면 durationMs 동안 이 세터의 토스가 전부 완벽하고, 속공·페인트·토스 정확도가 크게 올라요.
   if (skills.canUse(ctx, setter, 'aurora_set', setMs)) skills.startWindow(ctx, setter, setMs);
   const aurora = skills.active(ctx, setter, 'aurora_set', setMs);
+  // v20: 3스텝 세터 액티브(퀵 콤비·사냥꾼)는 토스 때 구간을 열어요(setWin).
+  const Ts = skills.defOf(ctx, setter);
+  if (Ts && Ts.kind === 'active' && Ts.setWin && skills.canUse(ctx, setter, setter.trait, setMs)) skills.startWindow(ctx, setter, setMs);
+  const sw = skills.win(ctx, setter, setMs);
   let quality = aurora || (pass.quality === 'perfect' && margin >= cfg.reception.perfectToss.minMargin) ? 'perfect' : 'unstable';
-  // 특성: 정밀 토스는 불안정한 공도 일정 확률로 완벽한 토스로 살려요.
-  const pts = traitOf(ctx, setter, 'perfectTossSave');
-  if (quality === 'unstable' && pts && ctx.rng.chance(pts)) quality = 'perfect';
+  // 특성: 정밀 토스는 불안정한 공도 일정 확률로 완벽한 토스로 살려요. 침착한 손은 2점 이상 지고 있을 때 더 크게 살려요.
+  const trailing = ctx.score[1 - team] - ctx.score[team] >= 2;
+  const pts = (traitOf(ctx, setter, 'perfectTossSave') || 0) + (trailing ? traitOf(ctx, setter, 'trailTossSave') || 0 : 0);
+  if (quality === 'unstable' && pts && ctx.rng.chance(Math.min(1, pts))) quality = 'perfect';
 
   // 세터 페인트(투 어택): 토스 대신 네트 바로 너머로 밀어 넣을 수도 있어요.
   const dump = tryDump(ctx, team, setter, { x: setX, y: h }, setMs, quality, setMs);
@@ -81,12 +86,12 @@ function resolve(ctx, team, pass, opts = {}) {
   }
 
   // 토스: 윙스파이커가 서는 위치로 올립니다. 품질이 낮으면 위치가 흔들려요(속공 토스는 짧아서 덜 흔들려요).
-  const spotNoise = ctx.rng.normal(0, cfg.reception.tossSigma[quality] * (quick ? 0.6 : 1) * (traitOf(ctx, setter, 'tossSigmaMul') || 1) * (aurora ? aurora.auroraSigmaMul : 1)); // 특성: 정밀 토스, 오로라 토스
+  const spotNoise = ctx.rng.normal(0, cfg.reception.tossSigma[quality] * (quick ? 0.6 : 1) * (traitOf(ctx, setter, 'tossSigmaMul') || 1) * (trailing ? traitOf(ctx, setter, 'trailSigmaMul') || 1 : 1) * (aurora ? aurora.auroraSigmaMul : 1)); // 특성: 정밀 토스, 오로라 토스
   // 자기 코트 안에서, 네트에서 0.6m 이상 떨어진 곳에서만 공격할 수 있습니다.
   const depth = clamp(cfg.depths.attack + spotNoise, 0.6, cfg.court.netX - 0.5);
   const spotX = depthX(cfg, team, depth);
 
-  const flightMs = quick ? cfg.timing.tossFlightMs.quick : cfg.timing.tossFlightMs[quality];
+  const flightMs = quick ? cfg.timing.tossFlightMs.quick * (sw && sw.wQuickFlightMul || 1) : cfg.timing.tossFlightMs[quality]; // 퀵 콤비: 빠른 토스가 더 빨라요
   const T = flightMs / 1000;
   const from = { x: setX, y: h };
   const v = phys.aim(from, { x: spotX, y: cfg.heights.spike }, T, g);
@@ -139,7 +144,7 @@ function tryQuick(ctx, team, fromMs, setMs, quality, tAct) {
   if (plan.arriveMs > setMs - (Q.leadMs || 0)) return false;
   const f = clamp(((atker.eff || atker.stats).speed - cfg.stats.min) / (cfg.stats.max - cfg.stats.min), 0, 1);
   const setter = findRole(ctx, team, 'canSet');
-  const chance = (style ? style.chance : Q.chance[0] + (Q.chance[1] - Q.chance[0]) * f) * tacticOf(ctx, team, 'quickMul', 1) * (traitOf(ctx, setter, 'quickMul') || 1) * (skills.active(ctx, setter, 'aurora_set', tAct == null ? setMs : tAct) ? cfg.traits.aurora_set.auroraQuickMul : 1); // 특성: 플레이메이커, 오로라 토스
+  const chance = (style ? style.chance : Q.chance[0] + (Q.chance[1] - Q.chance[0]) * f) * tacticOf(ctx, team, 'quickMul', 1) * (traitOf(ctx, setter, 'quickMul') || 1) * (skills.active(ctx, setter, 'aurora_set', tAct == null ? setMs : tAct) ? cfg.traits.aurora_set.auroraQuickMul : 1) * (traitOf(ctx, atker, 'quickAtkMul') || 1) * ((skills.win(ctx, setter, tAct == null ? setMs : tAct) || {}).wQuickMul || 1); // 특성: 플레이메이커, 오로라 토스, 질풍 공격, 퀵 콤비
   return ctx.rng.chance(Math.min(style ? 0.97 : 0.85, chance));
 }
 

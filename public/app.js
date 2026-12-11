@@ -258,13 +258,28 @@
   }
 
   // 랭크 가상 상대 사다리(점수는 고정, 내 점수는 매번 다시 받아서 '줄어드는 상대' 표시를 맞춰요)
+  // 티어별로 묶고(<details>) 내 티어만 펼쳐 둬요. 팀마다 테마·한 줄 소개·포지션별 특성 이름을 보여 줘요.
+  function rbotRow(t) {
+    var tr = ['S', 'L', 'WS'].map(function (pos) { var x = t.members[pos]; return x && x.trait ? pos + ' ' + x.trait.label : ''; }).filter(Boolean);
+    return '<div class="practice-row rbot-row"><div class="grow"><strong>' + esc(t.name) + '</strong> ' + gradeBadge(t.grade) + ' <span class="muted">' + t.rating + '점 · Lv ' + t.level + '</span>' +
+      (t.gap ? ' <span class="chip">점수·재화 감소</span>' : '') +
+      '<div class="muted rbot-sub"><b>' + esc(t.themeName || '') + '</b> · ' + esc(t.tagline || t.desc || '') + '</div>' +
+      (tr.length ? '<div class="muted rbot-sub">' + esc(tr.join(' · ')) + '</div>' : '') + '</div>' +
+      '<button type="button" class="btn small" data-act="rbot" data-id="' + esc(t.id) + '">도전</button></div>';
+  }
   function rbotHtml(p) {
-    return p.bots.map(function (t) {
-      var tr = ['S', 'L', 'WS'].map(function (pos) { var x = t.members[pos]; return x && x.trait ? x.trait.label : ''; }).filter(Boolean);
-      return '<div class="practice-row"><div class="grow"><strong>' + esc(t.name) + '</strong> ' + gradeBadge(t.grade) + ' <span class="muted">' + esc(t.tier.name) + ' · ' + t.rating + '점 · Lv ' + t.level + ' · 종합 ' + t.ovr.team + '</span>' +
-        (t.gap ? ' <span class="chip">점수·재화 감소</span>' : '') +
-        '<div class="muted" style="font-size:.85rem">' + esc(t.desc) + (tr.length ? ' 특성: ' + esc(tr.join(', ')) : '') + '</div></div>' +
-        '<button type="button" class="btn small" data-act="rbot" data-id="' + esc(t.id) + '">도전</button></div>';
+    var groups = [], idx = {};
+    p.bots.forEach(function (t) {
+      var k = t.tier.id || t.tier.base;
+      if (idx[k] == null) { idx[k] = groups.length; groups.push({ id: k, base: t.tier.base, bots: [] }); }
+      groups[idx[k]].bots.push(t);
+    });
+    var mine = (p.myTier && (p.myTier.id || p.myTier.base)) || null;
+    var openOne = groups.some(function (g) { return g.id === mine; }) ? mine : (groups[0] && groups[0].id);
+    return groups.map(function (g) {
+      var lo = g.bots[0].rating, hi = g.bots[g.bots.length - 1].rating;
+      return '<details class="rbot-tier"' + (g.id === openOne ? ' open' : '') + '><summary><strong>' + esc(g.base) + '</strong> <span class="muted">' + g.bots.length + '팀 · ' + lo + (hi !== lo ? '~' + hi : '') + '점' + (g.id === mine ? ' · 내 티어' : '') + '</span></summary>' +
+        g.bots.map(rbotRow).join('') + '</details>';
     }).join('');
   }
   function loadRbots() {

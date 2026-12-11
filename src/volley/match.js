@@ -34,7 +34,7 @@ function resetSet(ctx) {
     p.x = depthX(cfg, p.team, cfg.depths[p.pos]);
     p.freeAtMs = ctx.t;
     p.regen = { lastMs: ctx.t, lockUntilMs: 0, lockPending: false };
-    if (p.skill) p.skill.until = 0; // 세트가 바뀌면 최후의 저항 버프는 끝나요(쿨타임은 이어짐)
+    if (p.skill) { p.skill.until = 0; p.skill.charges = 0; } // 세트가 바뀌면 최후의 저항 버프는 끝나요(쿨타임은 이어짐)
   }
 }
 

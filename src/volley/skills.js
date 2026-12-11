@@ -52,6 +52,16 @@ function active(ctx, p, key, t) {
   return defOf(ctx, p);
 }
 
+// v20: 키와 상관없이 이 선수의 지속형 액티브 구간 안이면 그 특성 정의(T), 아니면 null. 3스텝 새 액티브가 w·buff 필드를 읽을 때 써요.
+function win(ctx, p, t) {
+  if (!p || !p.skill || !(p.skill.until > 0)) return null;
+  const T = defOf(ctx, p);
+  if (!T || T.kind !== 'active') return null;
+  const now = t == null ? ctx.t : t;
+  if (now < p.skill.since || now >= p.skill.until) return null;
+  return T;
+}
+
 // 버프 중인 특성 값(최후의 저항). 버프 중이 아니면 null. t를 모르면 ctx.t.
 function buff(ctx, p, key, t) {
   if (!p.skill || !(p.skill.until > 0)) return null;
@@ -78,4 +88,4 @@ function checkLastStand(ctx, p, hpBefore, tMs) {
   ctx.emit(Object.assign({ t: p.skill.until, phase: 'off' }, base));
 }
 
-module.exports = { eul, defOf, canUse, use, startWindow, active, buff, checkLastStand };
+module.exports = { eul, defOf, canUse, use, startWindow, active, win, buff, checkLastStand };

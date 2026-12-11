@@ -57,14 +57,14 @@ function launch(ctx, { by, from, tMs, typeKey, kind, sigmaMul = 1, depthRange = 
   const cfg = ctx.cfg;
   let L = cfg.launch[typeKey];
   // 특성: 서브 마스터는 스파이크 서브를 네트에 더 낮게 붙여(clearance) 더 빠르게 꽂아요. 구속 상한이 네트 높이로 정해지기 때문이에요.
-  const scm = typeKey === 'serve_spike' ? traitOf(ctx, by, 'serveClearanceMul') : null;
+  const scm = typeKey === 'serve_spike' ? (skill && skill.clearanceMul != null ? skill.clearanceMul : traitOf(ctx, by, 'serveClearanceMul')) : null;
   if (scm != null) L = Object.assign({}, L, { clearance: L.clearance * scm, sigmaC: (L.sigmaC || 0) * scm });
   const g = cfg.gravity;
   const team = by.team;
   const dir = DIR[team];
   const atk = (by.eff || by.stats).attack;
   sigmaMul *= tacticOf(ctx, team, 'aimSigmaMul', 1); // 팀 전술: 공격형은 범실이 늘고 수비형은 줄어요
-  if (kind === 'serve') sigmaMul *= traitOf(ctx, by, 'serveSigmaMul') || 1; // 특성: 서브 마스터
+  if (kind === 'serve') sigmaMul *= (traitOf(ctx, by, 'serveSigmaMul') || 1) * (skill && skill.sigmaMul || 1); // 특성: 서브 마스터(v20 액티브 서브)
 
   const minSpeed = L.minSpeed != null ? L.minSpeed : cfg.launch.minSpeed; // 세터 페인트처럼 느린 공은 종류별 하한을 씁니다
   const speedStat = Math.max(minSpeed, (L.base + L.perAttack * atk) * (kind === 'spike' ? traitOf(ctx, by, 'spikeSpeedMul') || 1 : 1) * (typeKey === 'serve_spike' ? traitOf(ctx, by, 'serveSpeedMul') || 1 : 1) * (skill && skill.speedMul || 1)); // 구속(공격력 기반, 특성: 캐논 스파이크·서브 마스터, 스카이 스파이크)
@@ -111,6 +111,8 @@ function launch(ctx, { by, from, tMs, typeKey, kind, sigmaMul = 1, depthRange = 
     const S = cfg.damage.spikeSpeed;
     sd = spikeDamageOf({ damage: { spikeSpeed: S ? Object.assign({}, S, { maxDamage: S.maxDamage * skill.dmgMul }) : S } }, baseDmg * skill.dmgMul, launchSpeed);
   }
+  // v20: 액티브 서브(서브 마스터·점프 서브 에이스)는 서브 데미지도 배율만큼 커져요.
+  if (kind === 'serve' && skill && skill.dmgMul && skill.dmgMul !== 1) sd = { dmg: baseDmg * skill.dmgMul, bonus: 0 };
   // 기세(연속 득점, 지금은 배율 1)와 역전의 흐름 중인 팀은 서브·공격 데미지가 커집니다.
   let mo = ctx.momentum && ctx.momentum[team] && cfg.momentum ? cfg.momentum.dmgMul : 1;
   if (ctx.comeback && ctx.comeback[team] > 0 && cfg.comeback) mo *= cfg.comeback.dmgMul;
@@ -120,7 +122,7 @@ function launch(ctx, { by, from, tMs, typeKey, kind, sigmaMul = 1, depthRange = 
   }
   if (mo !== 1) { sd.dmg *= mo; sd.bonus = sd.dmg - baseDmg; }
 
-  const skillFields = skill ? { skill: skill.key, skillBy: skill.by || by, blockMul: skill.blockMul != null ? skill.blockMul : null, oppReceivePenalty: skill.oppReceivePenalty || 0 } : {};
+  const skillFields = skill ? { skill: skill.key, skillBy: skill.by || by, blockMul: skill.blockMul != null ? skill.blockMul : null, oppReceivePenalty: skill.oppReceivePenalty || 0, skillIgnore: skill.ignore || 0 } : {};
   return Object.assign({
     by, team, kind, typeKey, seg,
     tMs: seg.t0,
@@ -144,6 +146,42 @@ function settleDefense(ctx, team, tMs) {
     const plan = planMove(p, depthX(ctx.cfg, team, ctx.cfg.depths[p.pos]), tMs, 0);
     commitMove(ctx, p, plan);
   }
+}
+
+// 상대 리시버 중 체력이 가장 낮은 선수(없으면 null)
+function lowestOpp(ctx, team, t) {
+  let low = null;
+  for (const q of findAll(ctx, 1 - team, 'canReceive')) { stamina.sync(ctx, q, t); if (!low || q.hp < low.hp) low = q; }
+  return low;
+}
+
+// v20 3스텝 윙스파이커 액티브(fx 필드): 지속형(durationMs)이면 구간 동안, 아니면 charges번의 스파이크에 효과를 줘요.
+//   trigLowHp: 상대 중 체력 비율이 이 값 이하인 선수가 있을 때만 발동 / execHp: 그 비율 이하면 쿨타임과 상관없이(execGapMs 간격) 발동
+function stepSpikeFx(ctx, atker, tc, contactMs, team) {
+  const T = skills.defOf(ctx, atker);
+  if (!T || T.kind !== 'active' || !T.fx || T.fx.serve || !atker.skill) return null;
+  const F = T.fx, sk = atker.skill, key = atker.trait;
+  const need = F.aim === 'low' || T.trigLowHp != null || T.execHp != null;
+  const low = need ? lowestOpp(ctx, team, contactMs) : null;
+  const ratio = low ? low.hp / low.hpMax : 1;
+  const okTrig = T.trigLowHp == null || ratio <= T.trigLowHp;
+  let fire = false;
+  if (T.durationMs) {
+    if (okTrig && skills.canUse(ctx, atker, key, tc)) skills.startWindow(ctx, atker, tc, { target: low ? low.id : null });
+    fire = !!skills.active(ctx, atker, key, contactMs);
+  } else {
+    if (!(sk.charges > 0)) {
+      const exec = T.execHp != null && ratio <= T.execHp && tc - (sk.lastExec == null ? -1e9 : sk.lastExec) >= (T.execGapMs || 0);
+      if (exec || (okTrig && skills.canUse(ctx, atker, key, tc))) {
+        if (exec) sk.lastExec = tc;
+        skills.use(ctx, atker, tc, { target: low ? low.id : null, charges: T.charges || 1 });
+        sk.charges = T.charges || 1;
+      }
+    }
+    if (sk.charges > 0) { sk.charges -= 1; fire = true; }
+  }
+  if (!fire) return null;
+  return { key, by: atker, speedMul: F.speed, dmgMul: F.dmg, blockMul: F.block, oppReceivePenalty: F.opp, strong: !!F.strong, aimAt: F.aim === 'low' ? low : null, ignore: F.ignore };
 }
 
 /**
@@ -209,6 +247,18 @@ function spike(ctx, team, tossInfo, anchorMs) {
     if (C) {
       typeKey = tossInfo.quick ? typeKey : 'spike_strong';
       skill = { key: 'comet_spike', by: atker, speedMul: C.cometSpeedMul, dmgMul: C.cometDmgMul, blockMul: C.cometBlockMul, oppReceivePenalty: C.cometOppPenalty };
+    }
+  }
+
+  // v20: 3스텝 새 액티브(캐논·사냥 본능·스나이퍼 등)와 세터 구간 효과(사냥꾼의 조준)
+  if (!skill && kind === 'spike') {
+    const tc3 = Math.max(tossInfo.setMs != null ? tossInfo.setMs : 0, tossInfo.contactMs - 700);
+    const fx = stepSpikeFx(ctx, atker, tc3, tossInfo.contactMs, team);
+    if (fx) { if (fx.strong && !tossInfo.quick) typeKey = 'spike_strong'; skill = fx; }
+    else if (tossInfo.setter && tossInfo.setMs != null) {
+      const sw = skills.win(ctx, tossInfo.setter, tossInfo.setMs);
+      const qf = sw && tossInfo.quick && sw.wQuickDmg; // 퀵 콤비: 구간 중 속공은 빠르고 아프고 막기 어려워요
+      if (sw && (sw.wAim === 'low' || qf)) skill = { key: tossInfo.setter.trait, by: tossInfo.setter, aimAt: sw.wAim === 'low' ? lowestOpp(ctx, team, tossInfo.contactMs) : null, speedMul: qf ? sw.wQuickSpeed : undefined, dmgMul: qf ? sw.wQuickDmg : undefined, blockMul: qf ? sw.wQuickBlock : undefined };
     }
   }
 

@@ -8,6 +8,7 @@
 
 const { findRole, whoGa, tacticOf, traitOf } = require('./ctx');
 const { launch, settleDefense } = require('./attack');
+const skills = require('./skills');
 
 const SERVE_TYPES = {
   spike: { typeKey: 'serve_spike', label: '스파이크 서브', heightKey: 'serveSpike' },
@@ -42,9 +43,12 @@ function pickServe(ctx, team, server) {
     odds = { spike: smin, float: odds.float * k, stand: odds.stand * k };
   }
   const r = ctx.rng.next();
-  const kind = r < odds.spike ? 'spike' : r < odds.spike + odds.float ? 'float' : 'stand';
+  // v20: 액티브 서브(서브 마스터·점프 서브 에이스)가 준비돼 있으면 이번 서브는 반드시 스파이크 서브(점프 서브)예요. 발동은 serve()에서.
+  const TS = skills.defOf(ctx, server);
+  const power = !!(TS && TS.kind === 'active' && TS.fx && TS.fx.serve && skills.canUse(ctx, server, server.trait, ctx.t));
+  const kind = power ? 'spike' : r < odds.spike ? 'spike' : r < odds.spike + odds.float ? 'float' : 'stand';
   const T = SERVE_TYPES[kind];
-  return { kind, typeKey: T.typeKey, label: T.label, height: cfg.heights[T.heightKey] || cfg.heights.serve, strong: kind === 'spike' };
+  return { kind, typeKey: T.typeKey, label: power ? '점프 서브' : T.label, height: cfg.heights[T.heightKey] || cfg.heights.serve, strong: kind === 'spike', power };
 }
 
 function serve(ctx, team, tMs) {
@@ -52,11 +56,17 @@ function serve(ctx, team, tMs) {
   const server = findRole(ctx, team, 'canServe');
   const pick = ctx.nextServe || pickServe(ctx, team, server); // 랠리 시작 때 미리 골라 둔 서브(rally.setFormation)
   ctx.nextServe = null;
-  const shot = launch(ctx, { by: server, from: { x: server.x, y: pick.height }, tMs, typeKey: pick.typeKey, kind: 'serve' });
+  let skill = null;
+  if (pick.power && skills.canUse(ctx, server, server.trait, tMs)) {
+    const F = cfg.traits[server.trait].fx;
+    skills.use(ctx, server, tMs);
+    skill = { key: server.trait, by: server, speedMul: F.speed, dmgMul: F.dmg, oppReceivePenalty: F.opp, clearanceMul: F.clearance, sigmaMul: F.sigma };
+  }
+  const shot = launch(ctx, { by: server, from: { x: server.x, y: pick.height }, tMs, typeKey: pick.typeKey, kind: 'serve', skill });
   shot.serveType = pick.kind;
   if (pick.kind === 'float') shot.float = true; // 리시브 판정에서 정확도 감점
   // 중계 화면은 serveType 'spike' | 'float' | 'standing', 구속 kmh와 방향 vx·vy도 실어요(v10: 서브 구속 표시)
-  ctx.emit({ type: 'touch', t: shot.tMs, p: server.id, action: 'serve', strong: pick.strong, serveType: pick.kind === 'stand' ? 'standing' : pick.kind, kmh: Math.round(shot.launchSpeed * 3.6), vx: Math.round(shot.seg.vx * 100) / 100, vy: Math.round(shot.seg.vy * 100) / 100 });
+  ctx.emit({ type: 'touch', t: shot.tMs, p: server.id, action: 'serve', strong: pick.strong, serveType: pick.kind === 'stand' ? 'standing' : pick.kind, skill: skill ? skill.key : undefined, kmh: Math.round(shot.launchSpeed * 3.6), vx: Math.round(shot.seg.vx * 100) / 100, vy: Math.round(shot.seg.vy * 100) / 100 });
   ctx.log(shot.tMs, `${whoGa(ctx, server)} ${pick.label}를 넣었습니다.`, 'attack');
   settleDefense(ctx, team, shot.tMs);
   return shot;

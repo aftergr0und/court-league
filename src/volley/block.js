@@ -9,6 +9,7 @@
 const phys = require('./physics');
 const { DIR, findRole, whoGa, traitOf } = require('./ctx');
 const { damageOf } = require('./stamina');
+const skills = require('./skills');
 
 function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
 function lerp(a, b, f) { return a + (b - a) * f; }
@@ -34,11 +35,16 @@ function tryBlock(ctx, defTeam, shot) {
   let chance = lerp(B.chance[0], B.chance[1], fs('defense'));
   if (shot.quick) chance *= B.quickMul; // 속공은 따라 뛰기 어려워요
   if (shot.typeKey === 'spike_strong') chance *= B.strongMul;
-  chance *= traitOf(ctx, blocker, 'blockMul') || 1; // 특성: 철벽
+  chance *= traitOf(ctx, blocker, 'blockMul') || 1; // (예전 패시브 철벽 값)
+  // v20 특성: 철벽(액티브) - 블로킹을 시도할 수 있는 순간 쿨타임이 끝났으면 구간을 열어요(durationMs 동안 블로킹 확률·킬 블록 확률 상승).
+  const TB = ctx.cfg.traits && blocker.trait ? ctx.cfg.traits[blocker.trait] : null;
+  if (TB && TB.kind === 'active' && TB.blockWin && skills.canUse(ctx, blocker, blocker.trait, tMs)) skills.startWindow(ctx, blocker, tMs, { target: shot.by ? shot.by.id : null });
+  const bw = skills.win(ctx, blocker, tMs);
+  if (bw && bw.wBlockMul) chance *= bw.wBlockMul;
   if (shot.blockMul != null) chance *= shot.blockMul; // 스카이 스파이크 등 이번 공만 블로킹이 어려워져요
   if (!ctx.rng.chance(chance)) return null;
   // 손에 닿았을 때 결과
-  const stuff = lerp(B.stuff[0], B.stuff[1], fs('defense'));
+  const stuff = lerp(B.stuff[0], B.stuff[1], fs('defense')) + (bw && bw.wStuffAdd || 0);
   const r = ctx.rng.next();
   const result = r < stuff ? 'stuff' : r < stuff + B.outChance ? 'out' : 'soft';
   return { result, blocker, tMs: Math.round(tMs), x: netX, y: Math.max(cfg.court.netHeight + 0.1, y) };

@@ -45,7 +45,7 @@
   var SKILL_CAT = { hunter: { first: 10000, cd: 30000 }, sky_spike: { first: 30000, cd: 100000 }, zero_tempo: { first: 15000, cd: 60000 }, absolute_guard: { first: 15000, cd: 45000 }, last_stand: { first: 0, cd: 30000, dur: 10000 } };
   var SKY_JUMP = 4.0, SKY_PRE = 480, SKY_POST = 520;
   var SKILL_ICON = ['①', '②', '③', '④'];
-  var SKILL_EN = { sky_spike: 'SKY SPIKE', hunter: 'HUNTER', zero_tempo: 'ZERO TEMPO', absolute_guard: 'ABSOLUTE GUARD', aurora_set: 'AURORA SET', tidal_dig: 'TIDAL DIG', comet_spike: 'COMET SPIKE', last_stand: 'LAST STAND' };
+  var SKILL_EN = { sky_spike: 'SKY SPIKE', hunter: 'HUNTER', zero_tempo: 'ZERO TEMPO', absolute_guard: 'ABSOLUTE GUARD', aurora_set: 'AURORA SET', tidal_dig: 'TIDAL DIG', comet_spike: 'COMET SPIKE', last_stand: 'LAST STAND', cannon: 'CANNON', wall: 'WALL', server: 'SERVE MASTER', iron: 'IRON BODY', sniper: 'SNIPER', quick_combo: 'QUICK COMBO', hunt_set: 'HUNT SET', iron_wall_dig: 'IRON DIG', poacher: 'POACHER', jump_serve_ace: 'JUMP SERVE ACE', hunt_exec: 'HUNT INSTINCT' };
 
   var POINT_FX_MS = 900; // 득점 섬광
   var SET_FX_MS = 1400; // 세트 종료 띠
@@ -287,6 +287,7 @@
     var openLs = {};
     skEvs.forEach(function (e) {
       if (e.phase === 'use' || (e.key === 'last_stand' && e.phase === 'on')) (self.skUse[e.pid] = self.skUse[e.pid] || []).push({ t: e.t, off: e.phase === 'on' ? Infinity : e.t });
+      if (e.phase === 'off' && e.key !== 'last_stand') { var uw = self.skUse[e.pid]; if (uw && uw.length) uw[uw.length - 1].off = e.t; return; } // v20: 지속형 액티브(3·4스텝)도 HUD 칩이 '발동 중'으로 보이게
       if (e.key !== 'last_stand') return;
       if (e.phase === 'on') { var w = { p: e.pid, team: e.team, t0: e.t, t1: Infinity }; openLs[e.pid] = w; self.lastStands.push(w); }
       else if (openLs[e.pid]) { openLs[e.pid].t1 = e.t; openLs[e.pid] = null; var ul = self.skUse[e.pid]; if (ul && ul.length) ul[ul.length - 1].off = e.t; }
@@ -1086,7 +1087,19 @@
     tidal_dig: { main: '#3D8BFF', hi: '#DDF1FF', acc: '#38E0FF' },
     comet_spike: { main: '#FF8A3D', hi: '#FFF0D6', acc: '#FF3D5A' },
     hunter: { main: '#FF4D5E', hi: '#FFE3E6', acc: '#FF9AA5' },
-    last_stand: { main: '#FF6A3D', hi: '#FFE0C2', acc: '#FFB347' }
+    last_stand: { main: '#FF6A3D', hi: '#FFE0C2', acc: '#FFB347' },
+    // v20 3스텝 액티브(가는 이름표 색)
+    cannon: { main: '#FF7A3D', hi: '#FFE6D2', acc: '#FFC24D' },
+    wall: { main: '#9AA8C7', hi: '#EEF2FF', acc: '#5E7BFF' },
+    server: { main: '#FFD84D', hi: '#FFF8D6', acc: '#FF8A3D' },
+    iron: { main: '#8FA3B8', hi: '#EAF1F8', acc: '#5BC4FF' },
+    sniper: { main: '#FF4D7A', hi: '#FFE3EC', acc: '#FFB0C8' },
+    quick_combo: { main: '#5BE0FF', hi: '#E3F9FF', acc: '#B6FF5B' },
+    hunt_set: { main: '#FF5A4D', hi: '#FFE5E2', acc: '#FFA38F' },
+    iron_wall_dig: { main: '#47B5FF', hi: '#E0F3FF', acc: '#A9B8D0' },
+    poacher: { main: '#E8503A', hi: '#FFE4DD', acc: '#7A2E24' },
+    jump_serve_ace: { main: '#FFE14D', hi: '#FFFBD9', acc: '#4DD9FF' },
+    hunt_exec: { main: '#FF3D5A', hi: '#FFE0E6', acc: '#FF8F3D' }
   };
   var GH_SKY = { cols: ['#FFE28A', '#B07CFF', '#6D3DFF'], d0: -430, inn: 100, d1: 380, out: 120 };
   var GH_ZT = { cols: ['#FFF0A0', '#5BD8FF', '#FFB020'], d0: -160, inn: 80, d1: 380, out: 140 };

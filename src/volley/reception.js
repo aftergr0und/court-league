@@ -83,6 +83,9 @@ function probabilities(ctx, p, margin, speedNorm, fatigue, opts = {}) {
   if (tdig) FP.perfect -= tdig.digPerfectBonus;
   FP.success -= traitOf(ctx, p, 'receiveAll') || 0; // 특성: 안정감
   FP.success -= skills.buff(ctx, p, 'buffReceiveBonus', opts.t) || 0; // 특성: 최후의 저항(버프 중)
+  FP.perfect -= skills.buff(ctx, p, 'buffPerfectBonus', opts.t) || 0; // v20 특성: 철벽 디그(구간 중)
+  FP.success -= (skills.buff(ctx, p, 'poachSucc', opts.t) || 0) * fatigue; // v20 특성: 밀렵꾼(구간 중 체력이 낮을수록 안정적)
+  FP.perfect -= (skills.buff(ctx, p, 'poachPerf', opts.t) || 0) * fatigue;
   FP.success += opts.atkPenalty || 0; // 특성: 스나이퍼·정밀 토스·플레이메이커(공격하는 팀)
   const tb = ctx.tactics && ctx.tactics[p.team] && typeof ctx.tactics[p.team].receiveBonus === 'number' ? ctx.tactics[p.team].receiveBonus : 0; // 팀 전술(수비형)
   return {
@@ -93,11 +96,15 @@ function probabilities(ctx, p, margin, speedNorm, fatigue, opts = {}) {
 
 // 공격하는 팀의 특성이 주는 리시브 감점(스파이크만): 공격수의 스나이퍼, 세터의 정밀 토스·플레이메이커(속공일 때)
 function attackPenalty(ctx, shot) {
+  if (shot.kind === 'serve' && shot.by) return shot.oppReceivePenalty || 0; // v20: 액티브 서브(서브 마스터·점프 서브 에이스)
   if (shot.kind !== 'spike' || !shot.by) return 0;
   const setter = findRole(ctx, shot.team, 'canSet');
+  const sw = skills.win(ctx, setter, shot.tMs); // v20: 사냥꾼·퀵 콤비 구간
+  const trailing = ctx.score[1 - shot.team] - ctx.score[shot.team] >= 2;
+  const v20 = (sw ? (sw.wOppPenalty || 0) + (shot.quick ? sw.wQuickOpp || 0 : 0) : 0) + (trailing ? traitOf(ctx, setter, 'trailOppPenalty') || 0 : 0) + (shot.quick ? traitOf(ctx, shot.by, 'quickOppPenalty') || 0 : 0);
   // 액티브 스킬(스카이 스파이크·제로 템포)은 이번 공만 상대 리시브 성공 확률을 깎아요(shot.oppReceivePenalty).
   const au = skills.active(ctx, setter, 'aurora_set', shot.tMs); // 특성: 오로라 토스(구간 중 우리 팀 스파이크)
-  return (au ? au.auroraOppPenalty : 0) + (traitOf(ctx, setter, 'teamOppReceivePenalty') || 0) +(shot.quick ? traitOf(ctx, setter, 'quickOppPenalty') || 0 : 0) + (shot.oppReceivePenalty || 0);
+  return v20 + (au ? au.auroraOppPenalty : 0) +(traitOf(ctx, setter, 'teamOppReceivePenalty') || 0) +(shot.quick ? traitOf(ctx, setter, 'quickOppPenalty') || 0 : 0) + (shot.oppReceivePenalty || 0);
 }
 
 // 슬라이딩(리베로 전용, 가끔): 걸어서는 닿지 못하는 공을 몸을 던져 낮은 높이(slide.height)에서 받을 수 있는지.
@@ -122,7 +129,7 @@ function trySlide(ctx, defTeam, seg, fromMs, excludeId) {
   const f = agilityF(ctx, L) == null ? 0.5 : agilityF(ctx, L);
   const tdig = skills.active(ctx, L, 'tidal_dig', fromMs); // 특성: 타이달 디그(구간 중 슬라이딩 범위·확률 증가)
   if (gap > lerp(S.reach[0], S.reach[1], f) * (tdig ? tdig.digReachMul : 1)) return null;
-  if (!ctx.rng.chance(Math.min(0.95, lerp(S.chance[0], S.chance[1], f) + (traitOf(ctx, L, 'slideBonus') || 0) + (tdig ? tdig.digSlideBonus : 0)))) return null; // 특성: 디그 장인
+  if (!ctx.rng.chance(Math.min(0.95, lerp(S.chance[0], S.chance[1], f) + (traitOf(ctx, L, 'slideBonus') || 0) + (tdig ? tdig.digSlideBonus : 0) + (skills.buff(ctx, L, 'buffSlideBonus', fromMs) || 0)))) return null; // 특성: 디그 장인
   // 몸을 던져 접촉 순간에 딱 도착하는 이동(걷는 속도보다 빠른 돌진)
   return { p: L, plan: { x, dist: plan.dist, beginMs: plan.beginMs, arriveMs: contactMs }, contactMs, contactX: x, tau };
 }
@@ -219,6 +226,11 @@ function resolve(ctx, defTeam, shot) {
 
   // 2) 판정에 쓸 값(데미지를 받기 전 체력 상태)
   stamina.sync(ctx, p, contactMs);
+  // v20 특성: 강철 체력·철벽 디그·밀렵꾼(액티브) - 스파이크·서브를 받는 순간 쿨타임이 끝났고(trigHp가 있으면 체력 비율이 그 이하) 구간을 열어요.
+  if (!guard && (shot.kind === 'spike' || shot.kind === 'serve')) {
+    const TR = skills.defOf(ctx, p);
+    if (TR && TR.kind === 'active' && TR.recvWin && (TR.trigHp == null || p.hp / p.hpMax <= TR.trigHp) && skills.canUse(ctx, p, p.trait, contactMs)) skills.startWindow(ctx, p, contactMs, { target: shot.by ? shot.by.id : null });
+  }
   const fatigue = 1 - p.hp / p.hpMax;
   const incoming = phys.velAt(seg, tau, g);
   const speed = phys.speedOf(incoming);
@@ -268,7 +280,7 @@ function resolve(ctx, defTeam, shot) {
 
   // 4.5) 특성: 스나이퍼(리워크) - 스나이퍼의 스파이크를 팀에서 체력이 가장 낮은 선수가 받으면 ignoreChance 확률로 리시브가 무시돼요(득점).
   //      이벤트: effect { kind: 'sniper', p: 받은 선수, by: 스나이퍼 } + 이 리시브 touch에 sniper: true
-  const snipeN = !guard && shot.kind === 'spike' && shot.by ? traitOf(ctx, shot.by, 'ignoreChance') : null;
+  const snipeN = !guard && shot.kind === 'spike' && shot.by ? (shot.skillIgnore || traitOf(ctx, shot.by, 'ignoreChance')) : null; // v20: 스나이퍼는 액티브(skillIgnore)
   if (snipeN) {
     const rs = findAll(ctx, defTeam, 'canReceive');
     for (const q of rs) if (q !== p) stamina.sync(ctx, q, contactMs);

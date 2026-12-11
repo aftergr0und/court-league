@@ -7,7 +7,7 @@
 // 공은 중력만 받는 포물선으로 움직이고, 공의 속도는 { vx, vy } 2차원 벡터로 다룹니다.
 
 module.exports = {
-  version: 19,// 19: 새 4스텝 특성 3종(오로라 토스·타이달 디그·코메트 스파이크, 지속형 액티브) / 17: 스파이크 데미지는 구속이 결정(공격력 항 축소·구속 지수 2.0), 공격력별 구속 편차 확대, 네트 2.9m·타점 상향 / 16: 능력치 차이 증폭(amp, pivot 100) / 3: 스파이크 구속 데미지, 리베로 회복 3배, 관통 후 회복(6단계) / 4: 공격력 전반 상향(경기 템포), 스파이크 구속 배율 데미지 / 5: 코트 18m→24m 확장 / 6: 세터 페인트, 기세, 팀 전술, MVP, 역전의 흐름 / 7: 서브 3종, 속공, 높은 토스·타점 / 8: 블로킹, 작전 타임, 선수 특성 / 9: 슬라이딩 리시브 상향, 더 높은 토스·타점 / 10: 관통력 너프(약한 공은 버팀, 극적인 세이브), 서브 구속 / 11: 윙스파이커 성격, 4터치 방지 / 12: 스파이크 서브 확률 소폭 하향·성능 강화 / 13: 특성 전체 버프, 새 특성 6종 / 14: 스나이퍼 리워크(체력 최저 선수 리시브 무시) / 15: 선수 등급·특성 스텝 개편(스텝 1·2 능력치 특성, 3·4스텝 액티브: 헌터·스카이 스파이크·제로 템포·절대 방어, 패시브 최후의 저항)
+  version: 20,// 20: 3스텝 특성 개편(캐논·철벽·서브 마스터·강철 체력·스나이퍼가 액티브로, 새 액티브 6종·패시브 6종 추가) / 19: 새 4스텝 특성 3종(오로라 토스·타이달 디그·코메트 스파이크, 지속형 액티브) / 17: 스파이크 데미지는 구속이 결정(공격력 항 축소·구속 지수 2.0), 공격력별 구속 편차 확대, 네트 2.9m·타점 상향 / 16: 능력치 차이 증폭(amp, pivot 100) / 3: 스파이크 구속 데미지, 리베로 회복 3배, 관통 후 회복(6단계) / 4: 공격력 전반 상향(경기 템포), 스파이크 구속 배율 데미지 / 5: 코트 18m→24m 확장 / 6: 세터 페인트, 기세, 팀 전술, MVP, 역전의 흐름 / 7: 서브 3종, 속공, 높은 토스·타점 / 8: 블로킹, 작전 타임, 선수 특성 / 9: 슬라이딩 리시브 상향, 더 높은 토스·타점 / 10: 관통력 너프(약한 공은 버팀, 극적인 세이브), 서브 구속 / 11: 윙스파이커 성격, 4터치 방지 / 12: 스파이크 서브 확률 소폭 하향·성능 강화 / 13: 특성 전체 버프, 새 특성 6종 / 14: 스나이퍼 리워크(체력 최저 선수 리시브 무시) / 15: 선수 등급·특성 스텝 개편(스텝 1·2 능력치 특성, 3·4스텝 액티브: 헌터·스카이 스파이크·제로 템포·절대 방어, 패시브 최후의 저항)
 
   // 코트 확장 패치(v5): 18m(네트 9m) → 24m(네트 12m). 수비 범위가 넓어져 더 많이 뛰고 슬라이딩도 잦아요.
   // 깊은 곳을 노릴 수 있어 공도 빨라지므로 이동 속도·리시브 구속 기준·스파이크 기준 구속을 함께 올려 템포·승률을 예전과 비슷하게 맞췄어요.
@@ -235,23 +235,38 @@ module.exports = {
     // ── 3스텝: 매우 큰 상승 또는 특수 능력(기존 15종 + 새 2종) ──
     // (2026-12-11 전체 버프 + 새 특성 6종. 특성 하나만 있을 때 팀 승률이 대략 55~60%가 되게 맞췄어요)
     clutch: { step: 3, kind: 'passive', label: '클러치', desc: '세트 막판(한쪽이 7점 이상)에 공격 데미지 ×1.55, 리시브 성공 +15%', pos: ['L', 'WS'], dmgMul: 1.55, receiveBonus: 0.15, fromPoints: 7 },
-    iron: { step: 3, kind: 'passive', label: '강철 체력', desc: '받는 데미지 -20%', pos: ['L'], damageTakenMul: 0.8 },
+    iron: { step: 3, kind: 'active', label: '강철 체력', desc: '체력이 90% 이하일 때 공을 받으면 10초 동안 받는 데미지 -75%, 리시브 성공 +15% (쿨타임 35초)', pos: ['L'], firstMs: 12000, cdMs: 35000, durationMs: 10000, recvWin: true, trigHp: 0.9, buffDamageTakenMul: 0.25, buffReceiveBonus: 0.15 }, // (v20 패시브 → 액티브)
     quickstep: { step: 3, kind: 'passive', label: '순발력', desc: '리시브 반응 시간 -40%', pos: ['L'], reactMul: 0.6 }, // (12/11: 리베로 전용으로 이동)
-    wall: { step: 3, kind: 'passive', label: '철벽', desc: '블로킹 성공 확률 ×1.5', pos: ['S'], blockMul: 1.5 },
+    wall: { step: 3, kind: 'active', label: '철벽', desc: '상대 스파이크를 막을 수 있는 순간 발동해 8초 동안 블로킹 확률 ×1.8, 킬 블록 확률 +8%p (쿨타임 40초)', pos: ['S'], firstMs: 10000, cdMs: 40000, durationMs: 8000, blockWin: true, wBlockMul: 1.8, wStuffAdd: 0.08 }, // (v20 패시브 → 액티브)
     playmaker: { step: 3, kind: 'passive', label: '플레이메이커', desc: '속공 확률 ×3, 속공을 받는 상대 리시브 성공 -14%', pos: ['S'], quickMul: 3, quickOppPenalty: 0.14 },
     trickster: { step: 3, kind: 'passive', label: '트릭스터', desc: '세터 페인트 확률 ×9', pos: ['S'], dumpMul: 9 },
     digger: { step: 3, kind: 'passive', label: '디그 장인', desc: '슬라이딩 리시브 확률 +40%p, 리시브 성공 +4%, 완벽한 리시브 +12%', pos: ['L'], slideBonus: 0.4, perfectBonus: 0.12, receiveAll: 0.04 },
-    server: { step: 3, kind: 'passive', label: '서브 마스터', desc: '스파이크 서브 확률 크게 상승(최소 85%), 스파이크 서브 구속 +15%, 서브 범실 감소', pos: ['WS'], serveSpikeMin: 0.85, serveSpeedMul: 1.15, serveClearanceMul: 0.45, serveSigmaMul: 0.8 },
-    cannon: { step: 3, kind: 'passive', label: '캐논 스파이크', desc: '스파이크 구속 +15%', pos: ['WS'], spikeSpeedMul: 1.15 },
+    server: { step: 3, kind: 'active', label: '서브 마스터', desc: '발동하면 다음 서브가 강력한 스파이크 서브(구속 ×1.25, 서브 데미지 ×1.25, 상대 리시브 성공 -16%, 범실 적음) (쿨타임 35초)', pos: ['WS'], firstMs: 8000, cdMs: 35000, fx: { serve: true, speed: 1.25, dmg: 1.25, opp: 0.16, clearance: 0.4, sigma: 0.8 } }, // (v20 패시브 → 액티브)
+    cannon: { step: 3, kind: 'active', label: '캐논 스파이크', desc: '발동하면 다음 스파이크 2번이 캐논 샷(구속 ×1.6, 데미지 ×1.25) (쿨타임 35초)', pos: ['WS'], firstMs: 12000, cdMs: 35000, charges: 2, fx: { speed: 1.6, dmg: 1.25 } }, // (v20 패시브 → 액티브)
     precision: { step: 3, kind: 'passive', label: '정밀 토스', desc: '불안정한 공도 35% 확률로 완벽한 토스로 살리고, 우리 팀 스파이크를 받는 상대 리시브 성공 -7%', pos: ['S'], tossSigmaMul: 0.5, perfectTossSave: 0.35, teamOppReceivePenalty: 0.07 },
     stamina: { step: 3, kind: 'passive', label: '지구력', desc: '최대 체력 +30%', pos: ['L'], hpMul: 1.3 },
     anchor: { step: 3, kind: 'passive', label: '회복의 달인', desc: '리베로 상시 체력 회복 속도 ×2.5', pos: ['L'], regenMul: 2.5 },
     blaster: { step: 3, kind: 'passive', label: '파괴자', desc: '강타 확률 +25%p(토스가 불안정해도 강타 가능), 스파이크 데미지 ×1.3', pos: ['WS'], spikeDmgMul: 1.3, strongShift: 0.25, strongAnyToss: 0.5 },
-    sniper: { step: 3, kind: 'passive', label: '스나이퍼', desc: '스파이크가 상대 중 체력이 가장 낮은 선수에게 가면 15% 확률로 리시브를 무시하고 득점(스파이크 5번 중 2번은 그 선수를 일부러 노림)', pos: ['WS'], ignoreChance: 0.15, aimChance: 0.4 }, // (12/11 리워크, v15 측정으로 25% → 12%: 단독 승률 67% → 약 59~60%)
+    sniper: { step: 3, kind: 'active', label: '스나이퍼', desc: '발동하면 10초 동안 스파이크가 전부 상대 중 체력이 가장 낮은 선수를 노리고, 그 선수가 받으면 50% 확률로 리시브를 무시하고 득점 (쿨타임 40초)', pos: ['WS'], firstMs: 10000, cdMs: 40000, durationMs: 10000, fx: { aim: 'low', ignore: 0.5 } }, // (v20 패시브 → 액티브)
     safehands: { step: 3, kind: 'passive', label: '안정감', desc: '리시브 성공 +7%', pos: ['L'], receiveAll: 0.07 }, // (12/11: 리베로 전용으로 이동)
     // 새 3스텝(v15). 수치는 엔진 구현 때 단독 승률 57~61%로 맞춰요.
     last_stand: { step: 3, kind: 'passive', label: '최후의 저항', desc: '체력이 35% 미만이 되면 10초 동안 받는 데미지 -45%, 리시브 성공 +12%, 반응 시간 -25% (쿨타임 30초)', pos: ['L'], hpBelow: 0.35, durationMs: 10000, cdMs: 30000, buffDamageTakenMul: 0.55, buffReceiveBonus: 0.12, buffReactMul: 0.75 }, // (v15 측정으로 8초/35초/30% → 10초/30초/35%)
     hunter: { step: 3, kind: 'active', label: '헌터', desc: '발동하면 다음 스파이크를 상대 중 체력이 가장 낮은 선수에게 강타로 꽂아요(데미지 ×1.35, 쿨타임 20초)', pos: ['WS'], firstMs: 10000, cdMs: 20000, dmgMul: 1.35 },
+    // ── v20 새 3스텝 12종(addedIn 20: 기존 선수의 해시 대체에서는 제외). theme: 봇·팀 구성용 계열 태그 ──
+    // 새 액티브 6종(포지션당 2): 지속형은 durationMs 동안 구간, 충전형(charges)은 다음 스파이크 N번, 서브형(fx.serve)은 다음 서브.
+    quick_combo: { step: 3, kind: 'active', addedIn: 20, theme: 'storm', label: '퀵 콤비', desc: '8초 동안 속공 확률 ×4, 속공 토스가 20% 더 빨라지고 속공은 구속 ×1.3, 데미지 ×1.3, 블로킹이 어려워지며 상대 리시브 성공 -15% (쿨타임 40초)', pos: ['S'], firstMs: 10000, cdMs: 40000, durationMs: 8000, setWin: true, wQuickMul: 4, wQuickFlightMul: 0.8, wQuickOpp: 0.15, wQuickSpeed: 1.3, wQuickDmg: 1.3, wQuickBlock: 0.4 },
+    hunt_set: { step: 3, kind: 'active', addedIn: 20, theme: 'hunt', label: '사냥꾼', desc: '8초 동안 모든 토스가 상대 중 체력이 가장 낮은 선수를 겨냥하고, 우리 팀 스파이크를 받는 상대 리시브 성공 -30% (쿨타임 40초)', pos: ['S'], firstMs: 10000, cdMs: 40000, durationMs: 8000, setWin: true, wAim: 'low', wOppPenalty: 0.3 },
+    iron_wall_dig: { step: 3, kind: 'active', addedIn: 20, theme: 'fortress', label: '철벽 디그', desc: '스파이크·서브를 받는 순간 발동해 8초 동안 리시브 성공 +22%, 완벽한 리시브 +28%, 반응 -20%, 슬라이딩 +25%p (쿨타임 40초)', pos: ['L'], firstMs: 12000, cdMs: 40000, durationMs: 8000, recvWin: true, buffReceiveBonus: 0.22, buffPerfectBonus: 0.28, buffReactMul: 0.8, buffSlideBonus: 0.25 },
+    poacher: { step: 3, kind: 'active', addedIn: 20, theme: 'hunt', label: '밀렵꾼', desc: '체력이 80% 이하일 때 공을 받으면 12초 동안 자신의 체력이 낮을수록 리시브 성공(최대 +50%)·완벽한 리시브(최대 +60%)가 올라가요 (쿨타임 35초)', pos: ['L'], firstMs: 12000, cdMs: 35000, durationMs: 12000, recvWin: true, trigHp: 0.8, poachSucc: 0.5, poachPerf: 0.6 },
+    jump_serve_ace: { step: 3, kind: 'active', addedIn: 20, theme: 'storm', label: '점프 서브 에이스', desc: '발동하면 다음 서브가 점프 서브(구속 ×1.6, 서브 데미지 ×1.7, 상대 리시브 성공 -20%, 범실 위험 있음) (쿨타임 35초)', pos: ['WS'], firstMs: 8000, cdMs: 35000, fx: { serve: true, speed: 1.6, dmg: 1.7, opp: 0.2, clearance: 0.3, sigma: 1.2 } },
+    hunt_exec: { step: 3, kind: 'active', addedIn: 20, theme: 'hunt', label: '사냥 본능', desc: '상대 중 체력이 70% 이하인 선수가 있으면 발동해 다음 스파이크를 그 선수에게 강타로 꽂아요(데미지 ×2.2, 그 선수가 받으면 40% 확률로 리시브 무시). 체력이 30% 이하인 선수가 있으면 쿨타임과 상관없이(8초 간격) 발동 (쿨타임 35초)', pos: ['WS'], firstMs: 10000, cdMs: 35000, charges: 1, trigLowHp: 0.7, execHp: 0.3, execGapMs: 8000, fx: { aim: 'low', strong: true, dmg: 2.2, speed: 1.15, ignore: 0.4 } },
+    // 새 패시브 6종(포지션당 2)
+    calm_hand: { step: 3, kind: 'passive', addedIn: 20, theme: 'precision', label: '침착한 손', desc: '토스 오차 ×0.5, 불안정한 공을 60% 확률로 완벽한 토스로 살리고 우리 팀 스파이크를 받는 상대 리시브 성공 -5%, 2점 이상 지고 있으면 구제 확률 75%·오차 ×0.4·상대 리시브 성공 -14%', pos: ['S'], perfectTossSave: 0.6, tossSigmaMul: 0.5, teamOppReceivePenalty: 0.05, trailTossSave: 0.3, trailSigmaMul: 0.7, trailOppPenalty: 0.1 },
+    mind_game: { step: 3, kind: 'passive', addedIn: 20, theme: 'trick', label: '심리전', desc: '세터 페인트 확률 ×3.5, 우리 팀 스파이크를 받는 상대 리시브 성공 -4%', pos: ['S'], dumpMul: 3.5, teamOppReceivePenalty: 0.04 },
+    shadow_step: { step: 3, kind: 'passive', addedIn: 20, theme: 'shadow', label: '그림자 걸음', desc: '리시브 반응 시간 -35%, 슬라이딩 리시브 확률 +30%p', pos: ['L'], reactMul: 0.65, slideBonus: 0.3 },
+    tide_guard: { step: 3, kind: 'passive', addedIn: 20, theme: 'tide', label: '조류 방어', desc: '받는 데미지 -5%, 리시브 성공 +2%, 상시 체력 회복 ×1.3', pos: ['L'], damageTakenMul: 0.95, receiveAll: 0.02, regenMul: 1.3 },
+    flame_core: { step: 3, kind: 'passive', addedIn: 20, theme: 'flame', label: '불꽃 심장', desc: '스파이크 구속 +18%, 스파이크 데미지 ×1.28', pos: ['WS'], spikeSpeedMul: 1.18, spikeDmgMul: 1.28 },
+    storm_runner: { step: 3, kind: 'passive', addedIn: 20, theme: 'storm', label: '질풍 공격', desc: '속공 확률 ×3, 속공을 받는 상대 리시브 성공 -10%, 스파이크 구속 +8%', pos: ['WS'], quickAtkMul: 3, quickOppPenalty: 0.1, spikeSpeedMul: 1.08 },
     // ── 4스텝: 경기 흐름을 뒤집는 액티브(S급 전용) ──
     sky_spike: { step: 4, kind: 'active', label: '스카이 스파이크', desc: '평소보다 2배 높이 날아올라 내리꽂는 스파이크. 구속 ×1.1(높이 때문에 실제로는 훨씬 빠름), 데미지 ×1.8, 블로킹 거의 불가, 리시브 성공 -25% (쿨타임 100초)', pos: ['WS'], firstMs: 30000, cdMs: 100000, jumpMul: 2, speedMul: 1.1, dmgMul: 1.8, blockMul: 0.2, oppReceivePenalty: 0.25 }, // (v15 측정: 75초/-45%/×1.35 → 단독 승률 72%라 낮춤. speedMul은 수평+수직을 합친 실제 발사 구속의 상한)
     zero_tempo: { step: 4, kind: 'active', label: '제로 템포', desc: '상대가 자리 잡기 전에 번개처럼 올리는 토스. 다음 공격이 무조건 속공이 되고 블로킹 불가, 상대 리시브 성공 -35% (쿨타임 60초)', pos: ['S'], firstMs: 15000, cdMs: 60000, blockMul: 0, oppReceivePenalty: 0.35 },

@@ -45,14 +45,19 @@ async function boot() {
 }
 
 test('랭크 가상 상대 사다리: 점수가 고정이고 점점 강해진다', () => {
-  assert.equal(bots.TEAMS.length, 9);
-  assert.deepEqual(bots.TEAMS.map((t) => t.rating), [450, 550, 650, 750, 850, 950, 1050, 1150, 1250]);
-  assert.equal(new Set(bots.TEAMS.map((t) => t.name)).size, 9);
+  assert.ok(bots.TEAMS.length >= 23);
+  const ratings = bots.TEAMS.map((t) => t.rating);
+  assert.equal(new Set(ratings).size, ratings.length);
+  assert.deepEqual(ratings, ratings.slice().sort((x, y) => x - y));
+  assert.equal(new Set(bots.TEAMS.map((t) => t.name)).size, bots.TEAMS.length);
+  // 처음 9팀의 점수는 그대로
+  const orig = { sprout: 450, harbor: 550, meadow: 650, ironwood: 750, redwave: 850, granite: 950, aurora: 1050, phantom: 1150, olympus: 1250 };
+  for (const [id, r] of Object.entries(orig)) assert.equal(bots.getBot(id).rating, r);
   assert.ok(bots.isRankedBotId('rbot:sprout') && !bots.isRankedBotId('bot:rookie'));
   assert.equal(bots.ratingOf('rbot:olympus'), 1250);
   assert.equal(bots.ratingOf('p_1'), null);
-  const grades = 'CBAS';
-  for (let i = 1; i < bots.TEAMS.length; i++) assert.ok(grades.indexOf(bots.TEAMS[i].grade) >= grades.indexOf(bots.TEAMS[i - 1].grade));
+  assert.equal(bots.TEAMS[0].id, 'sprout');
+  assert.equal(bots.TEAMS[bots.TEAMS.length - 1].id, 'olympus');
   assert.equal(bots.getBot('olympus').grade, 'S');
 });
 
@@ -114,7 +119,9 @@ test('API: 랭크 가상 상대 목록과 경기 — 내 ELO·재화·노력이 
   try {
     const A = await t.addUser('에이');
     const list = (await t.call('GET', '/api/ranked-bot', { token: A.token })).json;
-    assert.equal(list.bots.length, 9);
+    assert.equal(list.bots.length, bots.TEAMS.length);
+    assert.ok(list.bots.every((b) => b.theme && b.themeName && b.tagline));
+    assert.equal(list.myTier.id, 'bronze');
     assert.equal(list.myRating, cfg.START_RATING);
     const sprout = list.bots.find((b) => b.id === 'sprout');
     assert.equal(sprout.rating, 450);
