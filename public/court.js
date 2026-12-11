@@ -260,8 +260,8 @@
     });
     // 히트스탑 목록(재생 시각순): 강한 스파이크 타격, 초강력 스파이크 착지, 킬 블록, SUPER DIG·SAVE
     this.hitStops = [];
-    this.hardHits.forEach(function (ht) { self.hitStops.push({ t: ht.t, hold: ht.kmh >= MEGA_KMH ? HS_HOLD.smash : HS_HOLD.hit }); });
-    this.megaImpacts.forEach(function (m) { self.hitStops.push({ t: m.t, hold: HS_HOLD.land }); });
+    // (v19) 스매시 히트스탑 제거: 강한 스파이크 타격(hardHits)과 초강력 스파이크 착지(megaImpacts)는 더 이상 화면을 멈추지 않아요.
+    //   킬 블록과 SUPER DIG·SAVE는 그대로예요.
     this.killBlocks.forEach(function (k) { self.hitStops.push({ t: k.t, hold: HS_HOLD.block }); });
     this.superDigs.forEach(function (d) { self.hitStops.push({ t: d.t, hold: HS_HOLD.dig }); });
     this.hitStops.sort(function (a, b) { return a.t - b.t; });
