@@ -50,17 +50,20 @@ function resolve(ctx, team, pass, opts = {}) {
   }
 
   const margin = clamp((setMs - plan.arriveMs) / Math.max(1, setMs - seg.t0), 0, 1);
-  let quality = pass.quality === 'perfect' && margin >= cfg.reception.perfectToss.minMargin ? 'perfect' : 'unstable';
+  // 특성: 오로라 토스(액티브, v19) - 발동하면 durationMs 동안 이 세터의 토스가 전부 완벽하고, 속공·페인트·토스 정확도가 크게 올라요.
+  if (skills.canUse(ctx, setter, 'aurora_set', setMs)) skills.startWindow(ctx, setter, setMs);
+  const aurora = skills.active(ctx, setter, 'aurora_set', setMs);
+  let quality = aurora || (pass.quality === 'perfect' && margin >= cfg.reception.perfectToss.minMargin) ? 'perfect' : 'unstable';
   // 특성: 정밀 토스는 불안정한 공도 일정 확률로 완벽한 토스로 살려요.
   const pts = traitOf(ctx, setter, 'perfectTossSave');
   if (quality === 'unstable' && pts && ctx.rng.chance(pts)) quality = 'perfect';
 
   // 세터 페인트(투 어택): 토스 대신 네트 바로 너머로 밀어 넣을 수도 있어요.
-  const dump = tryDump(ctx, team, setter, { x: setX, y: h }, setMs, quality);
+  const dump = tryDump(ctx, team, setter, { x: setX, y: h }, setMs, quality, setMs);
   if (dump) return { status: 'dump', setter, quality, margin, setMs, shot: dump };
 
   // 속공(v7): 윙스파이커가 토스 전에 먼저 뛰어들고, 세터는 낮고 빠른 토스를 바로 올려 줘요.
-  let quick = tryQuick(ctx, team, seg.t0, setMs, quality);
+  let quick = tryQuick(ctx, team, seg.t0, setMs, quality, setMs);
 
   // 특성: 제로 템포(액티브) - 자연스러운 속공이 아니고 윙스파이커가 빠른 토스에 맞춰 뛰어들 수 있으면 발동해서
   // 이번 공격을 속공으로 강제해요(성격·자리 무시). 블로킹 불가, 상대 리시브 감점은 attack.spike가 shot에 실어요.
@@ -78,7 +81,7 @@ function resolve(ctx, team, pass, opts = {}) {
   }
 
   // 토스: 윙스파이커가 서는 위치로 올립니다. 품질이 낮으면 위치가 흔들려요(속공 토스는 짧아서 덜 흔들려요).
-  const spotNoise = ctx.rng.normal(0, cfg.reception.tossSigma[quality] * (quick ? 0.6 : 1) * (traitOf(ctx, setter, 'tossSigmaMul') || 1)); // 특성: 정밀 토스
+  const spotNoise = ctx.rng.normal(0, cfg.reception.tossSigma[quality] * (quick ? 0.6 : 1) * (traitOf(ctx, setter, 'tossSigmaMul') || 1) * (aurora ? aurora.auroraSigmaMul : 1)); // 특성: 정밀 토스, 오로라 토스
   // 자기 코트 안에서, 네트에서 0.6m 이상 떨어진 곳에서만 공격할 수 있습니다.
   const depth = clamp(cfg.depths.attack + spotNoise, 0.6, cfg.court.netX - 0.5);
   const spotX = depthX(cfg, team, depth);
@@ -92,6 +95,7 @@ function resolve(ctx, team, pass, opts = {}) {
   const setEv = { type: 'touch', t: setMs, p: setter.id, action: 'set', quality };
   if (quick) setEv.quick = true;
   if (zero) setEv.skill = 'zero_tempo';
+  else if (aurora) setEv.skill = 'aurora_set';
   ctx.emit(setEv);
   ctx.log(setMs, quick ? `${whoGa(ctx, setter)} 빠른 토스를 올렸습니다. 속공!` : `${whoGa(ctx, setter)} ${quality === 'perfect' ? '안정적으로 토스했습니다' : '불안정하게 토스했습니다'}.`, 'set');
 
@@ -105,12 +109,12 @@ function resolve(ctx, team, pass, opts = {}) {
 
 // 세터 페인트를 시도할지 정하고, 시도하면 공을 발사해 shot을 돌려줍니다(아니면 null).
 // 조건: 완벽한 토스 상황 + 상대 리시버가 모두 네트에서 oppMinDepth 이상 떨어져 있음. 확률은 세터 공격력과 팀 전술로 정해요.
-function tryDump(ctx, team, setter, from, setMs, quality) {
+function tryDump(ctx, team, setter, from, setMs, quality, tAct) {
   const cfg = ctx.cfg, D = cfg.dump;
   if (!D || quality !== 'perfect' || !cfg.launch.dump) return null;
   const opp = findAll(ctx, 1 - team, 'canReceive');
   if (!opp.length || opp.some((p) => Math.abs(p.x - cfg.court.netX) < D.oppMinDepth)) return null;
-  const chance = (D.base + D.perAttack * (setter.eff || setter.stats).attack) * tacticOf(ctx, team, 'dumpMul', 1) * (traitOf(ctx, setter, 'dumpMul') || 1); // 특성: 트릭스터
+  const chance = (D.base + D.perAttack * (setter.eff || setter.stats).attack) * tacticOf(ctx, team, 'dumpMul', 1) * (traitOf(ctx, setter, 'dumpMul') || 1) * (skills.active(ctx, setter, 'aurora_set', tAct == null ? setMs : tAct) ? cfg.traits.aurora_set.auroraDumpMul : 1); // 특성: 트릭스터, 오로라 토스
   if (!ctx.rng.chance(Math.min(0.5, chance))) return null;
   // 세터가 살짝 뛰어올라 네트보다 높은 곳(D.height)에서 밀어 넣어요.
   const shot = launch(ctx, { by: setter, from: { x: from.x, y: Math.max(from.y, D.height || 0) }, tMs: setMs, typeKey: 'dump', kind: 'dump', depthRange: D.depth });
@@ -123,7 +127,7 @@ function tryDump(ctx, team, setter, from, setMs, quality) {
 // 속공을 할지 정합니다. 완벽한 토스 상황에서, 윙스파이커가 공격 위치에 미리 도착해(토스 전 leadMs) 도약할 수 있을 때만.
 // 확률은 윙스파이커 스피드(빠를수록 자주)와 팀 전술(quickMul)로 정해요. 이동 자체는 attack.spike가 확정합니다.
 // 윙스파이커 성격(v11)이 있으면 토스 품질과 무관하게(자리만 잡으면) 성격의 chance로 정하고, 없으면 예전 규칙(완벽한 토스 + 스피드)이에요.
-function tryQuick(ctx, team, fromMs, setMs, quality) {
+function tryQuick(ctx, team, fromMs, setMs, quality, tAct) {
   const cfg = ctx.cfg, Q = cfg.tactics.quick;
   const atker = findRole(ctx, team, 'canAttack');
   if (!atker) return false;
@@ -135,7 +139,7 @@ function tryQuick(ctx, team, fromMs, setMs, quality) {
   if (plan.arriveMs > setMs - (Q.leadMs || 0)) return false;
   const f = clamp(((atker.eff || atker.stats).speed - cfg.stats.min) / (cfg.stats.max - cfg.stats.min), 0, 1);
   const setter = findRole(ctx, team, 'canSet');
-  const chance = (style ? style.chance : Q.chance[0] + (Q.chance[1] - Q.chance[0]) * f) * tacticOf(ctx, team, 'quickMul', 1) * (traitOf(ctx, setter, 'quickMul') || 1); // 특성: 플레이메이커
+  const chance = (style ? style.chance : Q.chance[0] + (Q.chance[1] - Q.chance[0]) * f) * tacticOf(ctx, team, 'quickMul', 1) * (traitOf(ctx, setter, 'quickMul') || 1) * (skills.active(ctx, setter, 'aurora_set', tAct == null ? setMs : tAct) ? cfg.traits.aurora_set.auroraQuickMul : 1); // 특성: 플레이메이커, 오로라 토스
   return ctx.rng.chance(Math.min(style ? 0.97 : 0.85, chance));
 }
 

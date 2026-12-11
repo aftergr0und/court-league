@@ -14,7 +14,8 @@
   // 히트스탑: 임팩트 순간 화면 시각을 hold(ms)만큼 붙잡았다가 HS_CATCH(ms)에 걸쳐 따라잡아요(Replay.displayT)
   var HS_HOLD = { hit: 60, smash: 90, land: 110, block: 100, dig: 80 }, HS_CATCH = 380, HS_MAX = 120, HIT_STOP_KMH = 90;
   // v16 4스텝 액티브 컷신: 화면 연출 CS_LEN(ms). 그동안 코트 화면은 히트스탑처럼 발동 순간에 멈췄다가 CS_CATCH에 걸쳐 따라잡아요.
-  var CS_LEN = 900, CS_HOLD = 900, CS_CATCH = 1300, HS_SPAN = CS_HOLD + CS_CATCH;
+  //   (v18) 3박자 컷신 1.7초: 빌드업 0~520 → 피크 520~1250 → 페이드 1250~1700. app.js가 rp.csLen(= CS_LEN)만큼 재생 시계를 멈춰요.
+  var CS_LEN = 1700, CS_HOLD = CS_LEN, CS_CATCH = 1300, HS_SPAN = CS_HOLD + CS_CATCH;
   var FINAL_SLOW = { from: -700, to: 250, factor: 0.3, ease: 160 }; // 경기 마지막 득점 직전 슬로우 모션
   var CUE_MS = 1500, LONG_RALLY = 18, HOT_RALLY = 12, NET_FX_MS = 750, DOWN_FX_MS = 1300;
   var MEGA_IMPACT_MS = 1100;
@@ -44,7 +45,7 @@
   var SKILL_CAT = { hunter: { first: 10000, cd: 30000 }, sky_spike: { first: 30000, cd: 100000 }, zero_tempo: { first: 15000, cd: 60000 }, absolute_guard: { first: 15000, cd: 45000 }, last_stand: { first: 0, cd: 30000, dur: 10000 } };
   var SKY_JUMP = 4.0, SKY_PRE = 480, SKY_POST = 520;
   var SKILL_ICON = ['①', '②', '③', '④'];
-  var SKILL_EN = { sky_spike: 'SKY SPIKE', hunter: 'HUNTER', zero_tempo: 'ZERO TEMPO', absolute_guard: 'ABSOLUTE GUARD', last_stand: 'LAST STAND' };
+  var SKILL_EN = { sky_spike: 'SKY SPIKE', hunter: 'HUNTER', zero_tempo: 'ZERO TEMPO', absolute_guard: 'ABSOLUTE GUARD', aurora_set: 'AURORA SET', tidal_dig: 'TIDAL DIG', comet_spike: 'COMET SPIKE', last_stand: 'LAST STAND' };
 
   var POINT_FX_MS = 900; // 득점 섬광
   var SET_FX_MS = 1400; // 세트 종료 띠
@@ -1081,6 +1082,9 @@
     sky_spike: { main: '#FFD25A', hi: '#FFFFFF', acc: '#8E6BFF' },
     zero_tempo: { main: '#FFE46B', hi: '#FFFFFF', acc: '#49D8FF' },
     absolute_guard: { main: '#7FE6FF', hi: '#E8FBFF', acc: '#FFE08A' },
+    aurora_set: { main: '#4DFFC3', hi: '#E6FFF7', acc: '#3FB8FF' },
+    tidal_dig: { main: '#3D8BFF', hi: '#DDF1FF', acc: '#38E0FF' },
+    comet_spike: { main: '#FF8A3D', hi: '#FFF0D6', acc: '#FF3D5A' },
     hunter: { main: '#FF4D5E', hi: '#FFE3E6', acc: '#FF9AA5' },
     last_stand: { main: '#FF6A3D', hi: '#FFE0C2', acc: '#FFB347' }
   };
@@ -1140,43 +1144,192 @@
     c.restore(); spaced(c, 0);
   };
 
-  // 4스텝 액티브 컷신(약 0.9초): 얇은 레터박스 + 발동 쪽에서 스치는 사선 빛 띠 + 선수 상반신 실루엣(잔상) + 굵은 영문/한글 이름(상자 없음).
-  // 서버 시각 u(ms)만으로 그려져서 탐색·배속에도 같은 시각엔 같은 그림이에요.
+  // 4스텝 액티브 컷신(v18, 1.7초, 3박자): ① 빌드업 0~520 (어두워짐·레터박스 커짐·실루엣 등장·빛 모임)
+  //   ② 피크 520~1250 (섬광·사선 빛 띠·굵은 영문/한글 이름·스킬별 시그니처·짧은 폭발) ③ 페이드 1250~1700 (레터박스 걷힘·잔상 꼬리).
+  // 서버 시각 u(ms)만으로 그려져서 탐색·배속에도 같은 시각엔 같은 그림이에요. shadowBlur 없이 그라디언트·스프라이트·가산 합성만 써요.
+  var CS_PEAK = 520, CS_FADE = 1250;
   Renderer.prototype.bust = function (c, cx, by, S, dir, key) {
     c.beginPath();
     c.ellipse(cx, by - 0.80 * S, 0.085 * S, 0.1 * S, 0, 0, 6.3);
     c.moveTo(cx - 0.34 * S, by); c.bezierCurveTo(cx - 0.34 * S, by - 0.46 * S, cx - 0.16 * S, by - 0.56 * S, cx - 0.05 * S, by - 0.61 * S);
     c.lineTo(cx + 0.05 * S, by - 0.61 * S); c.bezierCurveTo(cx + 0.16 * S, by - 0.56 * S, cx + 0.34 * S, by - 0.46 * S, cx + 0.34 * S, by);
     c.closePath(); c.fill();
-    // 포즈(굵은 팔 선): 스카이 스파이크=한 팔 높이, 제로 템포=두 손 앞으로 튕김, 절대 방어=팔 교차
-    var seg = key === 'sky_spike' ? [[0.24, 0.50, 0.36, 1.0]] : key === 'zero_tempo' ? [[0.26, 0.50, 0.36, 0.80], [0.18, 0.52, 0.27, 0.90]] : [[-0.22, 0.36, 0.2, 0.66], [0.22, 0.36, -0.2, 0.66]];
+    // 포즈(굵은 팔 선): 스카이 스파이크=한 팔 높이, 제로 템포=두 손 앞으로 튕김, 절대 방어=팔 교차,
+    //   오로라 토스=두 팔 위로 받쳐 올림, 타이달 디그=낮게 모은 두 팔, 코메트 스파이크=뒤에서 크게 휘두른 한 팔
+    var P = CS_POSE[key] || CS_POSE.absolute_guard;
     c.save(); c.lineCap = 'round'; c.lineWidth = 0.085 * S;
-    seg.forEach(function (g) { c.beginPath(); c.moveTo(cx + dir * g[0] * S, by - g[1] * S); c.lineTo(cx + dir * g[2] * S, by - g[3] * S); c.stroke(); });
+    for (var i = 0; i < P.length; i++) { var g = P[i]; c.beginPath(); c.moveTo(cx + dir * g[0] * S, by - g[1] * S); c.lineTo(cx + dir * g[2] * S, by - g[3] * S); c.stroke(); }
     c.restore();
+  };
+  var CS_POSE = {
+    sky_spike: [[0.24, 0.50, 0.36, 1.0]],
+    zero_tempo: [[0.26, 0.50, 0.36, 0.80], [0.18, 0.52, 0.27, 0.90]],
+    absolute_guard: [[-0.22, 0.36, 0.2, 0.66], [0.22, 0.36, -0.2, 0.66]],
+    aurora_set: [[-0.2, 0.5, -0.12, 1.0], [0.2, 0.5, 0.12, 1.0]],
+    tidal_dig: [[0.14, 0.42, 0.34, 0.24], [0.24, 0.46, 0.4, 0.3]],
+    comet_spike: [[-0.14, 0.52, -0.34, 0.94], [0.2, 0.5, 0.38, 0.74]]
+  };
+  // 스킬별 시그니처 레이어(가산 합성 상태에서 호출). layer 0 = 실루엣 뒤(배경 빛), 1 = 실루엣 앞.
+  //   v = 피크 시작 뒤 ms, fa = 페이드 가중(0~1), (cx,cy) = 실루엣 가슴.
+  Renderer.prototype.csSig = function (c, key, layer, u, cx, cy, S, dir, fa, pal) {
+    var w = this.w, h = this.h, v = u - CS_PEAK, q = clamp(v / 760, 0, 1), i, j, a, x, y, n, g;
+    if (v < -60 || fa <= 0.01) return;
+    if (key === 'sky_spike') { // 수직 빛기둥 + 위로 솟는 빛줄
+      if (layer !== 0) return;
+      var cw = w * 0.075 * (0.35 + 0.65 * easeOut(v / 220)) * (1 - 0.35 * q), ca = fa * smooth(v / 90);
+      g = c.createLinearGradient(cx - cw, 0, cx + cw, 0);
+      g.addColorStop(0, colorA(pal.main, 0)); g.addColorStop(0.5, colorA(pal.main, 0.55 * ca)); g.addColorStop(1, colorA(pal.main, 0));
+      c.fillStyle = g; c.globalAlpha = 1; c.fillRect(cx - cw, 0, cw * 2, h);
+      cw *= 0.2; g = c.createLinearGradient(cx - cw, 0, cx + cw, 0);
+      g.addColorStop(0, colorA('#FFFFFF', 0)); g.addColorStop(0.5, colorA('#FFFFFF', 0.9 * ca)); g.addColorStop(1, colorA('#FFFFFF', 0));
+      c.fillStyle = g; c.fillRect(cx - cw, 0, cw * 2, h);
+      glow(c, cx, h * 0.98, S * 0.55, pal.main, 0.8 * ca);
+      for (i = 0; i < 14; i++) {
+        x = cx + (rnd(i * 1.7) - 0.5) * w * 0.34; var ln = h * (0.18 + 0.32 * rnd(i + 3)), yh = h * 1.05 - (v * (0.0011 + 0.0012 * rnd(i + 9)) + rnd(i + 20) * 0.35) * h;
+        if (yh < -ln || yh > h + ln) continue;
+        taper(c, x, yh, x, yh + ln, 2.4, 0.6, i % 3 ? pal.hi : pal.acc, 0.85 * fa);
+      }
+    } else if (key === 'zero_tempo') { // 전기 균열선 + 시간이 늘어나는 고리
+      if (layer !== 1) return;
+      var fl = Math.floor(u / 45), ra = fa * smooth(v / 60);
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      for (j = 0; j < 2; j++) {
+        c.strokeStyle = j ? '#FFFFFF' : pal.acc; c.lineWidth = j ? 1 : 3.2;
+        for (i = 0; i < 8; i++) {
+          var an = i * 0.82 + 0.2 + rnd(i) * 0.4, r1 = S * (0.45 + 0.6 * rnd(i + 4)) * easeOut(v / 240);
+          c.globalAlpha = ra * (j ? 0.95 : 0.35); bolt(c, cx, cy, cx + Math.cos(an) * r1 * 1.35, cy + Math.sin(an) * r1, fl * 3 + i, S * 0.04, 7);
+        }
+      }
+      c.strokeStyle = pal.main; c.lineWidth = 1.2; c.globalAlpha = ra * 0.55;
+      bolt(c, cx, cy, w * (dir > 0 ? 1.02 : -0.02), h * (0.15 + 0.7 * rnd(fl)), fl + 50, h * 0.05, 12);
+      bolt(c, cx, cy, w * (dir > 0 ? 0.98 : 0.02), h * (0.15 + 0.7 * rnd(fl + 5)), fl + 70, h * 0.05, 12);
+      for (i = 0; i < 3; i++) { // 시간이 늘어나는 타원 고리(가로로 늘어남) + 눈금
+        var rk = easeOut((v - i * 90) / 640); if (rk <= 0) continue;
+        var rr = S * (0.2 + 0.85 * rk), rot = v / 1400 * (i % 2 ? -1 : 1);
+        c.globalAlpha = fa * (1 - rk * 0.65) * (i ? 0.5 : 0.9); c.strokeStyle = i === 1 ? pal.acc : pal.main; c.lineWidth = i ? 1.2 : 2;
+        c.beginPath(); c.ellipse(cx, cy, rr * 1.7, rr * 0.8, 0, 0, 6.3); c.stroke();
+        if (i === 0) { c.lineWidth = 1.4; c.beginPath(); for (j = 0; j < 16; j++) { var ta = j * 0.3927 + rot; c.moveTo(cx + Math.cos(ta) * rr * 1.7, cy + Math.sin(ta) * rr * 0.8); c.lineTo(cx + Math.cos(ta) * rr * 1.86, cy + Math.sin(ta) * rr * 0.88); } c.stroke(); }
+      }
+    } else if (key === 'absolute_guard') { // 수정 파편 껍질: 바깥에서 모여 몸을 감싸고 끝에서 흩어져요
+      if (layer !== 1) return;
+      var sh = easeOut((v + 160) / 360), bk = smooth((u - 1130) / 330); n = 12;
+      c.lineJoin = 'round'; c.lineWidth = 1.4;
+      for (i = 0; i < n; i++) {
+        var a0 = i / n * 6.283 + rnd(i) * 0.3, co = Math.cos(a0), si = Math.sin(a0);
+        var r = S * (0.4 + 0.07 * rnd(i + 2)) * (1 + (1 - sh) * 1.0 + bk * 0.7), L = S * (0.12 + 0.1 * rnd(i + 5)) * (1 + bk * 0.5), wd = L * 0.34;
+        var bx = cx + co * r * 0.85, by = cy + si * r * 1.02, nx = -si, ny = co;
+        c.beginPath(); c.moveTo(bx + co * L, by + si * L); c.lineTo(bx + nx * wd, by + ny * wd); c.lineTo(bx - co * L * 0.28, by - si * L * 0.28); c.lineTo(bx - nx * wd, by - ny * wd); c.closePath();
+        c.globalAlpha = 0.2 * fa * sh * (1 - bk * 0.6); c.fillStyle = pal.hi; c.fill();
+        c.globalAlpha = 0.85 * fa * sh * (1 - bk * 0.5); c.strokeStyle = i % 3 === 0 ? pal.acc : pal.main; c.stroke();
+        c.globalAlpha = 0.6 * fa * sh * (1 - bk); c.strokeStyle = '#FFFFFF'; c.lineWidth = 1; c.beginPath(); c.moveTo(bx, by); c.lineTo(bx + co * L, by + si * L); c.stroke(); c.lineWidth = 1.4;
+      }
+      c.globalAlpha = 0.5 * fa * sh * (1 - bk); c.strokeStyle = pal.hi; c.beginPath();
+      for (i = 0; i <= 6; i++) { x = cx + Math.cos(i * 1.0472 + 0.5236) * S * 0.37 * (1 + (1 - sh) * 0.5); y = cy + Math.sin(i * 1.0472 + 0.5236) * S * 0.45 * (1 + (1 - sh) * 0.5); if (i) c.lineTo(x, y); else c.moveTo(x, y); }
+      c.stroke();
+      glow(c, cx, cy, S * 0.7, pal.main, 0.25 * fa * sh);
+    } else if (key === 'aurora_set') { // 오로라 리본 물결(시안·초록)
+      if (layer !== 0) return;
+      var rv = easeOut((u - 380) / 520), x0 = dir > 0 ? 0 : w * (1 - rv), x1 = dir > 0 ? w * rv : w, aa = fa * smooth((u - 380) / 260);
+      if (rv <= 0.01) return;
+      c.lineCap = 'round'; c.lineJoin = 'round'; n = 26;
+      for (j = 0; j < 4; j++) {
+        var by0 = h * (0.24 + 0.1 * j), amp = h * 0.065, col = j % 2 ? pal.acc : pal.main, ph = u / 380 * (j % 2 ? 1 : -1) + j * 1.7;
+        c.strokeStyle = col;
+        for (var pass = 0; pass < 3; pass++) {
+          c.lineWidth = pass === 0 ? h * 0.1 : pass === 1 ? h * 0.04 : h * 0.012; c.globalAlpha = aa * (pass === 0 ? 0.09 : pass === 1 ? 0.2 : 0.7);
+          c.beginPath();
+          for (i = 0; i <= n; i++) { x = x0 + (x1 - x0) * i / n; var fx = x / w; y = by0 + amp * Math.sin(fx * (5 + j) + ph) + amp * 0.4 * Math.sin(fx * 11 - u / 260 + j); if (i) c.lineTo(x, y); else c.moveTo(x, y); }
+          c.stroke();
+        }
+      }
+      for (i = 0; i < 12; i++) { var py = h * 0.95 - ((v * 0.0006 + rnd(i + 3)) % 1) * h * 0.8; glow(c, cx + (rnd(i) - 0.5) * S * 0.7 + Math.sin(v / 300 + i) * S * 0.06, py, S * 0.05 * (0.6 + rnd(i + 8)), i % 2 ? pal.hi : pal.main, 0.8 * aa); }
+      glow(c, cx, cy - S * 0.42, S * 0.4, pal.main, 0.5 * aa);
+    } else if (key === 'tidal_dig') { // 실루엣 아래를 쓸고 지나가는 푸른 물결 호
+      if (layer !== 0) return;
+      var wr = easeOut((u - 420) / 520), wa = fa * smooth((u - 420) / 220), wx0 = dir > 0 ? 0 : w * (1 - wr), wx1 = dir > 0 ? w * wr : w;
+      if (wr <= 0.01) return;
+      n = 24;
+      // 물 몸통(아래로 갈수록 짙은 푸른빛)
+      g = c.createLinearGradient(0, h * 0.72, 0, h);
+      g.addColorStop(0, colorA(pal.main, 0)); g.addColorStop(0.35, colorA(pal.main, 0.3 * wa)); g.addColorStop(1, colorA(pal.acc, 0.5 * wa));
+      c.fillStyle = g; c.globalAlpha = 1; c.beginPath(); c.moveTo(wx0, h);
+      for (i = 0; i <= n; i++) { x = wx0 + (wx1 - wx0) * i / n; c.lineTo(x, h * 0.8 + h * 0.03 * Math.sin(x / w * 8 - dir * u / 230)); }
+      c.lineTo(wx1, h); c.closePath(); c.fill();
+      c.lineCap = 'round';
+      for (j = 0; j < 4; j++) {
+        c.strokeStyle = j % 2 ? pal.acc : pal.hi; c.lineWidth = j === 0 ? 3 : 1.6; c.globalAlpha = wa * (0.85 - j * 0.15); c.beginPath();
+        for (i = 0; i <= n; i++) { x = wx0 + (wx1 - wx0) * i / n; y = h * (0.77 + 0.05 * j) + h * (0.03 + 0.006 * j) * Math.sin(x / w * (8 - j) - dir * u / (230 + 40 * j) + j); if (i) c.lineTo(x, y); else c.moveTo(x, y); }
+        c.stroke();
+      }
+      for (j = 0; j < 3; j++) { // 실루엣을 감싸는 반원 호(바깥으로 번짐)
+        var ak = easeOut((v - j * 110) / 620); if (ak <= 0) continue;
+        c.strokeStyle = j === 1 ? pal.hi : pal.acc; c.lineWidth = 3 - j * 0.8; c.globalAlpha = fa * (1 - ak * 0.7);
+        c.beginPath(); c.arc(cx, h * 1.04, S * (0.3 + 0.55 * ak + j * 0.1), 3.35, 6.07); c.stroke();
+      }
+      for (i = 0; i < 14; i++) { var dp = (v * 0.0011 + rnd(i + 2)) % 1, dxx = cx + (rnd(i) - 0.5) * S * 1.2 + (dp - 0.3) * dir * S * 0.3; glow(c, dxx, h * 0.84 - Math.sin(dp * 3.14) * S * (0.3 + 0.4 * rnd(i + 6)), S * 0.035 * (0.6 + rnd(i + 9)), i % 2 ? pal.hi : pal.acc, 0.9 * wa * (1 - dp * 0.5)); }
+    } else if (key === 'comet_spike') { // 대각선으로 꼬리를 끄는 혜성 + 달아오른 열기
+      if (layer === 0) { glow(c, cx, cy, S * 0.95, pal.acc, 0.3 * fa * smooth(v / 200 + 0.4)); glow(c, cx, cy - S * 0.1, S * 0.6, pal.main, 0.35 * fa * smooth(v / 200 + 0.4)); return; }
+      var cp = easeOut(v / 650), hx0 = cx + dir * S * 0.2, hy0 = h * 0.02, hx1 = w * (dir > 0 ? 1.04 : -0.04), hy1 = h * 0.92;
+      var hx = hx0 + (hx1 - hx0) * cp, hy = hy0 + (hy1 - hy0) * cp, tdx = hx0 - hx1, tdy = hy0 - hy1, tl = Math.sqrt(tdx * tdx + tdy * tdy); tdx /= tl; tdy /= tl;
+      var tlen = S * (0.3 + 1.4 * Math.min(1, v / 200)) , ta2 = fa * smooth(v / 70) * (1 - smooth((v - 600) / 420));
+      if (ta2 > 0.01) {
+        taper(c, hx, hy, hx + tdx * tlen, hy + tdy * tlen, S * 0.34, S * 0.04, pal.acc, 0.4 * ta2);
+        taper(c, hx, hy, hx + tdx * tlen, hy + tdy * tlen, S * 0.18, S * 0.02, pal.main, 0.75 * ta2);
+        taper(c, hx, hy, hx + tdx * tlen * 0.8, hy + tdy * tlen * 0.8, S * 0.06, 1, '#FFFFFF', 0.95 * ta2);
+        for (i = 0; i < 16; i++) { var f = rnd(i + 1), off = (rnd(i + 6) - 0.5) * S * 0.28 * f; glow(c, hx + tdx * tlen * f - tdy * off, hy + tdy * tlen * f + tdx * off, S * 0.04 * (1.2 - f), i % 3 ? pal.main : pal.hi, 0.9 * ta2 * (1 - f)); }
+        glow(c, hx, hy, S * 0.7, pal.main, 0.85 * ta2); glow(c, hx, hy, S * 0.28, '#FFFFFF', ta2);
+      }
+    }
   };
   Renderer.prototype.drawCutscene = function (cs) {
     var c = this.ctx, w = this.w, h = this.h, u = cs.u, k = cs.c, dir = k.team === 0 ? 1 : -1, pal = SK_PAL[k.key] || SK_PAL.hunter;
-    var env = smooth(u / 110) * (1 - smooth((u - 720) / 180)); if (env <= 0.002) return;
-    var en = SKILL_EN[k.key] || '', ko = k.label || '';
+    var env = smooth(u / 260) * (1 - smooth((u - 1320) / 380)); if (env <= 0.002) return;
+    var en = SKILL_EN[k.key] || '', ko = k.label || '', i, a;
+    var pk = u - CS_PEAK, fd = smooth((u - CS_FADE) / 450), fa = 1 - fd; // 피크 이후 시간, 페이드 진행
     c.save(); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    // 어둡게 + 시작 섬광
-    c.fillStyle = 'rgba(3,6,12,' + (0.6 * env).toFixed(3) + ')'; c.fillRect(0, 0, w, h);
-    if (u < 100) { c.fillStyle = 'rgba(255,255,255,' + (0.4 * (1 - u / 100)).toFixed(3) + ')'; c.fillRect(0, 0, w, h); }
-    // 선수 실루엣: 발동 쪽에서 밀려 들어오며, 뒤에 팀·스킬 색 잔상 두 겹
-    var S = h * 0.92, cx = w * (dir > 0 ? 0.2 : 0.8) - dir * w * 0.09 * (1 - easeOut(u / 360)) + dir * w * 0.02 * (u / CS_LEN);
+    // ① 어둡게 + (피크 진입 순간) 섬광
+    c.fillStyle = 'rgba(3,6,12,' + (0.64 * env).toFixed(3) + ')'; c.fillRect(0, 0, w, h);
+    if (pk > -20 && pk < 130) { c.fillStyle = 'rgba(255,255,255,' + (0.5 * (1 - clamp((pk + 20) / 150, 0, 1)) * smooth((pk + 20) / 30)).toFixed(3) + ')'; c.fillRect(0, 0, w, h); }
+    // 선수 실루엣: 발동 쪽에서 밀려 들어오고, 페이드 구간엔 앞으로 쏠리며 잔상 꼬리를 남겨요
+    var S = h * 0.92, cx = w * (dir > 0 ? 0.2 : 0.8) - dir * w * 0.09 * (1 - easeOut(u / 520)) + dir * w * 0.02 * (u / CS_LEN) + dir * w * 0.07 * fd;
+    var cy = h * 1.02 - S * 0.58, gEnv = smooth(u / 260) * (1 - smooth((u - 1450) / 250));
     c.save(); c.globalCompositeOperation = 'lighter';
-    for (var i = 2; i >= 1; i--) { c.globalAlpha = env * (i === 1 ? 0.2 : 0.1); c.fillStyle = c.strokeStyle = i === 1 ? pal.main : pal.acc; this.bust(c, cx - dir * w * 0.035 * i, h * 1.02, S, dir, k.key); }
+    this.csSig(c, k.key, 0, u, cx, cy, S, dir, fa, pal);
+    for (i = 4; i >= 1; i--) { c.globalAlpha = gEnv * (i === 1 ? 0.2 : 0.12 / (i - 0.5)); c.fillStyle = c.strokeStyle = i % 2 ? pal.main : pal.acc; this.bust(c, cx - dir * (w * 0.032 * i + w * 0.075 * i * fd), h * 1.02, S, dir, k.key); }
     c.restore();
-    // 윤곽 빛: (v17) 큰 shadowBlur는 모바일에서 프레임이 크게 떨어져서, 살짝 큰 실루엣을 옅게 한 번 더 그리는 방식으로 바꿨어요.
-    c.globalAlpha = env * 0.5; c.fillStyle = c.strokeStyle = pal.hi;
+    // 윤곽 빛(shadowBlur 대신 살짝 큰 실루엣을 옅게 한 번 더)
+    c.globalAlpha = env * (0.5 + 0.3 * smooth(pk / 120) * fa); c.fillStyle = c.strokeStyle = pal.hi;
     this.bust(c, cx, h * 1.02 + S * 0.012, S * 1.025, dir, k.key);
     c.globalAlpha = env * 0.96; c.fillStyle = c.strokeStyle = '#070B15';
     this.bust(c, cx, h * 1.02, S, dir, k.key);
     c.globalAlpha = 1;
-    // 사선 빛 띠: 발동 쪽에서 반대쪽으로 한 번 스침(가산 합성) + 가는 보조선
-    var p = easeOut(u / 600), band = Math.sin(Math.PI * clamp(u / 640, 0, 1));
+    c.save(); c.globalCompositeOperation = 'lighter';
+    // 빌드업: 사방의 빛이 가슴으로 모여들며 커지고, 피크에서 폭발
+    if (u < CS_PEAK + 40) {
+      var gk = smooth(u / CS_PEAK);
+      glow(c, cx, cy, S * (0.08 + 0.4 * gk), pal.main, 0.5 + 0.4 * gk); glow(c, cx, cy, S * (0.03 + 0.12 * gk), '#FFFFFF', gk);
+      for (i = 0; i < 18; i++) {
+        var gp = clamp((u - rnd(i + 7) * 160) / 360, 0, 1), an0 = rnd(i) * 6.283, r0 = S * (0.5 + 0.5 * rnd(i + 3)), rr = r0 * (1 - gp * gp);
+        glow(c, cx + Math.cos(an0) * rr * 1.1, cy + Math.sin(an0) * rr * 0.9, S * (0.025 + 0.03 * rnd(i + 5)), i % 3 ? pal.main : pal.hi, Math.sin(Math.PI * gp) * 0.95);
+      }
+      c.globalAlpha = 0.5 * gk * (1 - smooth((u - CS_PEAK) / 40)); c.strokeStyle = pal.hi; c.lineWidth = 1; c.beginPath();
+      for (i = 0; i < 10; i++) ray(c, cx, cy, i * 0.628 + 0.3, S * (0.9 - 0.7 * gk), S * (1.0 - 0.6 * gk)); c.stroke();
+    }
+    // 피크의 짧은 폭발: 고리 + 방사 빛살 + 날아가는 불똥(스킬 색)
+    if (pk > 0 && pk < 700) {
+      var bk = easeOut(pk / 460), ba = 1 - clamp(pk / 700, 0, 1);
+      c.globalAlpha = ba * 0.9; c.strokeStyle = pal.hi; c.lineWidth = 2.2 * ba + 0.6; c.beginPath(); c.arc(cx, cy, S * (0.1 + 0.9 * bk), 0, 6.3); c.stroke();
+      c.globalAlpha = ba * 0.5; c.strokeStyle = pal.main; c.lineWidth = 1.2; c.beginPath(); c.arc(cx, cy, S * (0.05 + 1.25 * bk), 0, 6.3); c.stroke();
+      c.globalAlpha = ba * 0.85; c.strokeStyle = '#FFFFFF'; c.lineWidth = 1; c.beginPath();
+      for (i = 0; i < 12; i++) ray(c, cx, cy, i * 0.5236 + rnd(i) * 0.3, S * (0.15 + 0.5 * bk), S * (0.3 + 1.0 * bk * (0.6 + 0.4 * rnd(i + 2)))); c.stroke();
+      for (i = 0; i < 20; i++) { var pa = rnd(i + 11) * 6.283, pd = S * (0.2 + 1.0 * rnd(i + 13)) * bk; glow(c, cx + Math.cos(pa) * pd * 1.2, cy + Math.sin(pa) * pd * 0.9 + pk * pk * S * 0.0000004, S * (0.02 + 0.03 * rnd(i + 17)) * (1.1 - bk * 0.5), i % 2 ? pal.main : pal.acc, ba); }
+    }
+    this.csSig(c, k.key, 1, u, cx, cy, S, dir, fa, pal);
+    c.restore();
+    // ② 사선 빛 띠: 피크에서 발동 쪽 → 반대쪽으로 한 번 스침(가산 합성) + 가는 보조선
+    var u2 = u - 480, p = easeOut(u2 / 640), band = Math.sin(Math.PI * clamp(u2 / 700, 0, 1));
     if (band > 0.01) {
-      var bw = w * 0.2, bx = (dir > 0 ? -0.25 : 1.25) * w + (dir > 0 ? 1.5 : -1.5) * w * p, sk = h * 0.32 * dir;
+      var bw = w * 0.22, bx = (dir > 0 ? -0.25 : 1.25) * w + (dir > 0 ? 1.5 : -1.5) * w * p, sk = h * 0.32 * dir;
       c.save(); c.globalCompositeOperation = 'lighter';
       [[bw, 0.8, pal.hi], [bw * 0.12, 1, '#FFFFFF'], [bw * 0.05, 0.9, pal.main]].forEach(function (b, j) {
         var off = j === 2 ? bw * 0.5 * dir : 0, x0 = bx + off - b[0] / 2, g = c.createLinearGradient(x0, 0, x0 + b[0], 0);
@@ -1185,28 +1338,34 @@
       });
       c.restore();
     }
-    // 레터박스(얇게)
-    var bar = h * 0.07 * smooth(u / 120) * (1 - smooth((u - 760) / 140));
+    // 레터박스: 빌드업에 커지고 ③ 페이드에서 걷혀요
+    var bar = h * 0.1 * smooth(u / 440) * (1 - smooth((u - 1300) / 400));
     c.fillStyle = '#000'; c.fillRect(0, 0, w, bar); c.fillRect(0, h - bar, w, bar);
-    // 이름: 발동 쪽에서 닦여 나오는 와이프. 영문은 굵게 기울여서, 한글은 아래에 작게. 상자 없음.
-    var rv = easeOut(u / 360), fs = Math.min(h * 0.27, 110), tx = w * 0.5 + dir * w * 0.05 + dir * (1 - rv) * w * 0.08, ty = h * 0.5;
-    font(c, fs, 900); spaced(c, fs * 0.05);
-    var tw = c.measureText(en).width;
-    if (tw > w * 0.76) { fs *= w * 0.76 / tw; font(c, fs, 900); spaced(c, fs * 0.05); tw = c.measureText(en).width; }
-    c.save();
-    c.beginPath(); c.rect(dir > 0 ? 0 : w * (1 - rv), 0, w * rv, h); c.clip();
-    c.globalAlpha = env; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.transform(1, 0, -0.16, 1, 0.16 * ty, 0);
-    // 글자 빛: (v17) shadowBlur 대신 색 글자를 조금씩 비켜 가산 합성으로 두 번 깔고 흰 글자를 올려요(훨씬 가벼움).
-    c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = colorA(pal.main, 0.35 * env);
-    var gd = Math.max(1.5, fs * 0.04); c.fillText(en, tx - gd, ty); c.fillText(en, tx + gd, ty);
-    c.restore();
-    c.fillStyle = '#FFFFFF';
-    c.fillText(en, tx, ty);
-    c.fillStyle = colorA(pal.main, 0.95); c.fillRect(tx - tw / 2, ty + fs * 0.62, tw * rv, Math.max(2, fs * 0.04));
-    var kf = Math.max(11, fs * 0.38); font(c, kf, 700); spaced(c, kf * 0.32);
-    c.fillStyle = colorA(pal.hi, 0.95); c.fillText(ko, tx, ty + fs * 0.62 + kf * 1.3);
-    c.restore(); spaced(c, 0);
+    // 이름: 피크에서 쾅 하고 들어와(살짝 크게 → 제 크기) 발동 쪽에서 닦여 나와요. 영문은 굵게 기울여서, 한글은 아래에 작게. 상자 없음.
+    var nu = u - CS_PEAK + 40, rv = easeOut(nu / 340), na = smooth(nu / 110) * (1 - smooth((u - 1350) / 300));
+    if (na > 0.01) {
+      var fs = Math.min(h * 0.3, 124), tx = w * 0.5 + dir * w * 0.05 + dir * (1 - rv) * w * 0.1, ty = h * 0.5, sc = 1 + 0.16 * (1 - easeOut(nu / 280));
+      font(c, fs, 900); spaced(c, fs * 0.05);
+      var tw = c.measureText(en).width;
+      if (tw > w * 0.76) { fs *= w * 0.76 / tw; font(c, fs, 900); spaced(c, fs * 0.05); tw = c.measureText(en).width; }
+      c.save();
+      c.beginPath(); c.rect(dir > 0 ? 0 : w * (1 - rv), 0, w * rv, h); c.clip();
+      c.globalAlpha = na; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.translate(tx, ty); c.transform(1, 0, -0.16, 1, 0, 0); c.scale(sc, sc);
+      // 글자 빛(shadowBlur 대신 색 글자를 비켜 가산 합성으로 깔고 흰 글자를 올려요)
+      c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = colorA(pal.main, 0.4 * na);
+      var gd = Math.max(1.5, fs * 0.045); c.fillText(en, -gd, 0); c.fillText(en, gd, 0); c.fillStyle = colorA(pal.acc, 0.25 * na); c.fillText(en, 0, -gd * 1.5);
+      c.restore();
+      c.fillStyle = '#FFFFFF'; c.fillText(en, 0, 0);
+      // 빛줄: 글자 아래 굵은 선 + 양옆으로 길게 뻗는 가는 선
+      var ux = fs * 0.62, lw = Math.max(2, fs * 0.04);
+      c.fillStyle = colorA(pal.main, 0.95); c.fillRect(-tw / 2, ux, tw * rv, lw);
+      c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = colorA(pal.hi, 0.6 * na);
+      c.fillRect(-tw / 2 - w * 0.12 * rv, ux + lw * 0.2, tw + w * 0.24 * rv, 1); c.fillRect(-tw / 2 - w * 0.08 * rv, -fs * 0.62, tw + w * 0.16 * rv, 1); c.restore();
+      var kf = Math.max(11, fs * 0.38); font(c, kf, 700); spaced(c, kf * 0.32);
+      c.fillStyle = colorA(pal.hi, 0.95); c.fillText(ko, 0, ux + kf * 1.3);
+      c.restore(); spaced(c, 0);
+    }
     c.restore();
   };
 

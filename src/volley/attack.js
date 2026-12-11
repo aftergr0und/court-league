@@ -200,6 +200,18 @@ function spike(ctx, team, tossInfo, anchorMs) {
     skill = { key: 'zero_tempo', by: tossInfo.setter, blockMul: T.blockMul, oppReceivePenalty: T.oppReceivePenalty };
   }
 
+  // 특성: 코메트 스파이크(액티브, v19) - 속공이든 아니든 스파이크 직전에 발동하면 durationMs 동안 구간이 열려서,
+  // 구간 안의 모든 스파이크가 강타가 되고 구속·데미지가 커지며 상대 리시브·블로킹이 어려워져요. (스카이 스파이크처럼 높이 뛰지는 않아요)
+  if (!skill && kind === 'spike') {
+    const tc = Math.max(tossInfo.setMs != null ? tossInfo.setMs : 0, tossInfo.contactMs - 700);
+    if (skills.canUse(ctx, atker, 'comet_spike', tc)) skills.startWindow(ctx, atker, tc);
+    const C = skills.active(ctx, atker, 'comet_spike', tossInfo.contactMs);
+    if (C) {
+      typeKey = tossInfo.quick ? typeKey : 'spike_strong';
+      skill = { key: 'comet_spike', by: atker, speedMul: C.cometSpeedMul, dmgMul: C.cometDmgMul, blockMul: C.cometBlockMul, oppReceivePenalty: C.cometOppPenalty };
+    }
+  }
+
   const sigmaMul = (1 + (tossInfo.quick ? 0 : (1 - readiness) * 0.6)) * (tossInfo.quality === 'unstable' ? 1.3 : 1);
   // 스카이 스파이크: 타점이 jumpMul배 높아져요. 토스도 그 높이까지 올라가도록 다시 그려서 중계 화면이 어긋나지 않게 해요.
   const fromY = jumpY != null ? jumpY : cfg.heights.spike;

@@ -366,8 +366,8 @@
       bell(it + 0.03, N[8], 0.12, 1.2, 0.9);
     },
     // 제로 템포: 번개 같은 전기 '지직' + 날카로운 크랙
-    cs_zero_tempo: function (t) {
-      duck(t);
+    cs_zero_tempo: function (t0) {
+      duck(t0); airSwell(t0, 0.46, 0.16); var t = t0 + 0.5; // (v18) 빌드업 뒤 피크(약 0.52초)에 맞춰요
       [0, 0.035, 0.07, 0.13, 0.2, 0.24].forEach(function (d, i) { noise(t + d, 0.05, 0.5 - i * 0.05, 'highpass', 3500 + i * 700, 0.8, master); zing(t + d, 5200 - i * 450, 0.2); });
       var o = ctx.createOscillator(), lf = ctx.createOscillator(), lg = ctx.createGain(), g = ctx.createGain();
       o.type = 'square'; o.frequency.setValueAtTime(2600, t); o.frequency.exponentialRampToValueAtTime(180, t + 0.4);
@@ -379,13 +379,49 @@
       bell(t + 0.38, N[9], 0.1, 0.8, 0.8); fizz(t + 0.3, 6, 0.15, 0.4, 900);
     },
     // 절대 방어: 맑은 결정 차임 → 유리가 산산이 깨지는 소리
-    cs_absolute_guard: function (t) {
-      duck(t);
+    cs_absolute_guard: function (t0) {
+      duck(t0); airSwell(t0, 0.46, 0.14); var t = t0 + 0.28; // (v18) 크리스털 차임이 쌓이다 피크 즈음 깨져요
       [5, 7, 9, 10].forEach(function (k, i) { bell(t + i * 0.07, N[k], 0.15 - i * 0.015, 1.1, 0.9); });
       kick(t + 0.3, 0.7, true);
       smp(t + 0.32, 'shatter', 0.95, 1, { wet: 0.7 }); smp(t + 0.34, 'glass', 0.5, 1.1, { wet: 0.8 });
       noise(t + 0.32, 0.25, 0.4, 'highpass', 6000, 0.7, master);
       fizz(t + 0.34, 12, 0.2, 0.5, 900); bell(t + 0.45, N[10], 0.1, 1.3, 0.9);
+    },
+    // (v18) 오로라 토스: 반짝이는 상승 차임이 물결치다 피크에서 맑은 화음이 퍼짐
+    cs_aurora_set: function (t) {
+      duck(t); airSwell(t, 0.5, 0.18);
+      [3, 5, 7, 8, 9].forEach(function (k, i) { bell(t + i * 0.09, N[k], 0.1, 1.2, 0.95); });
+      var o = ctx.createOscillator(), lf = ctx.createOscillator(), lg = ctx.createGain(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(420, t); o.frequency.exponentialRampToValueAtTime(1300, t + 0.55);
+      lf.frequency.value = 7; lg.gain.value = 40; lf.connect(lg); lg.connect(o.frequency);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.1, t + 0.4); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+      o.connect(g); out(g, 1, 0.6); o.start(t); lf.start(t); o.stop(t + 1.15); lf.stop(t + 1.15);
+      var p = t + 0.52; kick(p, 0.6, true); chord(p, [2, 4, 7, 9, 10], 0.1, 1.8, 0.05); gliss(p + 0.05, 8, 0.08, 0.04, 4); fizz(p + 0.1, 8, 0.12, 0.6, 1500);
+    },
+    // (v18) 타이달 디그: 밀려오는 물결 소리 → 피크에서 첨벙 하는 묵직한 물 튐 + 물방울
+    cs_tidal_dig: function (t) {
+      duck(t);
+      var s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain();
+      s.buffer = noiseBuf; fl.type = 'bandpass'; fl.Q.value = 0.9; fl.frequency.setValueAtTime(300, t); fl.frequency.exponentialRampToValueAtTime(2200, t + 0.5); fl.frequency.exponentialRampToValueAtTime(500, t + 1.1);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.28, t + 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.15);
+      s.connect(fl); fl.connect(g); out(g, 1, 0.4); s.start(t); s.stop(t + 1.2);
+      var p = t + 0.5; kick(p, 0.9, true); cleanBoom(p, 0.8, false); smp(p, 'floor', 0.6, 0.8, { punch: 1 });
+      [0, 0.04, 0.09, 0.15, 0.22].forEach(function (d, i) { bubble(p + d, 500 + i * 160, 0.2, 1.6); });
+      bell(p + 0.03, N[4], 0.12, 1.2, 0.9); bell(p + 0.12, N[7], 0.1, 1.2, 0.9); fizz(p + 0.05, 8, 0.15, 0.5, 1200);
+    },
+    // (v18) 코메트 스파이크: 불타며 날아오는 하강 휘익 → 열기 어린 쾅 + 불똥
+    cs_comet_spike: function (t) {
+      duck(t);
+      var o = ctx.createOscillator(), g = ctx.createGain(), fl = ctx.createBiquadFilter();
+      o.type = 'sawtooth'; fl.type = 'lowpass'; fl.Q.value = 3;
+      o.frequency.setValueAtTime(1800, t + 0.3); o.frequency.exponentialRampToValueAtTime(90, t + 1.0);
+      fl.frequency.setValueAtTime(5000, t + 0.3); fl.frequency.exponentialRampToValueAtTime(300, t + 1.0);
+      g.gain.setValueAtTime(0.0001, t + 0.3); g.gain.exponentialRampToValueAtTime(0.14, t + 0.36); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.05);
+      o.connect(fl); fl.connect(g); out(g, 1, 0.3); o.start(t + 0.3); o.stop(t + 1.08);
+      airSwell(t, 0.5, 0.2); noise(t + 0.3, 0.7, 0.25, 'bandpass', 1400, 0.8, master);
+      var p = t + 0.54; kick(p, 1); kick(p + 0.01, 1, true); cleanBoom(p, 1, true);
+      smp(p, 'hit_spike', 0.95, 0.65, { punch: 1 }); smp(p, 'floor', 0.7, 0.7, { punch: 1 });
+      noise(p, 0.5, 0.35, 'lowpass', 1800, 0.7, master); fizz(p + 0.03, 14, 0.18, 0.7, 700); bell(p + 0.05, N[5], 0.1, 1.2, 0.9);
     },
 
     // ---- 특수 상황 ----

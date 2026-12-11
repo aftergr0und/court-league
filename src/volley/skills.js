@@ -33,6 +33,25 @@ function use(ctx, p, t, detail) {
   return ev;
 }
 
+// v19 지속형 액티브(오로라 토스·타이달 디그·코메트 스파이크): 발동하면 durationMs 동안 효과 구간이 열려요.
+// 쿨타임은 발동 시각부터 세요(cdMs). 구간 시작은 이벤트 'use', 끝은 미리 남기는 이벤트 phase 'off'(경기 종료 시 match.js가 당겨요).
+function startWindow(ctx, p, t, detail) {
+  const T = defOf(ctx, p);
+  const ev = use(ctx, p, t, Object.assign({ durationMs: T.durationMs }, detail || {}));
+  p.skill.since = t;
+  p.skill.until = t + T.durationMs;
+  ctx.emit({ type: 'skill', t: p.skill.until, key: p.trait, team: p.team, pid: p.id, label: T.label, step: T.step, phase: 'off' });
+  return ev;
+}
+
+// 이 선수가 key 지속형 액티브 구간 안에 있으면 그 특성 정의(T)를, 아니면 null.
+function active(ctx, p, key, t) {
+  if (!p || p.trait !== key || !p.skill || !(p.skill.until > 0)) return null;
+  const now = t == null ? ctx.t : t;
+  if (now < p.skill.since || now >= p.skill.until) return null;
+  return defOf(ctx, p);
+}
+
 // 버프 중인 특성 값(최후의 저항). 버프 중이 아니면 null. t를 모르면 ctx.t.
 function buff(ctx, p, key, t) {
   if (!p.skill || !(p.skill.until > 0)) return null;
@@ -59,4 +78,4 @@ function checkLastStand(ctx, p, hpBefore, tMs) {
   ctx.emit(Object.assign({ t: p.skill.until, phase: 'off' }, base));
 }
 
-module.exports = { eul, defOf, canUse, use, buff, checkLastStand };
+module.exports = { eul, defOf, canUse, use, startWindow, active, buff, checkLastStand };

@@ -187,9 +187,12 @@ function traitKeyOf(athlete) {
   if (!keys.length) return null;
   if (athlete.traitKey !== undefined) return athlete.traitKey && keys.includes(athlete.traitKey) ? athlete.traitKey : null;
   if (!athlete.id) return null;
+  // 해시 대체값은 v19 이전 특성만으로 고정해요(새 특성을 넣으면 예전 선수의 특성이 바뀌는 걸 막아요).
+  const oldKeys = keys.filter((k) => !T[k].addedIn);
+  if (!oldKeys.length) return null;
   let h = 2166136261;
   for (const ch of String(athlete.traitSeed || athlete.id)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
-  return keys[h % keys.length];
+  return oldKeys[h % oldKeys.length];
 }
 function traitOf(athlete) {
   const k = traitKeyOf(athlete);
