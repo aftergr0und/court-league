@@ -13,9 +13,7 @@
 //             시장·상점에서 산 선수와 방출한 선수 → 삭제하고 예전 시장 매물은 다시 '판매 중'으로
 const fs = require('fs');
 const path = require('path');
-const cfg = require('../src/config');
-const progression = require('../src/progression');
-const athletesLib = require('../src/athletes');
+const { resetLeague, clearReplays } = require('../src/reset');
 const { migrateToCurrent } = require('../src/migrate');
 
 const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'data', 'league.json'));
@@ -31,57 +29,14 @@ fs.copyFileSync(file, path.join(backup, path.basename(file)));
 const replayDir = path.join(dir, 'replays');
 if (fs.existsSync(replayDir)) fs.cpSync(replayDir, path.join(backup, 'replays'), { recursive: true });
 
-// 2) 시장·상점에서 산 선수와 그 매물(예전 시장 매물은 다시 '판매 중'으로, 상점 구매·방출한 선수는 전부 삭제)
-const market = Array.isArray(db.market) ? db.market : [];
-const boughtIds = new Set(market.map((l) => l.athleteId).filter(Boolean));
-for (const a of db.athletes) if (a.traitSeed || a.origin === 'shop') boughtIds.add(a.id);
-for (const l of market) {
-  if (l.status === 'sold') {
-    l.status = 'on_sale';
-    delete l.soldTo; delete l.soldAt; delete l.athleteId;
-    l.updatedAt = Date.now();
-  }
-}
+// 2) 초기화(규칙은 src/reset.js). 기본 선수를 못 찾으면 여기서 멈추고 파일은 그대로예요.
+const { summary } = resetLeague(db);
 
-// 3) 플레이어별 기본 선수 3명(계정을 만들 때 받은 선수: 시장에서 산 선수가 아니고, 포지션마다 가장 먼저 만들어진 선수)
-const POS = ['S', 'L', 'WS'];
-const keep = new Set();
-const report = [];
-for (const p of db.players) {
-  const mine = db.athletes
-    .filter((a) => (a.ownerId === p.id || a.releasedFrom === p.id) && !boughtIds.has(a.id)) // 덱에서 빠져 방출된 기본 선수도 되살려요
-    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-  const lineup = {};
-  for (const pos of POS) {
-    const a = mine.find((x) => x.position === pos);
-    if (!a) throw new Error(`${p.name}: 기본 ${pos} 선수를 찾지 못했어요. 초기화를 멈춥니다(파일은 바뀌지 않았어요).`);
-    a.level = progression.START_LEVEL; a.exp = 0;
-    // v15: 기본 선수는 C급 + 그 포지션 1스텝 특성(선수 ID 해시). 방출 표시는 지우고 다시 내 선수로.
-    a.grade = 'C'; a.traitKey = athletesLib.starterTraitKey(a.id, pos);
-    a.ownerId = p.id; delete a.releasedAt; delete a.releasedFrom;
-    keep.add(a.id);
-    lineup[pos] = a.id;
-  }
-  p.lineup = lineup;
-  p.ownedAthleteIds = [lineup.S, lineup.L, lineup.WS];
-  p.currency = cfg.ECONOMY.startCurrency;
-  delete p.tactic;
-  delete p.shop; // 상점 상태(새로고침 횟수·산 슬롯) 초기화
-  report.push(`${p.name}: 재화 ${p.currency}, 선수단 ${POS.map((k) => db.athletes.find((a) => a.id === lineup[k]).name).join(' / ')}`);
-}
-const removed = db.athletes.filter((a) => !keep.has(a.id)).map((a) => a.name);
-db.athletes = db.athletes.filter((a) => keep.has(a.id));
-
-// 4) 경기·거래 기록
-const nMatches = (db.matches || []).length, nTx = (db.transactions || []).length;
-db.matches = [];
-db.transactions = [];
-
-// 5) 저장(임시 파일에 쓰고 바꿔치기) 후 경기 영상 삭제(백업에는 남아 있음)
+// 3) 저장(임시 파일에 쓰고 바꿔치기) 후 경기 영상 삭제(백업에는 남아 있음)
 fs.writeFileSync(file + '.tmp', JSON.stringify(db, null, 2));
 fs.renameSync(file + '.tmp', file);
-if (fs.existsSync(replayDir)) for (const f of fs.readdirSync(replayDir)) if (f.endsWith('.json')) fs.unlinkSync(path.join(replayDir, f));
+clearReplays(replayDir);
 
 console.log('백업:', backup);
-console.log(`지운 경기 ${nMatches}개, 거래 내역 ${nTx}개, 시장에서 산 선수 ${removed.length}명(${removed.join(', ') || '-'})`);
-console.log(report.join('\n'));
+console.log(`지운 경기 ${summary.removedMatches}개, 거래 내역 ${summary.removedTx}개, 지운 선수 ${summary.removedAthletes.length}명(${summary.removedAthletes.join(', ') || '-'})`);
+console.log(summary.players.map((p) => `${p.name}: 재화 ${p.currency}, 선수단 ${p.lineup.join(' / ')}`).join('\n'));

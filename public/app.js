@@ -957,7 +957,43 @@ function loadTraits() {
       '<section class="card"><div class="arow"><h2 class="grow">선수 관리 (' + o.players.length + '명)</h2>' + cbtn('issue-pins-all', 'all', '선수 전원 임시 PIN 일괄 발급') + '</div>' + players + '</section>' +
       adminLegendsHtml() +
       '<section class="card"><h2>진행 중인 경기</h2>' + open + '</section>' +
-      '<section class="card"><h2>최근 끝난 경기 (정정)</h2>' + done + '</section>';
+      '<section class="card"><h2>최근 끝난 경기 (정정)</h2>' + done + '</section>' +
+      '<section class="card"><h2>위험 구역</h2>' +
+      '<p class="muted"><strong>남기는 것</strong>: 선수 계정(이름·PIN·자동 수락), 로그인 세션, 관리자 비밀번호, S급 캐릭터 풀, 예전 시장 매물 목록(팔린 매물은 다시 판매 중)<br>' +
+      '<strong>지우는 것</strong>: 모든 경기 기록과 영상, 재화 거래 내역, 상점·시장에서 산 선수, 관리자가 지급한 선수, 방출한 선수<br>' +
+      '<strong>되돌리는 것</strong>: 재화는 처음 지급액, 선수단은 기본 선수 3명(C급, 시작 레벨), 전술·상점 상태는 처음 상태</p>' +
+      '<p class="muted">되돌릴 수 없어요. 아래 버튼은 먼저 전체 백업 파일을 내려받은 다음 초기화를 진행해요.</p>' +
+      '<div class="arow"><span class="grow"><strong>리그 초기화 (계정만 남기기)</strong></span>' +
+      '<button type="button" class="btn small danger" data-act="reset-league">백업 받고 초기화</button></div></section>';
+  }
+  function downloadAdminBackup() {
+    return fetch('/api/admin/export', { headers: { 'x-admin-token': state.adminToken || '' } }).then(function (res) {
+      if (!res.ok) return res.json().catch(function () { return {}; }).then(function (j) { var err = new Error(j.error || '백업을 받지 못했어요.'); err.code = j.code; throw err; });
+      var cd = res.headers.get('Content-Disposition') || '';
+      var m = /filename="([^"]+)"/.exec(cd);
+      var fname = m ? m[1] : 'court-league-backup.json';
+      return res.blob().then(function (blob) {
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url; a.download = fname;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      });
+    });
+  }
+  function resetLeagueFlow() {
+    downloadAdminBackup().then(function () {
+      toast('백업 파일을 내려받았어요.');
+      var typed = window.prompt('정말 리그를 초기화할까요? 되돌릴 수 없어요.\n계속하려면 초기화 라고 입력하세요.');
+      if (typed == null) { toast('초기화를 취소했어요. (백업 파일만 받았어요)'); return null; }
+      if (typed.trim() !== '초기화') { toast('문구가 달라서 취소했어요.'); return null; }
+      return api('/api/admin/reset-league', { method: 'POST', admin: true, body: { confirm: '초기화' } }).then(function (r) {
+        var s = r.summary || {};
+        toast('초기화했어요. 경기 ' + s.removedMatches + '개, 거래 ' + s.removedTx + '개, 선수 ' + (s.removedAthletes || []).length + '명을 지웠어요. (계정 ' + (s.players || []).length + '개 유지)');
+        state.overview = null; state.adminDetail = {}; state.adminMarket = null;
+        return Promise.all([loadState(), state.me ? loadMe() : null]).then(function () { render(); });
+      });
+    }).catch(handleErr);
   }
   function loadOverview() {
     loadTraits().then(function () { return loadLegends(); });
@@ -1489,6 +1525,7 @@ if (act === 'lg-edit') { state.legendEdit = state.legendEdit === id ? null : id;
       return;
     }
     if (act === 'admin-logout') { state.adminToken = null; state.overview = null; render(); return; }
+    if (act === 'reset-league') { resetLeagueFlow(); return; }
     if (act === 'dismiss-pins') { state.issuedPins = null; renderAdmin(); return; }
     // 관리자: 두 번 눌러 실행
     if (act === 'toggle') { if (!isConfirmed(act, id)) return armConfirm(act, id); adminDo('/api/admin/players/' + encodeURIComponent(id), { active: b.dataset.active === '1' }, '바꿨어요.', 'PATCH'); return; }

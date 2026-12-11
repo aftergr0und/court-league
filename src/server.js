@@ -14,6 +14,7 @@ const economyLib = require('./economy');
 const progression = require('./progression');
 const marketLib = require('./market'); // 예전 공용 시장(읽기 전용 보관)
 const shopLib = require('./shop');
+const { resetLeague, clearReplays } = require('./reset');
 
 class HttpError extends Error {
   constructor(status, message, code) {
@@ -1069,8 +1070,40 @@ function createApp(opts = {}) {
     return { ok: true };
   });
 
+  // 관리자 백업: 현재 데이터 전체를 내려받기용 JSON으로(관리자 비밀번호 값은 db에 없지만, 혹시 있어도 뺍니다).
+  route('GET', '/api/admin/export', ({ req }) => {
+    requireAdmin(req);
+    const copy = Object.assign({}, db);
+    for (const k of Object.keys(copy)) if (/^admin/i.test(k)) delete copy[k];
+    const stamp = new Date(now()).toISOString().replace(/[:.]/g, '-');
+    return {
+      raw: true, status: 200, contentType: 'application/json; charset=utf-8',
+      headers: { 'Content-Disposition': `attachment; filename="court-league-backup-${stamp}.json"` },
+      body: JSON.stringify(copy, null, 2),
+    };
+  });
+
+  // 리그 초기화(계정만 남기기): 경기·거래·산/받은 선수를 지우고 기본 선수 3명으로 되돌려요. 되돌릴 수 없으니 먼저 백업을 받으세요.
+  route('POST', '/api/admin/reset-league', ({ req, body }) => {
+    requireAdmin(req);
+    if (body.confirm !== '초기화') throw bad('확인 문구로 "초기화"를 입력해 주세요.', 'bad_confirm');
+    let out;
+    try { out = resetLeague(db, { now }); } catch (e) { throw new HttpError(409, e.message, 'reset_failed'); }
+    resetReplays();
+    store.save();
+    return { ok: true, summary: out.summary };
+  });
+
+  function resetReplays() { try { clearReplays(replayDir); } catch (e) { console.error(e); } }
+
   /* ---------------- HTTP 처리 ---------------- */
   function send(res, status, obj) {
+    if (obj && obj.raw === true) {
+      const buf = Buffer.from(obj.body, 'utf8');
+      res.writeHead(obj.status || status, Object.assign({ 'Content-Type': obj.contentType, 'Cache-Control': 'no-store', 'Content-Length': buf.length }, obj.headers));
+      res.end(buf);
+      return;
+    }
     const body = JSON.stringify(obj);
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(body) });
     res.end(body);
