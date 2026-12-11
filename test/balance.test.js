@@ -175,3 +175,35 @@ test('오버패스: 리시브가 네트를 넘어가면 세터가 네트를 넘�
   }
   assert.ok(overpasses > 0, '오버패스가 실제로 처리되어야 함');
 });
+// v17: 스파이크 데미지는 공격력보다 구속의 영향을 더 크게 받고, 공격력이 높을수록 구속 편차가 커진다. 네트·타점 높이는 match_start에 실린다.
+test('v17: 스파이크 데미지 변동은 구속 배율이 대부분을 만들고(공격력 항은 작음), 공격력이 높을수록 평균 구속이 빠르다', () => {
+  assert.equal(bal.version, 17);
+  const D = bal.damage;
+  // 같은 구속이면 공격력 30 → 300 데미지 차이는 2배 미만, 같은 공격력에서 구속 50 → 110km/h 차이는 3배 이상
+  const lo = stamina.damageOf(bal, 30, 'spike_strong'), hi = stamina.damageOf(bal, 300, 'spike_strong');
+  assert.ok(hi / lo < 2, `공격력 항 배율 ${(hi / lo).toFixed(2)}`);
+  const slow = stamina.spikeDamageOf(bal, hi, 50 / 3.6).dmg, fast = stamina.spikeDamageOf(bal, hi, 110 / 3.6).dmg;
+  assert.ok(fast / slow > 3, `구속 배율 ${(fast / slow).toFixed(2)}`);
+  assert.ok(D.spikeSpeed.power >= 2);
+  const mean = (a) => {
+    let s = 0;
+    for (let seed = 1; seed <= 150; seed++) {
+      const ctx = newCtx(mk(100, 100, a), seed);
+      s += attack.launch(ctx, { by: ctx.teams[0].byPos.WS, from: { x: 9.6, y: bal.heights.spike }, tMs: 0, typeKey: 'spike_strong', kind: 'spike' }).launchSpeed;
+    }
+    return s / 150;
+  };
+  const m50 = mean(50), m100 = mean(100), m200 = mean(200);
+  assert.ok(m50 < m100 && m100 < m200, `${m50} ${m100} ${m200}`);
+  assert.ok((m200 - m50) * 3.6 >= 40, `공격력 50→200 평균 구속 차이 ${((m200 - m50) * 3.6).toFixed(0)}km/h`); // v16은 약 32km/h
+});
+
+test('v17: match_start에 네트 높이(2.9m)와 공이 닿는 높이·블로킹 손 높이가 실린다', () => {
+  const st = V.simulateMatch({ seed: 3, rosters: [V.defaultRoster(), V.defaultRoster()] }).events[0];
+  assert.equal(st.court.netHeight, 2.9);
+  assert.equal(st.heights.spike, 4.2);
+  assert.ok(st.heights.spike > st.court.netHeight + 1);
+  assert.ok(st.heights.set > 0 && st.heights.serveSpike > st.court.netHeight);
+  assert.deepEqual(st.block.reach, bal.block.reach);
+  assert.equal(st.skyJumpMul, 2);
+});

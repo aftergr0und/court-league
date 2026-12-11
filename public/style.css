@@ -172,6 +172,9 @@ tbody tr { border-top: 1px solid var(--line); }
 .alist li { display: grid; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
 .alist li:first-child { border-top: 0; }
 .alist li.off { opacity: 0.6; }
+.practice-row { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line, rgba(128,128,128,.25)); }
+.practice-row:first-child { border-top: 0; }
+.practice-row .grow { flex: 1 1 8rem; min-width: 0; }
 .arow { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
 .arow .grow { flex: 1 1 8rem; min-width: 0; }
 
@@ -460,6 +463,11 @@ details.rules { border: 0; border-radius: 18px; }
 .sk-chip { --c: var(--st3, #B07CFF); --p: 0deg; --fl: 0; position: relative; display: flex; align-items: center; gap: 5px; min-width: 0; height: 20px; padding: 0 2px 0 0; border-radius: 3px; background: none; box-shadow: 0 0 calc(var(--fl) * 10px) var(--c); font: 600 0.62rem var(--font-ui); letter-spacing: -0.01em; color: #9AA7BF; overflow: hidden; }
 .sk-chip.on .sk-t { font-size: 0.58rem; }
 .sk-chip.s4 { --c: var(--st4, #FF5A6E); }
+/* 패시브·스탯 특성: 쿨타임 없는 정적 칩(배지 + 이름만, 박스 없이 가볍게) */
+.sk-chip.pass { box-shadow: none; --p: 360deg; }
+.sk-chip.pass.s1 { --c: var(--st1, #8A918D); } .sk-chip.pass.s2 { --c: var(--st2, #2DD4C4); }
+.sk-chip.pass .sk-ic { background: conic-gradient(var(--c) 360deg, var(--c) 0); opacity: 0.6; }
+.sk-chip.pass .sk-n { color: #8E9AB2; font-weight: 500; }
 .sk-chip::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--c); opacity: calc(var(--fl) * 0.22); pointer-events: none; }
 .sk-ic { flex: none; width: 17px; height: 17px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--c) var(--p), rgba(255,255,255,0.13) 0); }
 .sk-ic b { width: 13px; height: 13px; border-radius: 50%; background: #0D1424; color: var(--c); font: 700 0.58rem/13px var(--font-ui); text-align: center; }

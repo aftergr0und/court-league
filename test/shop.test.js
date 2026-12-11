@@ -62,13 +62,13 @@ test('상점 슬롯: 0·1·2번은 S/L/WS 고정, 3~5번은 포지션이 골고�
   assert.deepEqual([...seen].sort(), ['L', 'S', 'WS']);
 });
 
-test('등급 확률: 대량으로 만들면 C50/B32/A15/S3에 가깝고, D급은 절대 나오지 않는다', () => {
+test('등급 확률: 대량으로 만들면 C45/B32/A20/S3에 가깝고, D급은 절대 나오지 않는다', () => {
   const n = 20000;
   const cnt = { C: 0, B: 0, A: 0, S: 0, D: 0 };
   for (let i = 0; i < n; i++) cnt[gen('user' + (i % 97), i, 0, i % SH.slots).grade] += 1;
   assert.equal(cnt.D, 0);
   const near = (g, p) => assert.ok(Math.abs(cnt[g] / n - p) < 0.015, `${g} 비율 ${cnt[g] / n}`);
-  near('C', 0.5); near('B', 0.32); near('A', 0.15); near('S', 0.03);
+  near('C', 0.45); near('B', 0.32); near('A', 0.2); near('S', 0.03);
 });
 
 test('S급: 그 포지션의 활성 캐릭터 풀에서만 나오고, 이미 가졌거나 풀이 비면 A급으로 대신한다', () => {

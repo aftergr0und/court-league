@@ -99,15 +99,15 @@ test('경기 흐름: 신청 → PIN 입장 → 시작한 사람이 결과 입력
     // 시작한 사람이 입력
     const done = await t.call('POST', `/api/matches/${mv.id}/result`, { token: ta, body: { winnerId: A.id } });
     assert.equal(done.status, 200);
-    assert.equal(done.json.delta, 16);
-    assert.equal(done.json.you.rating, cfg.START_RATING + 16);
+    assert.equal(done.json.delta, cfg.K_FACTOR / 2);
+    assert.equal(done.json.you.rating, cfg.START_RATING + cfg.K_FACTOR / 2);
     assert.equal((await t.call('POST', `/api/matches/${mv.id}/result`, { token: ta, body: { winnerId: B.id } })).status, 409, '이중 입력 불가');
 
     // 순위와 전적
     const state = (await t.call('GET', '/api/state')).json;
     const byName = Object.fromEntries(state.ranking.map((r) => [r.name, r]));
-    assert.equal(byName['에이'].rating, cfg.START_RATING + 16);
-    assert.equal(byName['비'].rating, cfg.START_RATING - 16);
+    assert.equal(byName['에이'].rating, cfg.START_RATING + cfg.K_FACTOR / 2);
+    assert.equal(byName['비'].rating, cfg.START_RATING - cfg.K_FACTOR / 2);
     assert.equal(byName['에이'].rank, 1);
     assert.equal(byName['씨'].rank, null);
     assert.equal(state.leaderProgress.name, '에이');
@@ -116,14 +116,14 @@ test('경기 흐름: 신청 → PIN 입장 → 시작한 사람이 결과 입력
     const prof = (await t.call('GET', `/api/players/${B.id}`)).json;
     assert.equal(prof.l, 1);
     assert.equal(prof.matches[0].opponentName, '에이');
-    assert.equal(prof.matches[0].delta, -16);
+    assert.equal(prof.matches[0].delta, -cfg.K_FACTOR / 2);
 
     // 방금 결과가 양쪽에게 보인다
     const meA2 = (await t.call('GET', '/api/me', { token: ta })).json;
     const meB2 = (await t.call('GET', '/api/me', { token: tb })).json;
     assert.equal(meA2.lastResult.won, true);
     assert.equal(meB2.lastResult.won, false);
-    assert.equal(meB2.lastResult.delta, -16);
+    assert.equal(meB2.lastResult.delta, -cfg.K_FACTOR / 2);
     assert.equal(meA2.open.length, 0);
   } finally { await t.close(); }
 });
@@ -201,8 +201,8 @@ test('관리자 정정: 승자 변경과 무효 처리가 순위에 바로 반�
     assert.equal((await t.call('POST', `/api/admin/matches/${m.id}/winner`, { body: { winnerId: B.id } })).status, 401);
     assert.equal((await t.call('POST', `/api/admin/matches/${m.id}/winner`, { admin, body: { winnerId: B.id } })).status, 200);
     let s = (await t.call('GET', '/api/state')).json;
-    assert.equal(s.ranking.find((r) => r.name === '비').rating, cfg.START_RATING + 16);
-    assert.equal(s.ranking.find((r) => r.name === '에이').rating, cfg.START_RATING - 16);
+    assert.equal(s.ranking.find((r) => r.name === '비').rating, cfg.START_RATING + cfg.K_FACTOR / 2);
+    assert.equal(s.ranking.find((r) => r.name === '에이').rating, cfg.START_RATING - cfg.K_FACTOR / 2);
 
     assert.equal((await t.call('POST', `/api/admin/matches/${m.id}/void`, { admin })).status, 200);
     s = (await t.call('GET', '/api/state')).json;

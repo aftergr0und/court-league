@@ -248,9 +248,28 @@
             : '<button type="button" class="btn primary" data-act="create">신청하고 PIN 만들기</button>' +
               '<p class="muted" style="font-size:.85rem">만들어진 PIN을 상대에게 직접 알려 주세요. 상대가 PIN을 입력하면 경기가 시작돼요. "자동 수락" 상대는 PIN 없이 바로 입장해서 곧바로 경기를 시작할 수 있어요.</p>')
         : '<p class="muted">신청할 수 있는 다른 선수가 아직 없어요.</p>') +
-      '</section><div id="open-area" style="display:grid;gap:14px"></div>';
+      '</section><section class="card" id="practice-area"><h2>연습 경기</h2><p class="muted">혼자서도 할 수 있어요. 점수·재화는 그대로고, 경험치와 노력(절반)만 받아요.</p><div id="practice-list" class="practice-list"></div></section>' +
+      '<div id="open-area" style="display:grid;gap:14px"></div>';
     state.openSig = '';
     updateMatchParts();
+    loadPractice();
+  }
+
+  // 연습 상대 5팀 목록(고정이라 한 번만 불러와요)
+  function practiceHtml(p) {
+    var gp = (state.practice && state.practice.effort) || {};
+    return p.teams.map(function (t) {
+      var tr = ['S', 'L', 'WS'].map(function (pos) { var x = t.members[pos]; return x && x.trait ? x.trait.label : ''; }).filter(Boolean);
+      return '<div class="practice-row"><div class="grow"><strong>' + esc(t.name) + '</strong> ' + gradeBadge(t.grade) + ' <span class="muted">Lv ' + t.level + ' · ' + esc(t.label) + ' · 종합 ' + t.ovr.team + '</span>' +
+        '<div class="muted" style="font-size:.85rem">' + esc(t.desc) + (tr.length ? ' 특성: ' + esc(tr.join(', ')) : '') + '</div></div>' +
+        '<button type="button" class="btn small" data-act="practice" data-id="' + esc(t.id) + '">도전</button></div>';
+    }).join('') + '<p class="muted" style="font-size:.8rem">노력 보상: 승리 ' + (gp.win || 0) + ' · 패배 ' + (gp.loss || 0) + '</p>';
+  }
+  function loadPractice() {
+    var box = $('#practice-list');
+    if (!box) return;
+    if (state.practice) { box.innerHTML = practiceHtml(state.practice); return; }
+    api('/api/practice').then(function (p) { state.practice = p; var b2 = $('#practice-list'); if (b2) b2.innerHTML = practiceHtml(p); }).catch(handleErr);
   }
 
   function openCard(m) {
@@ -267,7 +286,7 @@
     var teamTag = '<span class="team-chip" style="background:' + myTeam.c + ';color:' + myTeam.ink + '">' + esc(myTeam.label) + ' 팀</span>';
     if (m.status === 'playing' && m.sim) {
       var started = m.sim.startAt <= Date.now() + (state.clockOffset || 0);
-      return '<article class="card"><div class="om-head"><span class="chip">' + (started ? '경기 중' : '곧 시작') + '</span><strong>상대: ' + other + '</strong>' + teamTag + '</div>' +
+      return '<article class="card"><div class="om-head"><span class="chip">' + (m.practice ? '연습 · ' : '') + (started ? '경기 중' : '곧 시작') + '</span><strong>상대: ' + other + '</strong>' + teamTag + '</div>' +
         '<p class="muted">경기는 서버가 진행해요. 끝나면 점수가 반영돼요.</p>' +
         '<div class="acts"><a class="btn primary" href="#watch=' + id + '">경기 보기</a></div></article>';
     }
@@ -1095,7 +1114,12 @@ function loadTraits() {
     }
     // 액티브(및 쿨타임 있는 패시브) 스킬 칩: 단계 배지(고리가 쿨타임 진행) + 이름 + 남은 시간/READY. 칸은 항상 만들고 값은 재생 시각으로 채워요.
     function skChipHtml(p) {
-      var inf = p.trait && rp.skillInfo(p.id); if (!inf) return '';
+      if (!p.trait) return '';
+      var inf = rp.skillInfo(p.id);
+      if (!inf) { // 패시브·스탯 특성: 쿨타임 없이 단계 배지 + 이름만 정적으로 표시(id 없음 → paintSkills 대상 아님)
+        var T = p.trait, tk = T.kind === 'stat' ? '스탯' : '패시브';
+        return '<div class="sk-chip pass s' + T.step + '" title="' + esc(T.label) + ' · ' + tk + '"><i class="sk-ic"><b>' + (STEP_CH[T.step] || T.step) + '</b></i><span class="sk-n">' + esc(T.label) + '</span></div>';
+      }
       var cdTxt = Math.round(inf.cd / 1000) + '초';
       return '<div class="sk-chip s' + inf.step + ' cd" id="sk-' + p.id + '" title="' + esc(inf.label) + ' · ' + (inf.kind === 'active' ? '액티브' : '패시브') + ' · 쿨타임 ' + cdTxt + '">' +
         '<i class="sk-ic"><b>' + (STEP_CH[inf.step] || inf.step) + '</b></i><span class="sk-n">' + esc(inf.label) + '</span><span class="sk-t"></span></div>';
@@ -1163,7 +1187,13 @@ function loadTraits() {
     function frame(now) {
       if (w.dead) return;
       var dt = Math.min(200, now - last); last = now;
-      if (w.mode === 'live') {
+      // (v17) 4스텝 컷신: 재생 시계 자체를 rp.csLen(ms) 동안 멈춰요. 예전엔 그리는 시각만 붙잡았다가 빨리 따라잡아서
+      // 컷신 직후 경기가 건너뛰듯 보였어요. 탐색(seek)으로 넘어간 컷신은 멈추지 않아요(이 프레임에서 시계가 흘러 지나친 것만).
+      var t0 = w.t;
+      if (w.csHold && now - w.csHold.start >= (rp.csLen || 900)) w.csHold = null;
+      if (w.csHold) {
+        if (w.mode === 'live') w.liveT = w.t; // 멈춘 만큼 실시간보다 늦어져요(마지막 득점 슬로우와 같음)
+      } else if (w.mode === 'live') {
         // 실시간: 서버 시계를 따라가요. 스매시의 히트스탑은 시계를 늦추지 않고 '그리는 시각'만 잠깐 붙잡아요(rp.displayT, 아래 stateAt).
         // 경기를 끝내는 마지막 득점 직전만 슬로우 모션이라, 그 구간에서만 실제 경기보다 조금 늦어져요(경기 결과·점수 반영에는 영향 없음).
         // 탭을 내려 두는 등으로 15초 넘게 밀리면 실제 시각으로 바로 맞춥니다.
@@ -1177,10 +1207,14 @@ function loadTraits() {
         var sk = $('#w-seek');
         if (sk && now - seekPaint > 250 && document.activeElement !== sk) { sk.value = Math.round(w.t); seekPaint = now; }
       }
+      if (!w.csHold && rp.cutsceneCross && t0 != null && w.t > t0 && w.t - t0 < 1000) {
+        var csx = rp.cutsceneCross(t0, w.t);
+        if (csx) { w.t = csx.t; if (w.mode === 'live') w.liveT = csx.t; w.csHold = { c: csx, start: now }; }
+      }
       if (window.CourtSfx) CourtSfx.tick(rp, w.sfxT, w.t); // 효과음(지난 프레임 이후 장면)
       w.sfxT = w.t;
       var st = rp.stateAt(rp.displayT(w.t)); // 히트스탑: 임팩트 순간 화면 시각만 잠깐 멈춤(w.t는 그대로 흘러 서버 시각과 어긋나지 않아요)
-      rend.draw(st, w.t); // w.t: 4스텝 컷신은 서버 시각 기준이라 코트 화면이 멈춰 있는 동안에도 흘러요
+      rend.draw(st, w.csHold ? { c: w.csHold.c, u: now - w.csHold.start } : null); // 4스텝 컷신은 멈춘 동안 실제 시간으로 진행
       paintHud(st);
       if (w.t >= rp.durationMs && !w.resultShown) showResult();
       requestAnimationFrame(frame);
@@ -1277,13 +1311,14 @@ function loadTraits() {
         '<p class="elo" id="w-elo">' + (realOver ? '점수를 반영하는 중…' : '실제 경기는 아직 진행 중이에요. 점수는 경기가 끝나면 반영돼요.') + '</p></section>' +
         '<div class="acts">' +
         // 내가 뛴 경기면 같은 상대에게 바로 다시 신청할 수 있어요.
-        (state.me && (state.me.id === M.aId || state.me.id === M.bId) ? '<a class="btn primary" href="#match=' + encodeURIComponent(state.me.id === M.aId ? M.bId : M.aId) + '">같은 상대와 다시 경기</a>' : '') +
+        (M.practice ? (mine ? '<button type="button" class="btn primary" data-act="practice" data-id="' + esc(M.practice) + '">같은 연습 상대와 다시</button>' : '') :
+          state.me && (state.me.id === M.aId || state.me.id === M.bId) ? '<a class="btn primary" href="#match=' + encodeURIComponent(state.me.id === M.aId ? M.bId : M.aId) + '">같은 상대와 다시 경기</a>' : '') +
         '<a class="btn" href="#ranking">순위 보기</a><a class="btn" href="#match">경기 화면으로</a></div>';
       if (realOver) {
         loadState().then(function () {
           var rec = state.data && state.data.recent.filter(function (x) { return x.id === M.id; })[0];
           var el = $('#w-elo');
-          if (el) el.textContent = rec ? rec.winnerName + ' +' + rec.delta + '점 · ' + rec.loserName + ' -' + rec.delta + '점 (ELO)' : '점수가 반영됐어요.';
+          if (el) el.textContent = M.practice ? '연습 경기 · ELO는 그대로예요' : rec ?rec.winnerName + ' +' + rec.delta + '점 · ' + rec.loserName + ' -' + rec.delta + '점 (ELO)' : '점수가 반영됐어요.';
           if (state.me) loadMe();
         });
         if (state.me && (state.me.id === M.aId || state.me.id === M.bId)) {
@@ -1310,7 +1345,7 @@ function loadTraits() {
         '<p class="lastres"><strong>' + (sm.won ? '승리' : '패배') + '</strong> · ' + sm.score[0] + ' : ' + sm.score[1] + ' (vs ' + esc(sm.opponentName) + ')</p>' +
         '<div class="me-stats">' +
         (sm.elo ? '<span><small>ELO</small><b class="dl ' + (sm.elo.delta >= 0 ? 'pos' : 'neg') + '">' + signed(sm.elo.delta) + '</b> <em class="muted">→ ' + sm.elo.ratingAfter + '</em></span>' : '') +
-        '<span><small>획득 재화</small><b class="money">+' + sm.reward + '</b></span>' +
+        (sm.practice ? '' : '<span><small>획득 재화</small><b class="money">+' + sm.reward + '</b></span>') +
         (effGain(sm) ? '<span><small>획득 노력</small><b class="eff">+' + effGain(sm) + '</b></span>' : '') + '</div>' +
         (sm.mvp ? '<p class="muted" style="font-size:.9rem">🏅 경기 MVP: <strong style="color:var(--fg)">' + esc(sm.mvp.name || sm.mvp.pos) + '</strong> (' + esc(sm.mvp.pos) + ', 기여도 ' + sm.mvp.contrib + ')' + (sm.mvp.mine ? ' · 우리 팀!' : '') + '</p>' : '') +
         (rows ? '<div class="tbl"><table class="mk-tbl"><thead><tr><th>포지션</th><th style="text-align:left">선수</th><th>기여도</th><th>경험치</th><th>레벨</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '') +
@@ -1321,17 +1356,17 @@ function loadTraits() {
 
   function watchSeek(v) {
     var w = state.watch; if (!w || w.mode !== 'replay') return;
-    w.t = v;
+    w.csHold = null; w.t = v;
     if (w.t < w.rp.durationMs) w.clearResult();
   }
   function watchAction(act, b) {
     var w = state.watch; if (!w) return;
     if (act === 'w-sfx') { if (window.CourtSfx) CourtSfx.toggle(); w.refreshCtl(); return; }
     if (act === 'w-skip' && !state.adminToken) return;
-    if (act === 'w-skip') { w.mode = 'replay'; w.playing = false; w.t = w.rp.durationMs; w.refreshCtl(); return; }
-    if (act === 'w-live') { w.mode = 'live'; w.clearResult(); w.refreshCtl(); return; }
+    if (act === 'w-skip') { w.csHold = null; w.mode = 'replay'; w.playing = false; w.t = w.rp.durationMs; w.refreshCtl(); return; }
+    if (act === 'w-live') { w.csHold = null; w.mode = 'live'; w.clearResult(); w.refreshCtl(); return; }
     if (act === 'w-play') { if (w.t >= w.rp.durationMs) { w.t = 0; w.clearResult(); } w.playing = !w.playing; w.refreshCtl(); return; }
-    if (act === 'w-restart') { w.t = 0; w.playing = true; w.clearResult(); w.refreshCtl(); return; }
+    if (act === 'w-restart') { w.csHold = null; w.t = 0; w.playing = true; w.clearResult(); w.refreshCtl(); return; }
     if (act === 'w-speed') { w.speed = Number(b.dataset.v) || 1; lsSet('court-speed', String(w.speed)); w.refreshCtl(); return; }
     if (act === 'w-view' && w.rend) {
       // 지금 확대 중이면 전체 코트로, 아니면 확대로. 선택은 기억해 둬요.
@@ -1562,6 +1597,14 @@ if (act === 'lg-edit') { state.legendEdit = state.legendEdit === id ? null : id;
         toast('PIN을 만들었어요. 상대에게 알려 주세요.');
         state.meInfo = null; return loadMe();
       }).then(function () { state.openSig = ''; updateMatchParts(); }).catch(handleErr).then(function () { b.disabled = false; });
+      return;
+    }
+    if (act === 'practice') {
+      b.disabled = true;
+      api('/api/practice', { method: 'POST', body: { teamId: id } }).then(function (r) {
+        state.autoWatched[r.match.id] = true; state.meInfo = null;
+        location.hash = '#watch=' + encodeURIComponent(r.match.id);
+      }).catch(function (err) { b.disabled = false; handleErr(err); });
       return;
     }
     if (act === 'cancel' || act === 'decline') {

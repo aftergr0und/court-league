@@ -10,8 +10,14 @@ function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
 function lerp(a, b, f) { return a + (b - a) * f; }
 
 // DAMAGE = damage.base + damage.perAttack × 공격력 × 공격 종류 보정 (수치는 balance.js)
+// v17: 스파이크(spike_*)는 공격력 항을 작게 두는 별도 기본값(damage.spikeBase / spikePerAttack)을 써요.
+//   스파이크 데미지는 거의 구속 배율(spikeDamageOf)로 정해지고, 공격력은 주로 구속(launch)을 통해 영향을 줘요.
 function damageOf(cfg, attack, typeKey) {
-  return cfg.damage.base + cfg.damage.perAttack * attack * cfg.damage.types[typeKey];
+  const D = cfg.damage;
+  if (D.spikePerAttack != null && typeof typeKey === 'string' && typeKey.indexOf('spike_') === 0) {
+    return D.spikeBase + D.spikePerAttack * attack * D.types[typeKey];
+  }
+  return D.base + D.perAttack * attack * D.types[typeKey];
 }
 
 // 스파이크 구속 기반 데미지(윙스파이커 스파이크 전용). baseDmg는 damageOf로 구한 기본 데미지, speed는 발사 구속(m/s).

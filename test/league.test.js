@@ -12,11 +12,11 @@ const M = (id, a, b, winnerId, at) => ({ id, a, b, winnerId, status: 'done', fin
 const rowOf = (lg, id) => lg.ranking.find((r) => r.playerId === id);
 
 test('ELO: 같은 점수끼리는 K의 절반을 주고받는다', () => {
-  assert.equal(eloDelta(1000, 1000), 16);
+  assert.equal(eloDelta(1000, 1000), cfg.K_FACTOR / 2);
 });
 
 test('ELO: 약자가 이기면 많이, 강자가 이기면 적게, 그래도 최소 1점', () => {
-  assert.equal(eloDelta(1000, 1400), 29);
+  assert.equal(eloDelta(1000, 1400), 87); // K=96
   assert.equal(eloDelta(2000, 1000), 1);
   assert.ok(eloDelta(1000, 1400) > eloDelta(1400, 1000));
 });
@@ -40,15 +40,15 @@ test('티어 경계값', () => {
   assert.equal(nextTierOf(1250), null);
 });
 
-test('한 경기: 승자 +16, 패자 -16, 순위와 승패가 반영된다', () => {
+test('한 경기: 승자 +K/2, 패자 -K/2, 순위와 승패가 반영된다', () => {
   const lg = computeLeague({ players: [P('a', '가'), P('b', '나'), P('c', '다')], matches: [M('m1', 'a', 'b', 'a', T0)], now: T0 });
-  assert.equal(rowOf(lg, 'a').rating, cfg.START_RATING + 16);
-  assert.equal(rowOf(lg, 'b').rating, cfg.START_RATING - 16);
+  assert.equal(rowOf(lg, 'a').rating, cfg.START_RATING + cfg.K_FACTOR / 2);
+  assert.equal(rowOf(lg, 'b').rating, cfg.START_RATING - cfg.K_FACTOR / 2);
   assert.deepEqual(lg.ranking.map((r) => r.playerId), ['a', 'b', 'c'], '경기를 치른 선수가 먼저, 미참가자는 맨 아래');
   assert.equal(rowOf(lg, 'a').rank, 1);
   assert.equal(rowOf(lg, 'b').rank, 2);
   assert.equal(rowOf(lg, 'c').rank, null, '경기 없는 선수는 순위 없음');
-  assert.equal(lg.perMatch.get('m1').delta, 16);
+  assert.equal(lg.perMatch.get('m1').delta, cfg.K_FACTOR / 2);
 });
 
 test('점수는 늘 합이 보존된다(제로섬)', () => {
@@ -83,12 +83,12 @@ test('관리자가 승자를 바꾸면 이후 점수가 모두 다시 계산된�
   const players = [P('a', '가'), P('b', '나')];
   const base = [M('m1', 'a', 'b', 'a', T0), M('m2', 'a', 'b', 'a', T0 + 1000)];
   const before = computeLeague({ players, matches: base, now: T0 + 2000 });
-  assert.equal(rowOf(before, 'a').rating, cfg.START_RATING + 16 + 15);
+  assert.equal(rowOf(before, 'a').rating, cfg.START_RATING + 48 + 35);
   const flipped = [{ ...base[0], winnerId: 'b' }, base[1]];
   const after = computeLeague({ players, matches: flipped, now: T0 + 2000 });
-  // 첫 경기를 B 승으로 정정: B 1016, A 984. 둘째 경기는 약자 A가 이겨 +17: A 1001, B 999
-  assert.equal(rowOf(after, 'a').rating, cfg.START_RATING + 1);
-  assert.equal(rowOf(after, 'b').rating, cfg.START_RATING - 1);
+  // 첫 경기를 B 승으로 정정(K=96): B 548, A 452. 둘째 경기는 약자 A가 이겨 +61: A 513, B 487
+  assert.equal(rowOf(after, 'a').rating, cfg.START_RATING + 13);
+  assert.equal(rowOf(after, 'b').rating, cfg.START_RATING - 13);
   assert.equal(after.leader.id, 'a');
 });
 

@@ -14,6 +14,7 @@ const economyLib = require('./economy');
 const progression = require('./progression');
 const marketLib = require('./market'); // 예전 공용 시장(읽기 전용 보관)
 const shopLib = require('./shop');
+const practiceLib = require('./practice'); // 연습 상대(고정 임시 팀 5개)
 const { resetLeague, clearReplays } = require('./reset');
 
 class HttpError extends Error {
@@ -71,7 +72,10 @@ function createApp(opts = {}) {
   const pinFailures = new Map(); // 사용자ID -> { n, reset } (로그인 PIN 시도 제한)
 
   const findPlayer = (id) => db.players.find((p) => p.id === id);
-  const nameOf = (id) => (findPlayer(id) ? findPlayer(id).name : '(알 수 없음)');
+  const nameOf = (id) => {
+    if (practiceLib.isBotId(id)) { const t = practiceLib.teamOfBot(id); return t ? t.name : '연습 상대'; }
+    return findPlayer(id) ? findPlayer(id).name : '(알 수 없음)';
+  };
   const kindOf = (m) => m.kind || 'manual'; // kind가 없는 예전 경기는 직접 입력 방식
   const findAthlete = (id) => db.athletes.find((a) => a.id === id);
   if (!Array.isArray(db.market)) db.market = [];
@@ -81,6 +85,7 @@ function createApp(opts = {}) {
   // 사용자의 S/L/WS 선수단을 엔진이 바로 쓰는 로스터({defense,speed,attack,penetration})로 바꿉니다.
   // 선수단이 아직 없거나(비정상 상태) 선수를 못 찾으면 기본 능력치로 대신합니다.
   const rosterOf = (userId) => {
+    if (practiceLib.isBotId(userId)) { const t = practiceLib.teamOfBot(userId); return t ? t.roster : volley.defaultRoster(); }
     const p = findPlayer(userId);
     if (!p || !p.lineup) return volley.defaultRoster();
     const byPos = {};
@@ -93,6 +98,7 @@ function createApp(opts = {}) {
 
   // 출전 선수들의 특성({ S: 키, L: 키, WS: 키 }). 선수단이 없으면 특성 없음.
   const traitsOfUser = (userId) => {
+    if (practiceLib.isBotId(userId)) { const t = practiceLib.teamOfBot(userId); return t ? Object.assign({}, t.traits) : {}; }
     const p = findPlayer(userId);
     const byPos = {};
     for (const pos of athletesLib.POSITIONS) byPos[pos] = p && p.lineup && p.lineup[pos] ? findAthlete(p.lineup[pos]) : null;
@@ -100,12 +106,14 @@ function createApp(opts = {}) {
   };
   // 출전 윙스파이커의 성격 키(v11). 선수단이 없으면 null(예전 속공 규칙).
   const styleOfUser = (userId) => {
+    if (practiceLib.isBotId(userId)) { const t = practiceLib.teamOfBot(userId); return t ? t.style : null; }
     const p = findPlayer(userId);
     return p && p.lineup && p.lineup.WS ? athletesLib.styleKeyOf(findAthlete(p.lineup.WS)) : null;
   };
 
   // 팀 전술(감독이 고름). 저장값이 없거나 모르는 값이면 'balanced'.
   const tacticOfUser = (userId) => {
+    if (practiceLib.isBotId(userId)) { const t = practiceLib.teamOfBot(userId); return t ? t.tactic : 'balanced'; }
     const p = findPlayer(userId);
     return p && volley.TACTICS.includes(p.tactic) ? p.tactic : 'balanced';
   };
@@ -156,6 +164,15 @@ function createApp(opts = {}) {
   function applyMatchEconomy(m) {
     if (m.econApplied) return;
     if (kindOf(m) !== 'volley' || !m.sim || !m.sim.eloSnapshot || !m.winnerId) { m.econApplied = true; return; }
+    if (m.practice) { // 연습 경기: 재화 없음, 내 쪽 노력만 절반 비율로
+      const me = findPlayer(m.a);
+      if (me) {
+        const won = m.winnerId === m.a;
+        recordTx(me, { unit: 'effort', amount: won ? cfg.EFFORT.practiceWin : cfg.EFFORT.practiceLoss, kind: 'match_effort', matchId: m.id, note: won ? '연습 경기 승리 노력' : '연습 경기 패배 노력' });
+      }
+      m.econApplied = true;
+      return;
+    }
     const pa = findPlayer(m.a), pb = findPlayer(m.b);
     if (!pa || !pb) { m.econApplied = true; return; }
     const sets = m.sim.sets || [];
@@ -320,7 +337,7 @@ function createApp(opts = {}) {
     const v = {
       id: m.id, role, status: m.status, otherId, otherName: nameOf(otherId),
       createdAt: m.createdAt, joinedAt: m.joinedAt || null,
-      kind: kindOf(m),
+      kind: kindOf(m), practice: m.practice || null,
       expiresAt: m.status === 'waiting' ? m.createdAt + cfg.WAITING_TTL_MS : m.sim ? m.sim.endsAt : (m.joinedAt || m.createdAt) + cfg.PLAYING_TTL_MS,
       // 승자는 경기가 끝나기 전에는 내려 주지 않습니다.
       sim: m.sim ? { startAt: m.sim.startAt, endsAt: m.sim.endsAt, durationMs: m.sim.durationMs } : null,
@@ -365,7 +382,7 @@ function createApp(opts = {}) {
       },
       volley: { stats: volley.balance.stats, positions: volley.POSITIONS, hp: volley.balance.hp, setPoints: volley.balance.rules.setPoints, defaultRoster: volley.defaultRoster() },
       live: db.matches.filter((m) => m.status === 'playing' && m.sim && now() < m.sim.endsAt)
-        .map((m) => ({ id: m.id, aName: nameOf(m.a), bName: nameOf(m.b), startAt: m.sim.startAt, endsAt: m.sim.endsAt })),
+        .map((m) => ({ id: m.id, aName: nameOf(m.a), bName: nameOf(m.b), startAt: m.sim.startAt, endsAt: m.sim.endsAt, practice: m.practice || undefined })),
       players: db.players.filter((p) => p.active).map((p) => (p.autoAccept ? { id: p.id, name: p.name, autoAccept: true } : { id: p.id, name: p.name })),
       ranking: lg.ranking.map((r) => Object.assign({}, r, { ovr: athletesLib.teamOvr(rosterOf(r.playerId)).team })), // ovr: 팀 종합 능력치(출전 3명 평균)
       champion: withName(lg.champion),
@@ -625,6 +642,26 @@ function createApp(opts = {}) {
     return { match: matchView(m, me.id) };
   });
 
+  // 연습 경기(혼자 하기): 고정 임시 팀과 바로 경기를 시작해요. ELO·재화는 그대로, 경험치와 절반의 노력만 받아요.
+  route('GET', '/api/practice', ({ req }) => {
+    requirePlayer(req);
+    return { teams: practiceLib.list(), effort: { win: cfg.EFFORT.practiceWin, loss: cfg.EFFORT.practiceLoss } };
+  });
+  route('POST', '/api/practice', ({ req, body }) => {
+    const me = requirePlayer(req);
+    const team = practiceLib.getTeam(String(body.teamId == null ? '' : body.teamId));
+    if (!team) throw new HttpError(404, '연습 상대를 찾을 수 없어요.', 'no_practice_team');
+    const open = db.matches.filter(isOpen);
+    if (open.filter((m) => m.a === me.id).length >= cfg.MAX_OPEN_MATCHES) {
+      throw new HttpError(409, `동시에 만들 수 있는 경기는 ${cfg.MAX_OPEN_MATCHES}개까지예요.`, 'too_many');
+    }
+    const m = { id: newId('m'), kind: 'volley', practice: team.id, a: me.id, b: team.botId, status: 'playing', createdAt: now(), joinedAt: now(), autoJoined: true, attempts: 0 };
+    db.matches.push(m);
+    startVolley(m);
+    store.save();
+    return { match: matchView(m, me.id) };
+  });
+
   function loadMatch(id) {
     const m = db.matches.find((x) => x.id === id);
     if (!m) throw new HttpError(404, '경기를 찾을 수 없어요.', 'no_match');
@@ -713,11 +750,12 @@ function createApp(opts = {}) {
     const startAt = now() + cfg.SIM_START_DELAY_MS;
     // 경기 보상 계산에 쓸 스냅샷: 시작 시점의 ELO와 출전 선수 ID(결과가 끝난 뒤 ELO/소유권이 바뀌어도 영향받지 않게).
     const lg = computeNow();
-    const eloSnapshot = { a: lg.stats.get(m.a).rating, b: lg.stats.get(m.b).rating };
-    const lineupA = findPlayer(m.a).lineup, lineupB = findPlayer(m.b).lineup;
+    const botTeam = m.practice ? practiceLib.getTeam(m.practice) : null; // 연습 경기의 B편(선수가 아니라 고정 팀)
+    const eloSnapshot = { a: lg.stats.get(m.a).rating, b: botTeam ? null : lg.stats.get(m.b).rating };
+    const lineupA = findPlayer(m.a).lineup, lineupB = botTeam ? null : findPlayer(m.b).lineup;
     const lineup = { a: lineupA ? Object.assign({}, lineupA) : null, b: lineupB ? Object.assign({}, lineupB) : null };
     // 출전 선수 이름·레벨 스냅샷(중계 화면 표시용). 나중에 선수가 팔리거나 레벨이 올라도 이 경기에선 그대로 보여요.
-    const athletesInfo = { a: lineupInfoOf(lineup.a), b: lineupInfoOf(lineup.b) };
+    const athletesInfo = { a: lineupInfoOf(lineup.a), b: botTeam ? JSON.parse(JSON.stringify(botTeam.info)) : lineupInfoOf(lineup.b) };
     m.sim = { seed, version: res.version, rosters, startAt, durationMs: res.durationMs, endsAt: startAt + res.durationMs, sets: res.sets.map((s) => s.score), eloSnapshot, lineup, athletesInfo, contrib: res.contrib, tactics, traits, styles, mvp: res.mvp, highlights: res.highlights };
     m.winnerId = res.winner === 0 ? m.a : m.b;
     fs.mkdirSync(replayDir, { recursive: true });
@@ -737,7 +775,7 @@ function createApp(opts = {}) {
     return {
       serverNow: now(),
       match: {
-        id: m.id, aId: m.a, bId: m.b, aName: nameOf(m.a), bName: nameOf(m.b),
+        practice: m.practice || null, id: m.id, aId: m.a, bId: m.b, aName: nameOf(m.a), bName: nameOf(m.b),
         startAt: m.sim.startAt, endsAt: m.sim.endsAt, durationMs: m.sim.durationMs, finished,
         winnerId: finished ? m.winnerId : null, status: m.status,
       },
@@ -782,7 +820,7 @@ function createApp(opts = {}) {
       const info = m.sim.athletesInfo && m.sim.athletesInfo[mvSide] ? m.sim.athletesInfo[mvSide][m.sim.mvp.pos] : null;
       mvp = { pos: m.sim.mvp.pos, contrib: m.sim.mvp.contrib, name: info && info.name ? info.name : null, mine: mvSide === side };
     }
-    return { matchId: m.id, finished: true, won, score, sets, elo, reward, effort: effortOf(me.id), opponentEffort: effortOf(side === 'a' ? m.b : m.a), players, opponentName: nameOf(side === 'a' ? m.b : m.a), mvp, tactic: m.sim.tactics ? m.sim.tactics[side === 'a' ? 0 : 1] : null };
+    return { matchId: m.id, finished: true, practice: m.practice || null, won, score, sets, elo, reward, effort: effortOf(me.id), opponentEffort: effortOf(side === 'a' ? m.b : m.a), players, opponentName: nameOf(side === 'a' ? m.b : m.a), mvp, tactic: m.sim.tactics ? m.sim.tactics[side === 'a' ? 0 : 1] : null };
   });
 
   // 취소(시작한 사람) / 거절(신청받은 사람, 입장 전)
@@ -832,6 +870,9 @@ function createApp(opts = {}) {
       done: db.matches.filter((m) => m.status === 'done' && lg.perMatch.has(m.id))
         .sort((x, y) => y.finishedAt - x.finishedAt).slice(0, 50)
         .map((m) => Object.assign(doneView(lg, m), { aId: m.a, bId: m.b, aName: nameOf(m.a), bName: nameOf(m.b) })),
+      // 연습 경기는 순위·기록에 없으니 관리자가 무효 처리할 수 있게 따로 보여 줘요.
+      practice: db.matches.filter((m) => m.practice && (m.status === 'done' || isOpen(m))).sort((x, y) => y.createdAt - x.createdAt).slice(0, 30)
+        .map((m) => ({ id: m.id, status: m.status, practice: m.practice, aName: nameOf(m.a), bName: nameOf(m.b), winnerId: m.status === 'done' ? m.winnerId : null, createdAt: m.createdAt })),
     };
   });
 

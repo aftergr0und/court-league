@@ -56,7 +56,10 @@ function simulateMatch({ seed, rosters, cfg: override, tactics, traits, styles }
 
   ctx.emit({
     type: 'match_start', t: 0,
-    court: Object.assign({}, cfg.court),
+    court: Object.assign({}, cfg.court), // length, netX, netHeight(v17: 2.9m)
+    heights: Object.assign({}, cfg.heights), // v17: 공이 닿는 높이(m) — serve, serveSpike, serveStand, spike, set, setLow, receive. 렌더러가 네트·점프 높이를 맞출 때 써요.
+    block: { reach: cfg.block.reach.slice(), maxDist: cfg.block.maxDist }, // 블로킹 손 높이 = court.netHeight + reach[0..1](스피드 0~200)
+    skyJumpMul: cfg.traits && cfg.traits.sky_spike ? cfg.traits.sky_spike.jumpMul : null,
     rules: { setPoints: cfg.rules.setPoints, setsToWin: cfg.rules.setsToWin },
     tactics: ctx.tacticKeys.map((k) => ({ key: k, label: (cfg.teamTactics && cfg.teamTactics[k] && cfg.teamTactics[k].label) || k })),
     teams: ctx.teams.map((tm) => ({

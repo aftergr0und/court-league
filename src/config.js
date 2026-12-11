@@ -10,7 +10,7 @@ module.exports = {
   // ELO
   // (2026-12-10 Song 요청: 시작 점수 1000 → 500. 점수는 경기 기록으로 매번 다시 계산하므로 기존 선수도 모두 500점 기준으로 바뀝니다.)
   START_RATING: 500,
-  K_FACTOR: 32, // 클수록 한 경기의 점수 변동이 커집니다.
+  K_FACTOR: 96, // 클수록 한 경기의 점수 변동이 커집니다. (12/11 Song 요청 'elo 성장폭 대폭 늘리기': 32 → 96, 비슷한 상대를 이기면 약 +48)
 
   // 티어: 점수가 min 이상이면 해당 티어입니다. (브론즈는 그 아래 전부)
   // (2026-12-10 Song 요청: 티어 간격 100 → 150점으로 넓히고, 각 티어를 3·2·1 세 단계(50점씩)로 나눔. 1이 가장 높아요.)
@@ -70,7 +70,7 @@ module.exports = {
   SHOP: {
     periodMs: 30 * 60 * 1000,
     slots: 6, // 0~2번은 S/L/WS 고정, 3~5번은 랜덤 포지션
-    odds: { C: 0.5, B: 0.32, A: 0.15, S: 0.03 }, // D급은 팔지 않아요
+    odds: { C: 0.45, B: 0.32, A: 0.2, S: 0.03 }, // D급은 팔지 않아요 (12/11: A 15% → 20%)
     basePrice: { D: 150, C: 400, B: 1000, A: 2200, S: 5000 }, // D는 상점에 안 나오고 방출 환급 계산에만 써요
     stepBonus: { 0: 0, 1: 100, 2: 300, 3: 700, 4: 1500 },
     rerollBase: 100, // n번째 새로고침 비용 = rerollBase × n
@@ -78,7 +78,7 @@ module.exports = {
     priceMax: 1000000, // S급 캐릭터 직접 가격 상한
   },
   // 노력(v16): 경기 보상으로 받고 훈련·방출에 쓰는 재화.
-  EFFORT: { matchWin: 25, matchLoss: 15, releaseRate: 0.25, expPerEffort: 4 },
+  EFFORT: { matchWin: 25, matchLoss: 15, practiceWin: 12, practiceLoss: 7, releaseRate: 0.25, expPerEffort: 4 },
   TRAINING: {
     // 선수 1명을 대상으로 노력을 내고 즉시 경험치를 지급하는 훈련 등급.
     basic: { effort: 10, exp: 40 },
