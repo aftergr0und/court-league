@@ -1,0 +1,179 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { eloDelta, tierOf, nextTierOf, computeLeague, playerProfile } = require('../src/league');
+const cfg = require('../src/config');
+
+const DAY = cfg.DAY;
+const T0 = Date.UTC(2026, 11, 1, 3, 0, 0);
+
+const P = (id, name, extra = {}) => ({ id, name, active: true, createdAt: T0 - DAY, ...extra });
+const M = (id, a, b, winnerId, at) => ({ id, a, b, winnerId, status: 'done', finishedAt: at });
+const rowOf = (lg, id) => lg.ranking.find((r) => r.playerId === id);
+
+test('ELO: 같은 점수끼리는 K의 절반을 주고받는다', () => {
+  assert.equal(eloDelta(1000, 1000), 16);
+});
+
+test('ELO: 약자가 이기면 많이, 강자가 이기면 적게, 그래도 최소 1점', () => {
+  assert.equal(eloDelta(1000, 1400), 29);
+  assert.equal(eloDelta(2000, 1000), 1);
+  assert.ok(eloDelta(1000, 1400) > eloDelta(1400, 1000));
+});
+
+test('티어 경계값', () => {
+  assert.equal(tierOf(0).id, 'bronze');
+  assert.equal(tierOf(cfg.START_RATING).name, '브론즈 3', '시작 점수(500)는 브론즈 3');
+  assert.equal(tierOf(549).name, '브론즈 3');
+  assert.equal(tierOf(550).name, '브론즈 2');
+  assert.equal(tierOf(600).name, '브론즈 1');
+  assert.equal(tierOf(649).id, 'bronze');
+  assert.equal(tierOf(650).id, 'silver');
+  assert.equal(tierOf(650).name, '실버 3');
+  assert.equal(tierOf(750).name, '실버 1');
+  assert.equal(tierOf(1099).name, '플래티넘 1');
+  assert.equal(tierOf(1100).name, '다이아 3');
+  assert.equal(tierOf(1200).name, '다이아 1');
+  assert.equal(tierOf(2500).id, 'diamond');
+  assert.deepEqual(nextTierOf(520), { id: 'bronze', name: '브론즈 2', min: 550, remaining: 30 });
+  assert.deepEqual(nextTierOf(630), { id: 'silver', name: '실버 3', min: 650, remaining: 20 });
+  assert.equal(nextTierOf(1250), null);
+});
+
+test('한 경기: 승자 +16, 패자 -16, 순위와 승패가 반영된다', () => {
+  const lg = computeLeague({ players: [P('a', '가'), P('b', '나'), P('c', '다')], matches: [M('m1', 'a', 'b', 'a', T0)], now: T0 });
+  assert.equal(rowOf(lg, 'a').rating, cfg.START_RATING + 16);
+  assert.equal(rowOf(lg, 'b').rating, cfg.START_RATING - 16);
+  assert.deepEqual(lg.ranking.map((r) => r.playerId), ['a', 'b', 'c'], '경기를 치른 선수가 먼저, 미참가자는 맨 아래');
+  assert.equal(rowOf(lg, 'a').rank, 1);
+  assert.equal(rowOf(lg, 'b').rank, 2);
+  assert.equal(rowOf(lg, 'c').rank, null, '경기 없는 선수는 순위 없음');
+  assert.equal(lg.perMatch.get('m1').delta, 16);
+});
+
+test('점수는 늘 합이 보존된다(제로섬)', () => {
+  const players = [P('a', '가'), P('b', '나'), P('c', '다'), P('d', '라')];
+  const ids = players.map((p) => p.id);
+  const matches = [];
+  for (let i = 0; i < 40; i++) {
+    const a = ids[i % 4];
+    const b = ids[(i % 4 + 1 + (i % 3)) % 4]; // 오프셋이 1~3이라 a와 절대 같지 않다
+    matches.push(M('m' + i, a, b, i % 3 === 0 ? b : a, T0 + i * 1000));
+  }
+  const lg = computeLeague({ players, matches, now: T0 + DAY });
+  const sum = lg.ranking.reduce((s, r) => s + r.rating, 0);
+  assert.equal(sum, 4 * cfg.START_RATING);
+});
+
+test('완료되지 않았거나 무효인 경기는 점수에 영향이 없다', () => {
+  const players = [P('a', '가'), P('b', '나')];
+  const matches = [
+    { id: 'm1', a: 'a', b: 'b', status: 'waiting' },
+    { id: 'm2', a: 'a', b: 'b', status: 'playing' },
+    { id: 'm3', a: 'a', b: 'b', status: 'cancelled' },
+    { id: 'm4', a: 'a', b: 'b', status: 'void', winnerId: 'a', finishedAt: T0 },
+    { id: 'm5', a: 'a', b: 'b', status: 'expired' },
+  ];
+  const lg = computeLeague({ players, matches, now: T0 });
+  assert.equal(rowOf(lg, 'a').rating, cfg.START_RATING);
+  assert.equal(lg.leader, null);
+});
+
+test('관리자가 승자를 바꾸면 이후 점수가 모두 다시 계산된다', () => {
+  const players = [P('a', '가'), P('b', '나')];
+  const base = [M('m1', 'a', 'b', 'a', T0), M('m2', 'a', 'b', 'a', T0 + 1000)];
+  const before = computeLeague({ players, matches: base, now: T0 + 2000 });
+  assert.equal(rowOf(before, 'a').rating, cfg.START_RATING + 16 + 15);
+  const flipped = [{ ...base[0], winnerId: 'b' }, base[1]];
+  const after = computeLeague({ players, matches: flipped, now: T0 + 2000 });
+  // 첫 경기를 B 승으로 정정: B 1016, A 984. 둘째 경기는 약자 A가 이겨 +17: A 1001, B 999
+  assert.equal(rowOf(after, 'a').rating, cfg.START_RATING + 1);
+  assert.equal(rowOf(after, 'b').rating, cfg.START_RATING - 1);
+  assert.equal(after.leader.id, 'a');
+});
+
+test('챔피언: 1위를 4일 유지해야 얻는다', () => {
+  const players = [P('a', '가'), P('b', '나')];
+  const matches = [M('m1', 'a', 'b', 'a', T0)];
+  const d3 = computeLeague({ players, matches, now: T0 + 3 * DAY });
+  assert.equal(d3.champion, null);
+  assert.equal(d3.leaderProgress.playerId, 'a');
+  assert.equal(d3.leaderProgress.remainingMs, DAY);
+  assert.equal(rowOf(d3, 'a').tier.id, 'bronze');
+
+  const d4 = computeLeague({ players, matches, now: T0 + 4 * DAY });
+  assert.equal(d4.champion.playerId, 'a');
+  assert.equal(d4.leaderProgress, null);
+  assert.equal(rowOf(d4, 'a').tier.id, 'champion');
+  assert.equal(rowOf(d4, 'a').isChampion, true);
+  assert.equal(rowOf(d4, 'a').ratingTier.id, 'bronze', '점수 기준 티어는 따로 남는다');
+});
+
+test('챔피언: 1위를 빼앗기면 사라지고, 새 1위는 처음부터 4일을 채워야 한다', () => {
+  const players = [P('a', '가'), P('b', '나')];
+  const matches = [
+    M('m1', 'a', 'b', 'a', T0),
+    M('m2', 'b', 'a', 'b', T0 + 5 * DAY), // 5일째에 B가 이겨 A(1016→999)를 추월, B 1001
+    M('m3', 'b', 'a', 'b', T0 + 5 * DAY + 1000),
+  ];
+  const at5 = computeLeague({ players, matches: matches.slice(0, 2), now: T0 + 5 * DAY });
+  assert.equal(at5.leader.id, 'b');
+  assert.equal(at5.leader.since, T0 + 5 * DAY);
+  assert.equal(at5.champion, null, '전 챔피언 A는 칭호를 잃고, B는 아직 0일째');
+
+  const later = computeLeague({ players, matches: matches.slice(0, 2), now: T0 + 9 * DAY });
+  assert.equal(later.champion.playerId, 'b');
+  assert.equal(later.champion.since, T0 + 5 * DAY);
+
+  // 3번째 경기로 B가 계속 1위를 지켜도 since는 그대로(연속 유지)
+  const kept = computeLeague({ players, matches, now: T0 + 9 * DAY });
+  assert.equal(kept.leader.since, T0 + 5 * DAY);
+});
+
+test('점수가 앞서야 1위가 바뀌고, 바뀐 시점부터 유지 시간을 센다', () => {
+  const players = [P('a', '가'), P('b', '나')];
+  const lg = computeLeague({ players, matches: [M('m1', 'a', 'b', 'a', T0), M('m2', 'b', 'a', 'b', T0 + 1)], now: T0 + 2 });
+  assert.equal(lg.leader.id, 'b', 'B(1001)가 A(999)보다 높으므로 1위가 바뀐다');
+  assert.equal(lg.leader.since, T0 + 1);
+});
+
+test('동점이면 현재 1위가 자리를 지킨다', () => {
+  // 1000점에서 시작한 두 선수가 각각 한 번씩 이겨 정확히 같은 점수가 되는 경우는 없지만,
+  // 세 명이 돌려 이기면 같은 점수가 생길 수 있다. 어떤 경우에도 1위는 한 명이며 이전 1위가 우선한다.
+  const players = [P('a', '가'), P('b', '나'), P('c', '다')];
+  const matches = [M('m1', 'a', 'b', 'a', T0), M('m2', 'b', 'c', 'b', T0 + 1), M('m3', 'c', 'a', 'c', T0 + 2)];
+  const lg = computeLeague({ players, matches, now: T0 + 3 });
+  const top = lg.ranking[0];
+  assert.equal(lg.leader.id, top.playerId, '순위 1위와 챔피언 후보는 항상 일치한다');
+});
+
+test('비활성 선수는 순위와 1위에서 빠진다', () => {
+  const players = [P('a', '가', { active: false }), P('b', '나'), P('c', '다')];
+  const matches = [M('m1', 'a', 'b', 'a', T0), M('m2', 'c', 'b', 'c', T0 + 1000)];
+  const lg = computeLeague({ players, matches, now: T0 + 2000 });
+  assert.ok(!lg.ranking.some((r) => r.playerId === 'a'));
+  assert.equal(lg.leader.id, 'c');
+});
+
+test('선수 프로필: 전적, 상대 전적, 연승, 점수 추이', () => {
+  const players = [P('a', '가'), P('b', '나'), P('c', '다')];
+  const matches = [
+    M('m1', 'a', 'b', 'a', T0),
+    M('m2', 'a', 'c', 'c', T0 + 1000),
+    M('m3', 'b', 'a', 'a', T0 + 2000),
+  ];
+  const lg = computeLeague({ players, matches, now: T0 + 3000 });
+  const pr = playerProfile(lg, players, matches, 'a');
+  assert.equal(pr.w, 2);
+  assert.equal(pr.l, 1);
+  assert.equal(pr.games, 3);
+  assert.equal(Math.round(pr.rate * 100), 67);
+  assert.deepEqual(pr.streak, { won: true, n: 1 });
+  assert.equal(pr.matches[0].matchId, 'm3', '최신 경기가 맨 위');
+  assert.equal(pr.history.length, 4);
+  assert.equal(pr.history[0].rating, cfg.START_RATING);
+  assert.equal(pr.history[pr.history.length - 1].rating, pr.rating);
+  const vsB = pr.h2h.find((h) => h.opponentId === 'b');
+  assert.deepEqual([vsB.w, vsB.l], [2, 0]);
+  assert.equal(playerProfile(lg, players, matches, 'zzz'), null);
+});

@@ -1,0 +1,15 @@
+Court League 효과음 출처
+
+1) Kenney - Impact Sounds (CC0 1.0, 퍼블릭 도메인)
+   https://kenney.nl/assets/impact-sounds
+   hit_spike_0~2 (impactPunch_heavy), hit_med_0~2 (impactPunch_medium), hit_soft_0~1 (impactSoft_heavy),
+   touch_0~1 (impactSoft_medium), floor_0~1 (impactWood_heavy), block_0~1 (impactPlate_heavy),
+   glass_0~2 (impactGlass_light), shatter_0~1 (impactGlass_heavy), bell_0~1 (impactBell_heavy)
+
+2) Gregor Quendel - Free Crowd Cheering Sounds (CC BY 4.0, 출처 표시 필요)
+   https://opengameart.org/content/free-crowd-cheering-sounds
+   https://creativecommons.org/licenses/by/4.0/
+   cheer_big (04 - Strong cheering - II - Short 앞부분), cheer_soft (06 - Soft cheering - II 앞부분)
+
+변경 사항: 모노 32kHz WAV로 변환, 앞뒤 무음 제거, 길이 자르기, 끝부분 페이드아웃, 음량 정규화.
+휘슬·유리 차임·버블·저음 킥·폭발음·전기음·잔향은 음원 없이 Web Audio로 합성했어요.

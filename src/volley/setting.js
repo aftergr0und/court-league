@@ -1,0 +1,125 @@
+'use strict';
+
+// settingEngine: 리시브된 공을 세터가 토스합니다.
+// 세터가 공에 닿지 못하면 연결 실패, 닿더라도 리시브 품질과 도착 여유에 따라 토스 품질이 달라져 공격이 제한됩니다.
+// (재미 요소 패치) 완벽한 토스 상황에서는 가끔 토스 대신 네트 너머로 공을 밀어 넣는 세터 페인트를 합니다.
+
+const phys = require('./physics');
+const { depthX, findRole, findAll, whoGa, who, tacticOf, traitOf } = require('./ctx');
+const { launch, settleDefense } = require('./attack');
+const { planMove, commitMove } = require('./movement');
+
+function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
+
+// opts.third: 이미 두 번 닿은 공(리베로가 팀원 실수를 슬라이딩으로 살린 공)이라 세터의 터치가 세 번째예요.
+//   이때는 토스하지 않고 바로 상대 코트로 넘겨요(4터치 반칙 방지, v11).
+function resolve(ctx, team, pass, opts = {}) {
+  const cfg = ctx.cfg;
+  const g = cfg.gravity;
+  const seg = pass.seg;
+  const setter = findRole(ctx, team, 'canSet');
+
+  // 공이 세터 높이까지 내려오는 시각. 너무 낮게 뜨면 낮은 높이에서 받습니다.
+  let h = cfg.heights.set;
+  let tau = phys.timeAtHeight(seg, h, g);
+  if (tau == null) { h = cfg.heights.setLow; tau = phys.timeAtHeight(seg, h, g); }
+
+  const landMs = seg.t0 + phys.landingTime(seg, g) * 1000;
+  if (tau == null) {
+    ctx.log(seg.t0, `${ctx.teams[team].label}의 ${setter.pos}에게 공이 연결되지 않았습니다.`, 'fault');
+    return { status: 'dropped', landMs };
+  }
+
+  const setMs = seg.t0 + tau * 1000;
+  const setX = phys.posAt(seg, tau, g).x;
+  const plan = planMove(setter, setX, seg.t0, cfg.roles[setter.pos].reactionMs);
+  const reachable = plan.arriveMs <= setMs;
+  commitMove(ctx, setter, plan);
+  if (!reachable) {
+    ctx.log(setMs, `${ctx.teams[team].label}의 ${setter.pos}에게 공이 연결되지 않았습니다.`, 'fault');
+    return { status: 'dropped', landMs };
+  }
+
+  if (opts.third) {
+    const shot = launch(ctx, { by: setter, from: { x: setX, y: h }, tMs: setMs, typeKey: 'free', kind: 'free' });
+    ctx.emit({ type: 'touch', t: shot.tMs, p: setter.id, action: 'free', third: true });
+    ctx.log(shot.tMs, `세 번째 터치라 ${whoGa(ctx, setter)} 공을 바로 네트 너머로 넘겼습니다.`, 'attack');
+    settleDefense(ctx, team, shot.tMs);
+    return { status: 'over', setter, setMs, shot };
+  }
+
+  const margin = clamp((setMs - plan.arriveMs) / Math.max(1, setMs - seg.t0), 0, 1);
+  let quality = pass.quality === 'perfect' && margin >= cfg.reception.perfectToss.minMargin ? 'perfect' : 'unstable';
+  // 특성: 정밀 토스는 불안정한 공도 일정 확률로 완벽한 토스로 살려요.
+  const pts = traitOf(ctx, setter, 'perfectTossSave');
+  if (quality === 'unstable' && pts && ctx.rng.chance(pts)) quality = 'perfect';
+
+  // 세터 페인트(투 어택): 토스 대신 네트 바로 너머로 밀어 넣을 수도 있어요.
+  const dump = tryDump(ctx, team, setter, { x: setX, y: h }, setMs, quality);
+  if (dump) return { status: 'dump', setter, quality, margin, setMs, shot: dump };
+
+  // 속공(v7): 윙스파이커가 토스 전에 먼저 뛰어들고, 세터는 낮고 빠른 토스를 바로 올려 줘요.
+  const quick = tryQuick(ctx, team, seg.t0, setMs, quality);
+
+  // 토스: 윙스파이커가 서는 위치로 올립니다. 품질이 낮으면 위치가 흔들려요(속공 토스는 짧아서 덜 흔들려요).
+  const spotNoise = ctx.rng.normal(0, cfg.reception.tossSigma[quality] * (quick ? 0.6 : 1) * (traitOf(ctx, setter, 'tossSigmaMul') || 1)); // 특성: 정밀 토스
+  // 자기 코트 안에서, 네트에서 0.6m 이상 떨어진 곳에서만 공격할 수 있습니다.
+  const depth = clamp(cfg.depths.attack + spotNoise, 0.6, cfg.court.netX - 0.5);
+  const spotX = depthX(cfg, team, depth);
+
+  const flightMs = quick ? cfg.timing.tossFlightMs.quick : cfg.timing.tossFlightMs[quality];
+  const T = flightMs / 1000;
+  const from = { x: setX, y: h };
+  const v = phys.aim(from, { x: spotX, y: cfg.heights.spike }, T, g);
+  const tossSeg = { t0: Math.round(setMs), x0: setX, y0: h, vx: v.vx, vy: v.vy };
+
+  const setEv = { type: 'touch', t: setMs, p: setter.id, action: 'set', quality };
+  if (quick) setEv.quick = true;
+  ctx.emit(setEv);
+  ctx.log(setMs, quick ? `${whoGa(ctx, setter)} 빠른 토스를 올렸습니다. 속공!` : `${whoGa(ctx, setter)} ${quality === 'perfect' ? '안정적으로 토스했습니다' : '불안정하게 토스했습니다'}.`, 'set');
+
+  return {
+    status: 'ok', setter, quality, margin, quick,
+    setMs, tossSeg, spotX,
+    contactMs: setMs + flightMs,
+    landMs: tossSeg.t0 + phys.landingTime(tossSeg, g) * 1000,
+  };
+}
+
+// 세터 페인트를 시도할지 정하고, 시도하면 공을 발사해 shot을 돌려줍니다(아니면 null).
+// 조건: 완벽한 토스 상황 + 상대 리시버가 모두 네트에서 oppMinDepth 이상 떨어져 있음. 확률은 세터 공격력과 팀 전술로 정해요.
+function tryDump(ctx, team, setter, from, setMs, quality) {
+  const cfg = ctx.cfg, D = cfg.dump;
+  if (!D || quality !== 'perfect' || !cfg.launch.dump) return null;
+  const opp = findAll(ctx, 1 - team, 'canReceive');
+  if (!opp.length || opp.some((p) => Math.abs(p.x - cfg.court.netX) < D.oppMinDepth)) return null;
+  const chance = (D.base + D.perAttack * setter.stats.attack) * tacticOf(ctx, team, 'dumpMul', 1) * (traitOf(ctx, setter, 'dumpMul') || 1); // 특성: 트릭스터
+  if (!ctx.rng.chance(Math.min(0.5, chance))) return null;
+  // 세터가 살짝 뛰어올라 네트보다 높은 곳(D.height)에서 밀어 넣어요.
+  const shot = launch(ctx, { by: setter, from: { x: from.x, y: Math.max(from.y, D.height || 0) }, tMs: setMs, typeKey: 'dump', kind: 'dump', depthRange: D.depth });
+  ctx.emit({ type: 'touch', t: shot.tMs, p: setter.id, action: 'dump' });
+  ctx.log(shot.tMs, `${whoGa(ctx, setter)} 토스하는 척하다가 네트 너머로 공을 밀어 넣었습니다! (페인트)`, 'attack');
+  settleDefense(ctx, team, shot.tMs);
+  return shot;
+}
+
+// 속공을 할지 정합니다. 완벽한 토스 상황에서, 윙스파이커가 공격 위치에 미리 도착해(토스 전 leadMs) 도약할 수 있을 때만.
+// 확률은 윙스파이커 스피드(빠를수록 자주)와 팀 전술(quickMul)로 정해요. 이동 자체는 attack.spike가 확정합니다.
+// 윙스파이커 성격(v11)이 있으면 토스 품질과 무관하게(자리만 잡으면) 성격의 chance로 정하고, 없으면 예전 규칙(완벽한 토스 + 스피드)이에요.
+function tryQuick(ctx, team, fromMs, setMs, quality) {
+  const cfg = ctx.cfg, Q = cfg.tactics.quick;
+  const atker = findRole(ctx, team, 'canAttack');
+  if (!atker) return false;
+  const style = atker.style && cfg.wsStyles ? cfg.wsStyles[atker.style] : null;
+  if (!Q || (!style && quality !== 'perfect') || cfg.timing.tossFlightMs.quick == null) return false;
+  const spot = depthX(cfg, team, cfg.depths.attack);
+  const plan = planMove(atker, spot, fromMs, cfg.roles[atker.pos].reactionMs);
+  // 빠른 토스가 타점에 닿기 전에 도약 준비(spikeApproachMs)를 마치고, 토스보다 leadMs 먼저 자리를 잡아야 해요.
+  if (plan.arriveMs > setMs - (Q.leadMs || 0)) return false;
+  const f = clamp((atker.stats.speed - cfg.stats.min) / (cfg.stats.max - cfg.stats.min), 0, 1);
+  const setter = findRole(ctx, team, 'canSet');
+  const chance = (style ? style.chance : Q.chance[0] + (Q.chance[1] - Q.chance[0]) * f) * tacticOf(ctx, team, 'quickMul', 1) * (traitOf(ctx, setter, 'quickMul') || 1); // 특성: 플레이메이커
+  return ctx.rng.chance(Math.min(style ? 0.97 : 0.85, chance));
+}
+
+module.exports = { resolve, tryDump, tryQuick, who };

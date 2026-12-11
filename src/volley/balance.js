@@ -1,0 +1,287 @@
+'use strict';
+
+// 배구 경기 시뮬레이션의 모든 밸런스 수치입니다. 여기 숫자만 바꾸면 다음 경기부터 달라집니다.
+//
+// 좌표계(옆에서 본 2D 코트): x는 코트 길이 방향(m, 0~24, 네트는 x=12), y는 바닥에서의 높이(m).
+// 팀 0(BLUE)은 왼쪽(x<12)에서 오른쪽으로, 팀 1(RED)은 오른쪽에서 왼쪽으로 공격합니다.
+// 공은 중력만 받는 포물선으로 움직이고, 공의 속도는 { vx, vy } 2차원 벡터로 다룹니다.
+
+module.exports = {
+  version: 14, // 3: 스파이크 구속 데미지, 리베로 회복 3배, 관통 후 회복(6단계) / 4: 공격력 전반 상향(경기 템포), 스파이크 구속 배율 데미지 / 5: 코트 18m→24m 확장 / 6: 세터 페인트, 기세, 팀 전술, MVP, 역전의 흐름 / 7: 서브 3종, 속공, 높은 토스·타점 / 8: 블로킹, 작전 타임, 선수 특성 / 9: 슬라이딩 리시브 상향, 더 높은 토스·타점 / 10: 관통력 너프(약한 공은 버팀, 극적인 세이브), 서브 구속 / 11: 윙스파이커 성격, 4터치 방지 / 12: 스파이크 서브 확률 소폭 하향·성능 강화 / 13: 특성 전체 버프, 새 특성 6종 / 14: 스나이퍼 리워크(체력 최저 선수 리시브 무시)
+
+  // 코트 확장 패치(v5): 18m(네트 9m) → 24m(네트 12m). 수비 범위가 넓어져 더 많이 뛰고 슬라이딩도 잦아요.
+  // 깊은 곳을 노릴 수 있어 공도 빨라지므로 이동 속도·리시브 구속 기준·스파이크 기준 구속을 함께 올려 템포·승률을 예전과 비슷하게 맞췄어요.
+  court: { length: 24, netX: 12, netHeight: 2.43 },
+  gravity: 9.8,
+  teamLabels: ['BLUE', 'RED'],
+  teamLabelGa: ['가', '가'], // "BLUE가", "RED가"처럼 붙는 조사
+
+  rules: {
+    setPoints: 10, // 10점 선취
+    winBy: 2, // 9:9 이후에는 2점 차가 날 때까지 듀스
+    setsToWin: 1, // 단판. 3세트 2선승으로 바꾸려면 2
+    maxPointsPerSet: 60, // 극단적인 능력치에서도 경기가 끝나도록 하는 안전장치
+  },
+
+  // 포지션별 역할. 새 포지션은 여기에 한 줄 추가하면 엔진이 그대로 씁니다.
+  roles: {
+    S: { canSet: true, reactionMs: 160, receive: { successBonus: -0.10, perfectBonus: -0.10, priorityMs: 0 } },
+    L: { canReceive: true, regen: true, reactionMs: 190, receive: { successBonus: 0.15, perfectBonus: 0.12, priorityMs: 250 } },
+    WS: { canReceive: true, canAttack: true, canServe: true, reactionMs: 230, receive: { successBonus: 0, perfectBonus: 0, priorityMs: 0 } },
+  },
+
+  // 능력치 (1~100, 관통력은 0~4단계)
+  stats: { min: 0, max: 200, penetrationMax: 4, agilityDefault: 100 }, // 능력치 범위는 여기서만 바꿉니다(athletes.js도 이 값을 그대로 씁니다)
+  // HP_MAX = 36 + 0.3 × 방어력 (체력 하향 패치: 예전 45 + 0.375 × 방어력의 80%. 방어 0 → 36, 100 → 66, 200 → 96)
+  hp: { base: 36, perDefense: 0.3 },
+  speed: { baseMps: 7.0, minMul: 0.7, maxMul: 1.3 }, // (코트 확장 패치: 5.5 → 7.0) // 스피드 1~100 → 이동속도 70~130%
+
+  // DAMAGE = 14 + 0.2 × 공격력 × 공격 종류 보정
+  // (공격력 상향 패치: 예전 9 + 0.125 × 공격력. 경기 템포를 빠르게 하려고 전반적으로 올림)
+  damage: {
+    base: 14,
+    perAttack: 0.2,
+    types: { serve_normal: 0.8, serve_strong: 1.0, serve_spike: 1.3, serve_float: 0.8, serve_stand: 0.6, spike_normal: 1.0, spike_strong: 1.2, spike_quick: 1.05, free: 0.5, dump: 0.5 },
+    // 윙스파이커 스파이크만: 실제 발사 구속 v(m/s, 발사 순간 속도 벡터의 크기)가 빠를수록 데미지를 더합니다.
+    // 구속 배율 방식: D = D_base × clamp((v / vRef)^power, minMul, maxMul), 최종 데미지는 maxDamage를 넘지 않음.
+    // vRef 16m/s(약 58km/h, 실측 평균 구속)에서 배율 1.0. 느리면 최소 0.4배, 빠르면 최대 2.2배(약 95km/h 이상).
+    // 실측 스파이크 구속은 대략 8~40m/s(29~145km/h). 서브·자유공격에는 적용하지 않아요.
+    // (구속 편차 패치: 예전 가산 방식 v0 11, k 0.06, maxBonus 20 — 느린 공과 빠른 공의 데미지 차이가 작았음)
+    // (코트 확장 패치: vRef 16 → 19. 코트가 길어져 평균 구속이 약 57 → 68km/h로 올라서 기준도 함께 올림)
+    // (코트 확장 패치: power 1.6 → 1.2. 긴 코트에서 구속 편차가 커져서, 데미지 편차가 예전(약 17~71)과 비슷한 19~67이 되도록)
+    spikeSpeed: { vRef: 19, power: 1.2, minMul: 0.4, maxMul: 2.2, maxDamage: 80 },
+  },
+
+  // 공의 구속(수평 속도, m/s) = base + perAttack × 공격력. 데미지와는 별개로 계산합니다.
+  // clearance는 네트 위로 노리는 여유 높이(m), sigmaC는 그 높이의 오차, sigmaX는 낙하지점 오차(m)입니다.
+  // 강한 공격일수록 여유가 작아 네트에 걸리는 실수가 늘어요.
+  launch: {
+    minSpeed: 7,
+    maxApex: 6.0, // 공이 이보다 높이 뜨는 지점은 노리지 않습니다(m)
+    // perAttack은 능력치 범위가 0~200이라 예전(0~100) 값의 절반입니다.
+    // (공격력 상향 패치: 서브·스파이크의 base와 perAttack을 올림. 예전 10/0.04, 13/0.06, 15/0.06, 18/0.08)
+    serve_normal: { base: 12, perAttack: 0.05, clearance: 0.9, sigmaC: 0.3, sigmaX: 0.55 },
+    serve_strong: { base: 15, perAttack: 0.075, clearance: 0.6, sigmaC: 0.3, sigmaX: 0.8 },
+    // (코트 확장 패치: 스파이크 base/perAttack 18/0.09→20.5/0.045, 21/0.11→23/0.055. 긴 코트에서는 네트가 구속을 덜 막아서
+    //  공격력 차이가 그대로 구속 차이가 되므로 공격력 영향을 줄였어요. 110km/h 넘는 공은 예전처럼 경기당 7번 안팎)
+    spike_normal: { base: 20.5, perAttack: 0.045, clearance: 0.6, sigmaC: 0.3, sigmaX: 0.5 },
+    spike_strong: { base: 23, perAttack: 0.055, clearance: 0.4, sigmaC: 0.3, sigmaX: 0.75 },
+    free: { base: 8, perAttack: 0.015, clearance: 0.9, sigmaC: 0.3, sigmaX: 0.55 },
+    dump: { minSpeed: 3, base: 6, perAttack: 0.01, clearance: 0.3, sigmaC: 0.12, sigmaX: 0.35 }, // 세터 페인트: 느리고 짧게 네트 바로 너머로
+    // 서브 3종(v7). serve_normal/serve_strong은 예전 경기·테스트용으로 남겨 둔 값이에요.
+    //   스파이크 서브: 뛰어올라 세게 때림(빠르고 아프지만 범실이 많음)
+    //   플로터 서브: 회전 없이 흔들리며 날아감(구속은 보통, 리시브 정확도를 크게 떨어뜨림)
+    //   스탠딩 서브: 선 채로 안전하게 넣음(느리고 약하지만 범실이 거의 없음)
+    serve_spike: { base: 18, perAttack: 0.085, clearance: 0.45, sigmaC: 0.22, sigmaX: 0.7, depth: [6.5, 10.8] }, // (v10: 네트 여유 0.6 → 0.45, 깊게 노려서 더 빠르게)
+    serve_float: { base: 13, perAttack: 0.04, clearance: 0.7, sigmaC: 0.25, sigmaX: 0.6 },
+    serve_stand: { base: 10, perAttack: 0.03, clearance: 1.0, sigmaC: 0.2, sigmaX: 0.45 },
+    // 속공 스파이크: 빠른 토스를 바로 때려 상대 수비가 자리 잡기 전에 꽂음(구속은 보통, 정확함)
+    spike_quick: { base: 18, perAttack: 0.04, clearance: 0.5, sigmaC: 0.25, sigmaX: 0.55 },
+  },
+
+  // 공이 닿는 높이(m)
+  // (v7 시각 개선: 윙스파이커 타점 3.3 → 3.5m, 스파이크 서브는 뛰어서 3.4m, 스탠딩 서브는 2.6m)
+  heights: { serve: 3.2, serveSpike: 3.4, serveStand: 2.6, spike: 3.7, set: 2.3, setLow: 1.0, receive: 0.8 },
+
+  // 네트에서 얼마나 떨어져 서는지(m)
+  // (코트 확장 패치: L 6.2→8.3, WS 3.8→5.1, serve 9.8→13. 세터·공격 위치는 네트 기준이라 그대로)
+  depths: { S: 1.0, L: 8.3, WS: 5.1, serve: 13, attack: 2.4, setTarget: 1.0, serveByType: { spike: 15, float: 13.8, stand: 12.6 } }, // serveByType(v10): 서브 종류별 서는 자리(네트에서 m). 엔드라인은 12
+
+  timing: {
+    gapMs: 1800, // 랠리 사이 대기(선수 위치 정리)
+    serveTossMs: 600,
+    passFlightMs: { perfect: 1150, unstable: 1400 },
+    tossFlightMs: { perfect: 1500, unstable: 1650, quick: 480 }, // (v9: 더 높이 1250/1400 → 1500/1650, 스파이크 타점 3.5 → 3.7. v7: 토스를 더 높이 올림 1000/1150 → 1250/1400. quick = 속공 토스)
+    spikeApproachMs: 350, // 도약 준비 시간
+    readySpareMs: 700, // 이만큼 여유가 있으면 공격 준비 100%
+    settleMs: 400, // 점수 후 잠깐 멈춤
+  },
+
+  // 공격 쪽 판단(감독 AI)
+  tactics: {
+    strongServeChance: 0.4, // (예전 서브 2종용. v7부터는 아래 serveTypes를 씀)
+    // 서브 종류 확률: 공격력 0일 때와 200일 때 값 사이를 이어요. 나머지 확률은 스탠딩 서브.
+    //   팀 전술 serveSpikeShift만큼 스파이크 서브 확률을 더하거나 빼요(그만큼 스탠딩 서브가 줄거나 늘어요).
+    serveTypes: { spike: [0.04, 0.47], float: [0.35, 0.3] }, // (v12: 스파이크 서브 확률 소폭 하향 0.05~0.55 → 0.04~0.47)
+    // 속공: 리시브가 완벽하고 윙스파이커가 토스 전에 공격 위치에 도착할 수 있으면 chance 확률로 시도.
+    //   윙스파이커 스피드가 높을수록 자주([스피드 0, 200]). 팀 전술 quickMul을 곱해요.
+    quick: { chance: [0.06, 0.26], leadMs: 120 },
+    strongSpikeChance: 0.55,
+    freeBallBelowReadiness: 0.2, // 준비가 이보다 부족하면 가볍게 넘김
+    targetCandidates: 4, // 후보 지점 중 수비가 가장 늦는 곳을 노림
+    targetDepth: [1.0, 11.0], // 상대 코트에서 노리는 범위(네트 기준 깊이, 코트 확장 패치: 8.2 → 11)
+  },
+
+  // 리시브 판정: 성공 여부와 품질(완벽/불안정)은 따로 굴립니다.
+  reception: {
+    // (공격력 상향 패치: 빠른 공과 체력 소모가 리시브를 더 크게 흔들도록 wSpeed 0.28→0.45, wFatigue 0.10→0.35,
+    //  wSpeedQ 0.35→0.40, wFatigueQ 0.12→0.30. 공격이 강할수록 랠리가 빨리 끝나요.)
+    successBase: 0.75, wMargin: 0.38, wSpeed: 0.45, wFatigue: 0.35,
+    perfectBase: 0.50, wMarginQ: 0.35, wSpeedQ: 0.40, wFatigueQ: 0.30,
+    speedRef: { min: 9, max: 40 }, // 공 속도(m/s)를 0~1로 바꾸는 범위(코트 확장 패치: 8~30 → 9~40)
+    clamp: [0.04, 0.97],
+    spikeServePenalty: { success: 0.07, perfect: 0.15 }, // 스파이크 서브를 받을 때 감점(v12: 스파이크 서브 강화)
+  floatPenalty: { success: 0.05, perfect: 0.2 }, // 플로터 서브를 받을 때 성공·완벽 확률 감점(v7)
+    quickPenalty: { success: 0.02, perfect: 0.08 }, // (v11: 성격별 속공 비율이 커져서 0.1/0.15 → 0.02/0.08) 속공을 받을 때: 수비가 자리를 잡기 전이라 성공·완벽 확률 감점(v7)
+    passSigma: { perfect: 0.35, unstable: 1.0 }, // 세터에게 가는 공의 오차(m)
+    slideSigma: 1.3, // 슬라이딩 리시브로 올린 공의 오차(m)
+    // 중계 화면용 리시브 정확도 등급 기준(판정에는 영향 없음): 세터 목표와의 오차(m)
+    // perfect = 완벽한 리시브 + 오차 ≤ goodMaxErr, good = 오차 ≤ goodMaxErr, ok = 오차 ≤ okMaxErr, 그 밖·실패 = bad
+    grade: { goodMaxErr: 0.6, okMaxErr: 1.5 },
+    tossSigma: { perfect: 0.3, unstable: 0.9 },
+    perfectToss: { minMargin: 0.1 }, // 세터가 이 정도 여유로 도착해야 완벽한 토스
+  },
+
+  // 관통력: 공격을 받은 선수의 체력이 0일 때만 작동합니다.
+  penetration: {
+    restitution: 0.4, // 반동 벡터의 수직 성분 유지 비율
+    1: { flightMs: 1900, forceQuality: 'unstable', sigmaX: 1.1 }, // 높고 빠르게 튀어 올라 세터에게 불리
+    2: { retain: 0.1, veryFastSpeed: 22, veryFastExtra: 0.05, sigmaX: 1.0 }, // (v10 너프: 0.25/0.35 → 0.1/0.05) // 속력·방향을 조금 유지
+    3: { retain: 0.6, veryFastSpeed: 22, veryFastExtra: 0.2, sigmaX: 2.0, forceQuality: 'unstable' }, // 상당 부분 유지
+    4: { mode: 'passThrough' }, // 리시브 과정을 건너뜀
+    // (v10 너프) weakUpTo단계 이하는 강타(strongKinds)가 아니면 효과 없이 받아 낼 수 있어요(불안정한 리시브로만).
+    weakUpTo: 2, strongKinds: ['spike_strong', 'serve_spike'],
+    // (v10 너프) 3단계 이상은 받은 선수가 확률로 '극적인 세이브'를 해서 효과를 무효화해요. [방어 0, 200]일 때 확률
+    save: { 3: [0.3, 0.55], 4: [0.2, 0.42] },
+  },
+
+  // 체력 회복
+  recovery: {
+    scorer: [0.2, 0.5], // 득점한 팀: 최대 체력의 20~50%
+    conceder: [0.5, 0.8], // 실점한 팀: 50~80%
+    rallyFullSeconds: 20, // 랠리가 이만큼 길면 회복량 최대
+  },
+  regen: { ratePerSec: [0.015, 0.03], lockMs: 3000 }, // 리베로 상시 회복: 초당 1.5~3%(예전 0.5~1%의 3배, 방어력이 높을수록 빠름), 0 도달 후 3초 중단(밸런스 패치: 10초 → 3초)
+  // 관통이 실제로 일어나면(1~3단계 효과 적용, 또는 4단계 리시브 무시) 공을 받은 수비 선수 체력을 최대 체력의 이 비율로 즉시 회복.
+  // 리베로의 10초 상시 회복 중단은 그대로 유지합니다.
+  penetrationRecover: 0.5,
+
+  // 리베로 민첩성(0~200, 기본 100): 값은 [민첩성 0일 때, 200일 때]이고 100에서 1배(예전과 같음).
+  //   reactMul: 반응 시간 배율(리베로 기본 190ms → 민첩 200이면 약 162ms)
+  //   speedPenaltyMul: 빠른 공일수록 리시브 성공·정확도가 떨어지는 폭의 배율(민첩할수록 빠른 스파이크도 잘 받음)
+  agility: { reactMul: [1.15, 0.85], speedPenaltyMul: [1.25, 0.75] },
+
+  // 리베로 슬라이딩 리시브(가끔): 공이 너무 멀어 걸어서는 닿지 못할 때 몸을 던져 받습니다.
+  //   ① 상대 공격(스파이크 등)을 아무도 받지 못하는 경우, ② 팀원의 리시브 실패로 튄 공을 살리는 경우.
+  //   height: 슬라이딩으로 받는 높이(m, 일반 리시브 0.8m보다 낮음) — 공이 더 내려올 때까지 시간을 법니다.
+  //   reach: 걸어서 못 미치는 거리를 몸을 던져 메울 수 있는 최대 거리(m), [민첩 0, 200]
+  //   chance: 조건이 맞을 때 실제로 슬라이딩을 시도할 확률, [민첩 0, 200]
+  //   successPenalty / perfectPenalty: 슬라이딩 리시브의 성공·완벽 확률 감점
+  //   minDist: 이보다 가까운 공은 슬라이딩하지 않음(m) — 멀어서 못 받는 공에만 몸을 던집니다.
+  //   damageMul: 슬라이딩으로 받은 공격의 체력 감소 배율(밸런스 패치: 1.5배). 팀원 실패를 살리는 슬라이딩은 원래 데미지가 없어요.
+  slide: { damageMul: 1.5, height: 0.3, minDist: 0.8, reach: [1.0, 2.4], chance: [0.3, 0.75], successPenalty: 0.02, perfectPenalty: 0.38 }, // (v9: 성공률 소폭 상승 0.08/0.45 → 0.02/0.38)
+
+  // ── 재미 요소 패치(v6) ──
+  // 세터 페인트(투 어택): 리시브가 완벽해 세터가 여유 있게 공 아래 섰고, 상대 수비가 모두 네트에서 멀리 있으면
+  // 토스하는 척하다가 네트 바로 너머로 살짝 밀어 넣습니다. 세터의 공격력이 높을수록 자주 시도해요(예전엔 쓰이지 않던 능력치).
+  //   chance = base + perAttack × 세터 공격력 (× 팀 전술 dumpMul), oppMinDepth: 상대 리시버가 모두 이만큼(m) 이상 네트에서 떨어져 있어야 시도
+  dump: { base: 0.03, perAttack: 0.0003, oppMinDepth: 3.0, depth: [0.6, 2.4], height: 3.0 },
+
+  // 기세: 한 팀이 연속으로 streak점을 내면 "기세" 상태가 됩니다(dmgMul배 데미지, 지금은 1 = 효과 없음).
+  // 상대가 한 점이라도 내면 기세가 끊겨요. 크게 뒤처진 팀이 따라붙는 장면을 만들려고 너무 세게 잡지 않았어요.
+  // (2026-12-10 Song 요청: 연속 득점의 공격력 상향은 없앰. 연속 득점은 중계 화면 연출로만 남아요.)
+  momentum: { streak: 3, dmgMul: 1 },
+
+  // 역전의 흐름: minDeficit점 이상 지고 있는 팀이 세터 페인트로 득점하거나, smashKmh 이상 스파이크(SMASH)로 상대 코트에 꽂아 득점하면
+  // 다음 rallies번의 랠리 동안 서브·공격 데미지가 dmgMul배가 됩니다. 세트가 끝나면 사라져요.
+  comeback: { minDeficit: 3, smashKmh: 110, dmgMul: 1.3, rallies: 3 },
+
+  // 팀 전술(감독이 팀 화면에서 고름). 값이 없는 항목은 위의 기본값(tactics, dump)을 씁니다.
+  //   serveSpikeShift: 스파이크 서브 확률 보정, strongSpikeChance: 강한 스파이크를 고를 확률, quickMul: 속공 확률 배율
+  //   aimSigmaMul: 공격 낙하지점·네트 여유 오차 배율(1보다 크면 범실이 늘어요)
+  //   receiveBonus: 리시브 성공 확률 보정, dumpMul: 세터 페인트 확률 배율
+  teamTactics: {
+    balanced: { label: '균형', desc: '기본 전술' },
+    attack: { label: '공격형', desc: '강타를 자주 노리지만 범실이 늘어요', serveSpikeShift: 0.2, strongSpikeChance: 0.85, aimSigmaMul: 1.08 }, // (v10: 1.12 → 1.08)
+    defense: { label: '수비형', desc: '안정적으로 넘기고 리시브에 집중해요', serveSpikeShift: -0.15, strongSpikeChance: 0.4, aimSigmaMul: 0.9, receiveBonus: 0.03 }, // (v10: 관통력 너프로 수비형이 강해져서 0.85/0.06 → 0.9/0.03)
+    trick: { label: '변칙형', desc: '세터 페인트와 속공을 자주 섞어 허를 찔러요', dumpMul: 3, quickMul: 1.6 },
+  },
+
+  // 블로킹(v8): 상대 스파이크가 네트를 넘을 때 세터가 뛰어올라 막아요(block.js).
+  //   maxDist: 세터가 네트에서 이만큼(m) 안에 있어야 시도, readyMs: 그 시각보다 이만큼 먼저 이동을 마쳐야 함
+  //   reach: 네트 위로 손이 닿는 높이(m), [스피드 0, 200] / chance: 손에 닿을 확률, [방어 0, 200]
+  //   quickMul·strongMul: 속공·강타일 때 확률 배율 / stuff: 닿았을 때 킬 블록 확률, [방어 0, 200] / outChance: 블록 아웃 확률
+  //   softSpeed·softVy: 유효 블록으로 떠오른 공의 속도 / softDmgMul: 유효 블록 뒤 데미지 배율 / stuffSpeed: 킬 블록 공 속도
+  block: { maxDist: 1.8, readyMs: 150, reach: [0.6, 1.0], chance: [0.2, 0.42], quickMul: 0.6, strongMul: 0.8, stuff: [0.22, 0.42], outChance: 0.15, softSpeed: 2.4, softVy: 3.2, softDmgMul: 0.4, stuffSpeed: 4 },
+
+  // 선수 특성(v15 개편): 선수마다 특성 0~1개(athlete.traitKey에 저장, null이면 특성 없음). pos: 이 특성이 나올 수 있는 포지션
+  //   step: 특성 스텝 1~4 / kind: 'stat'(능력치 상승) | 'passive'(조건부·상시 효과) | 'active'(쿨타임마다 감독 AI가 발동)
+  //   스텝 1·2(stat)는 엔진이 몰라요: athletes.effectiveStats가 현재 능력치에 statBonus를 더해 엔진에 넘겨요(최대 200).
+  //   스텝 3·4는 엔진이 키로 읽는 효과예요. 액티브는 firstMs(경기 시작 뒤 처음 쓸 수 있는 시각)·cdMs(쿨타임, 경기 시간 ms).
+  //   목표 단독 승률(같은 팀에 특성 하나만 더했을 때): 1스텝 51~53% · 2스텝 54~56% · 3스텝 57~61% · 4스텝 63~68%
+  traits: {
+    // ── 1스텝: 간단한 능력치 상승 ──
+    s1_power: { step: 1, kind: 'stat', label: '강타 연습', desc: '공격력 +10', pos: ['S', 'WS'], statBonus: { attack: 10 } },
+    s1_guard: { step: 1, kind: 'stat', label: '수비 연습', desc: '방어력 +10', pos: ['S', 'L', 'WS'], statBonus: { defense: 10 } },
+    s1_dash: { step: 1, kind: 'stat', label: '발놀림', desc: '스피드 +10', pos: ['S', 'L', 'WS'], statBonus: { speed: 10 } },
+    s1_agile: { step: 1, kind: 'stat', label: '유연성', desc: '민첩성 +10', pos: ['L'], statBonus: { agility: 10 } },
+    // ── 2스텝: 여러 능력치 또는 큰 폭 상승 ──
+    s2_slugger: { step: 2, kind: 'stat', label: '슬러거', desc: '공격력 +25', pos: ['WS'], statBonus: { attack: 25 } },
+    s2_allround: { step: 2, kind: 'stat', label: '공수 겸장', desc: '공격력 +10, 방어력 +15', pos: ['WS'], statBonus: { attack: 10, defense: 15 } },
+    s2_core: { step: 2, kind: 'stat', label: '수비의 핵', desc: '방어력 +25', pos: ['S', 'L'], statBonus: { defense: 25 } },
+    s2_tempo: { step: 2, kind: 'stat', label: '빠른 손', desc: '스피드 +20, 공격력 +10', pos: ['S'], statBonus: { speed: 20, attack: 10 } },
+    s2_acrobat: { step: 2, kind: 'stat', label: '곡예 수비', desc: '민첩성 +15, 방어력 +10', pos: ['L'], statBonus: { agility: 15, defense: 10 } },
+    s2_runner: { step: 2, kind: 'stat', label: '질주', desc: '스피드 +25', pos: ['L', 'WS'], statBonus: { speed: 25 } },
+    // ── 3스텝: 매우 큰 상승 또는 특수 능력(기존 15종 + 새 2종) ──
+    // (2026-12-11 전체 버프 + 새 특성 6종. 특성 하나만 있을 때 팀 승률이 대략 55~60%가 되게 맞췄어요)
+    clutch: { step: 3, kind: 'passive', label: '클러치', desc: '세트 막판(한쪽이 7점 이상)에 공격 데미지 ×1.45, 리시브 성공 +15%', pos: ['L', 'WS'], dmgMul: 1.45, receiveBonus: 0.15, fromPoints: 7 },
+    iron: { step: 3, kind: 'passive', label: '강철 체력', desc: '받는 데미지 -20%', pos: ['L'], damageTakenMul: 0.8 },
+    quickstep: { step: 3, kind: 'passive', label: '순발력', desc: '리시브 반응 시간 -40%', pos: ['L'], reactMul: 0.6 }, // (12/11: 리베로 전용으로 이동)
+    wall: { step: 3, kind: 'passive', label: '철벽', desc: '블로킹 성공 확률 ×1.5', pos: ['S'], blockMul: 1.5 },
+    playmaker: { step: 3, kind: 'passive', label: '플레이메이커', desc: '속공 확률 ×3, 속공을 받는 상대 리시브 성공 -14%', pos: ['S'], quickMul: 3, quickOppPenalty: 0.14 },
+    trickster: { step: 3, kind: 'passive', label: '트릭스터', desc: '세터 페인트 확률 ×5', pos: ['S'], dumpMul: 5 },
+    digger: { step: 3, kind: 'passive', label: '디그 장인', desc: '슬라이딩 리시브 확률 +40%p, 리시브 성공 +5%, 완벽한 리시브 +15%', pos: ['L'], slideBonus: 0.4, perfectBonus: 0.15, receiveAll: 0.05 },
+    server: { step: 3, kind: 'passive', label: '서브 마스터', desc: '스파이크 서브 확률 크게 상승(최소 85%), 스파이크 서브 구속 +15%, 서브 범실 감소', pos: ['WS'], serveSpikeMin: 0.85, serveSpeedMul: 1.15, serveClearanceMul: 0.45, serveSigmaMul: 0.8 },
+    cannon: { step: 3, kind: 'passive', label: '캐논 스파이크', desc: '스파이크 구속 +15%', pos: ['WS'], spikeSpeedMul: 1.15 },
+    precision: { step: 3, kind: 'passive', label: '정밀 토스', desc: '불안정한 공도 35% 확률로 완벽한 토스로 살리고, 우리 팀 스파이크를 받는 상대 리시브 성공 -5%', pos: ['S'], tossSigmaMul: 0.5, perfectTossSave: 0.35, teamOppReceivePenalty: 0.05 },
+    stamina: { step: 3, kind: 'passive', label: '지구력', desc: '최대 체력 +30%', pos: ['L'], hpMul: 1.3 },
+    anchor: { step: 3, kind: 'passive', label: '회복의 달인', desc: '리베로 상시 체력 회복 속도 ×2.5', pos: ['L'], regenMul: 2.5 },
+    blaster: { step: 3, kind: 'passive', label: '파괴자', desc: '강타 확률 +25%p(토스가 불안정해도 강타 가능), 스파이크 데미지 ×1.3', pos: ['WS'], spikeDmgMul: 1.3, strongShift: 0.25, strongAnyToss: 0.5 },
+    sniper: { step: 3, kind: 'passive', label: '스나이퍼', desc: '스파이크가 상대 중 체력이 가장 낮은 선수에게 가면 25% 확률로 리시브를 무시하고 득점(스파이크 5번 중 2번은 그 선수를 일부러 노림)', pos: ['WS'], ignoreChance: 0.25, aimChance: 0.4 }, // (12/11 리워크)
+    safehands: { step: 3, kind: 'passive', label: '안정감', desc: '리시브 성공 +8%', pos: ['L'], receiveAll: 0.08 }, // (12/11: 리베로 전용으로 이동)
+    // 새 3스텝(v15). 수치는 엔진 구현 때 단독 승률 57~61%로 맞춰요.
+    last_stand: { step: 3, kind: 'passive', label: '최후의 저항', desc: '체력이 30% 미만이 되면 8초 동안 받는 데미지 -35%, 리시브 성공 +12%, 반응 시간 -25% (쿨타임 35초)', pos: ['L', 'WS'], hpBelow: 0.3, durationMs: 8000, cdMs: 35000, buffDamageTakenMul: 0.65, buffReceiveBonus: 0.12, buffReactMul: 0.75 },
+    hunter: { step: 3, kind: 'active', label: '헌터', desc: '발동하면 다음 스파이크를 상대 중 체력이 가장 낮은 선수에게 강타로 꽂아요(데미지 ×1.2, 쿨타임 30초)', pos: ['WS'], firstMs: 10000, cdMs: 30000, dmgMul: 1.2 },
+    // ── 4스텝: 경기 흐름을 뒤집는 액티브(S급 전용) ──
+    sky_spike: { step: 4, kind: 'active', label: '스카이 스파이크', desc: '평소보다 2배 높이 날아올라 내리꽂는 스파이크. 구속 ×1.35, 데미지 ×1.8, 블로킹 거의 불가, 리시브 성공 -45% (쿨타임 75초)', pos: ['WS'], firstMs: 20000, cdMs: 75000, jumpMul: 2, speedMul: 1.35, dmgMul: 1.8, blockMul: 0.2, oppReceivePenalty: 0.45 },
+    zero_tempo: { step: 4, kind: 'active', label: '제로 템포', desc: '상대가 자리 잡기 전에 번개처럼 올리는 토스. 다음 공격이 무조건 속공이 되고 블로킹 불가, 상대 리시브 성공 -35% (쿨타임 60초)', pos: ['S'], firstMs: 15000, cdMs: 60000, blockMul: 0, oppReceivePenalty: 0.35 },
+    absolute_guard: { step: 4, kind: 'active', label: '절대 방어', desc: '상대의 강타·스파이크 서브가 날아올 때 몸을 던져 데미지 없이 완벽하게 받아 내요. 관통력도 무시해요 (쿨타임 60초)', pos: ['L'], firstMs: 15000, cdMs: 60000 },
+  },
+
+  // 선수 등급(v15): 등급마다 시장(상점) 생성 규칙. 능력치는 잠재능력치(0~200, Lv30에서 100%) 기준이에요.
+  //   main: 포지션 주 능력치 범위, sub: 나머지 능력치 범위, pen: 윙스파이커 관통력 범위
+  //   traitSteps: [[스텝, 확률], ...] 나머지 확률은 특성 없음 / passiveOnly: 3스텝이면 passive만
+  //   주 능력치: S(세터)=스피드, L(리베로)=방어력·민첩성, WS(윙스파이커)=공격력. 리베로 공격력은 lowAttack 범위.
+  grades: {
+    D: { label: 'D', rank: 0, main: [70, 95], sub: [50, 80], pen: [0, 1], traitSteps: [] },
+    C: { label: 'C', rank: 1, main: [105, 125], sub: [70, 100], pen: [1, 2], traitSteps: [[1, 0.4]] },
+    B: { label: 'B', rank: 2, main: [125, 150], sub: [85, 115], pen: [2, 2], traitSteps: [[1, 0.7], [2, 0.3]] },
+    A: { label: 'A', rank: 3, main: [150, 175], sub: [100, 130], pen: [2, 3], traitSteps: [[2, 0.7], [3, 0.3]], passiveOnly: true },
+    S: { label: 'S', rank: 4, main: [175, 200], sub: [120, 160], pen: [2, 4], traitSteps: [] }, // S급은 관리자가 설계한 캐릭터 풀에서만 나와요(특성 3·4스텝)
+  },
+  lowAttack: [40, 80],
+
+  // 윙스파이커 성격(v11): 선수 고유 값(athletes.styleKeyOf, 관리자가 시장 등록 때 고를 수 있음). share: 목표 속공 비율(전체 스파이크 중)
+  //   chance: 속공이 가능한 상황(윙스파이커가 토스 전에 자리 잡음)에서 실제로 속공할 확률. share에 맞게 시뮬레이션으로 맞춘 값
+  wsStyles: {
+    power: { label: '파워 히터', desc: '오픈 스파이크 90% · 속공 10%', share: 0.1, chance: 0.1 },
+    allround: { label: '올라운더', desc: '오픈 스파이크 60% · 속공 40%', share: 0.4, chance: 0.4 },
+    tempo: { label: '템포 스트라이커', desc: '오픈 스파이크 30% · 속공 70%', share: 0.7, chance: 0.7 },
+  },
+
+  // 작전 타임(v8): 상대 streak연속 득점 + 우리가 지고 있을 때 세트당 perSet번 자동. 체력 hpRecover 회복, ms 동안 멈춤(rally.maybeTimeout)
+  timeout: { perSet: 1, streak: 3, hpRecover: 0.2, ms: 3500 },
+
+  maxExchanges: 60, // 한 랠리의 공방 상한(안전장치)
+  rallyGapPad: 200,
+
+  // 경기 기여도 점수(선수 성장 경험치 배분에 씁니다). 실패한 동작에는 주지 않습니다.
+  contribution: {
+    receive: 2, receivePerfectBonus: 1,
+    set: 2, setPerfectBonus: 1,
+    spikeAttempt: 2, spikeDirectScore: 3,
+    serveAce: 3,
+    dumpScore: 3, // 세터 페인트 득점
+    blockPoint: 3, softBlock: 1, // 킬 블록, 유효 블록
+  },
+};

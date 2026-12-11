@@ -1,0 +1,6 @@
+body { font: 15px system-ui, "Noto Sans KR", sans-serif; background: #0b1220; color: #e9eef7; margin: 0; padding: 20px; }
+  h1 { font-size: 18px; margin: 0 0 4px; } p { color: #8fa0c2; margin: 0 0 16px; }
+  h2 { font-size: 13px; color: #8fa0c2; margin: 18px 0 8px; letter-spacing: .05em; }
+  .g { display: flex; flex-wrap: wrap; gap: 8px; }
+  button { font: inherit; padding: 10px 14px; border-radius: 999px; border: 1px solid #2a3a5c; background: linear-gradient(#22406e, #152a4a); color: #fff; cursor: pointer; }
+  button:active { transform: scale(.96); }

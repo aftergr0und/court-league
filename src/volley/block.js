@@ -1,0 +1,77 @@
+'use strict';
+
+// blockEngine(v8): 상대 스파이크가 네트를 넘는 순간, 네트 앞의 세터가 뛰어올라 막을 수 있어요.
+//   stuff(킬 블록): 공이 공격 팀 코트로 그대로 떨어져 블로킹 팀 득점
+//   soft(유효 블록): 손에 맞고 느려진 공이 블로킹 팀 코트로 떠서 리시브하기 쉬워짐(데미지도 줄어요)
+//   out(블록 아웃): 손에 맞고 밖으로 튕겨 나가 공격 팀 득점
+// 수치는 balance.block. 세터가 네트 근처에 서 있고(이동 중이 아니어야 함) 공이 손이 닿는 높이로 지나갈 때만 시도해요.
+
+const phys = require('./physics');
+const { DIR, findRole, whoGa, traitOf } = require('./ctx');
+const { damageOf } = require('./stamina');
+
+function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
+function lerp(a, b, f) { return a + (b - a) * f; }
+
+// 블로킹 시도 판정. 시도하지 않으면 null, 시도해서 손에 닿았으면 { result, blocker, tMs, x, y }.
+function tryBlock(ctx, defTeam, shot) {
+  const cfg = ctx.cfg, B = cfg.block, g = cfg.gravity;
+  if (!B || shot.kind !== 'spike' || shot.fault) return null;
+  const blocker = findRole(ctx, defTeam, B.role || 'canSet');
+  if (!blocker) return null;
+  const netX = cfg.court.netX, seg = shot.seg;
+  if (!(seg.vx !== 0)) return null;
+  const tau = (netX - seg.x0) / seg.vx;
+  if (!(tau > 0)) return null;
+  const tMs = seg.t0 + tau * 1000;
+  const y = phys.posAt(seg, tau, g).y;
+  // 블로커가 네트 근처에 있고, 그 시각에 이동을 마쳤어야 해요.
+  if (Math.abs(blocker.x - netX) > B.maxDist || (blocker.freeAtMs || 0) > tMs - B.readyMs) return null;
+  const fs = (k) => clamp((blocker.stats[k] - cfg.stats.min) / (cfg.stats.max - cfg.stats.min), 0, 1);
+  const reach = cfg.court.netHeight + lerp(B.reach[0], B.reach[1], fs('speed'));
+  if (y > reach) return null; // 손 위로 지나가는 공
+  let chance = lerp(B.chance[0], B.chance[1], fs('defense'));
+  if (shot.quick) chance *= B.quickMul; // 속공은 따라 뛰기 어려워요
+  if (shot.typeKey === 'spike_strong') chance *= B.strongMul;
+  chance *= traitOf(ctx, blocker, 'blockMul') || 1; // 특성: 철벽
+  if (!ctx.rng.chance(chance)) return null;
+  // 손에 닿았을 때 결과
+  const stuff = lerp(B.stuff[0], B.stuff[1], fs('defense'));
+  const r = ctx.rng.next();
+  const result = r < stuff ? 'stuff' : r < stuff + B.outChance ? 'out' : 'soft';
+  return { result, blocker, tMs: Math.round(tMs), x: netX, y: Math.max(cfg.court.netHeight + 0.1, y) };
+}
+
+// 블록 결과를 이벤트로 남기고, 다음 진행을 알려 줍니다.
+//   { end: true, scorer, reason, seg, landMs } 이거나, 유효 블록이면 { end: false, shot }(블로킹 팀이 받을 공)
+function applyBlock(ctx, defTeam, attTeam, shot, blk) {
+  const cfg = ctx.cfg, g = cfg.gravity, B = cfg.block;
+  const dirAtt = DIR[attTeam];
+  ctx.emit({ type: 'touch', t: blk.tMs, p: blk.blocker.id, action: 'block', result: blk.result });
+  if (blk.result === 'stuff') {
+    const seg = { t0: blk.tMs, x0: blk.x - dirAtt * 0.15, y0: blk.y, vx: -dirAtt * B.stuffSpeed, vy: -1.5 };
+    const landMs = seg.t0 + phys.landingTime(seg, g) * 1000;
+    ctx.log(blk.tMs, `${whoGa(ctx, blk.blocker)} 블로킹으로 스파이크를 막아 냈습니다! (킬 블록)`, 'attack');
+    return { end: true, scorer: defTeam, reason: 'block', seg, landMs };
+  }
+  if (blk.result === 'out') {
+    const seg = { t0: blk.tMs, x0: blk.x + dirAtt * 0.15, y0: blk.y, vx: dirAtt * 9, vy: 5 };
+    const landMs = seg.t0 + phys.landingTime(seg, g) * 1000;
+    ctx.log(blk.tMs, `공이 ${whoGa(ctx, blk.blocker)} 손에 맞고 밖으로 나갔습니다. (블록 아웃)`, 'fault');
+    return { end: true, scorer: attTeam, reason: 'block_out', seg, landMs };
+  }
+  // 유효 블록: 느려진 공이 블로킹 팀 코트 안쪽으로 떠올라요. 공격 데미지는 softDmgMul배로 줄어요.
+  const seg = { t0: blk.tMs, x0: blk.x + dirAtt * 0.15, y0: blk.y, vx: dirAtt * B.softSpeed, vy: B.softVy };
+  const flight = phys.judgeFlight(seg, dirAtt, cfg.court, g);
+  ctx.log(blk.tMs, `${whoGa(ctx, blk.blocker)} 블로킹으로 공의 힘을 뺐습니다. (유효 블록)`, 'receive');
+  const dmg = Math.max(damageOf(cfg, 0, 'free'), shot.dmg * B.softDmgMul);
+  return {
+    end: false,
+    shot: Object.assign({}, shot, {
+      kind: 'block', typeKey: 'free', seg, tMs: seg.t0, fault: null, flightMs: flight.tauMs, landingX: flight.landingX,
+      launchSpeed: Math.hypot(seg.vx, seg.vy), dmg, dmgBonus: 0, penetration: 0, quick: false, float: false, blocked: true,
+    }),
+  };
+}
+
+module.exports = { tryBlock, applyBlock };

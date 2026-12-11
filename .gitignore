@@ -1,0 +1,38 @@
+# 데이터: 계정·PIN·관리자 비밀번호·리그 기록·경기 영상·백업 (빈 폴더 표시용 .gitkeep만 올림)
+data/*
+!data/.gitkeep
+*.bak
+backup-*/
+
+# 비밀 설정
+.env
+.env.*
+!.env.example
+admin-password.txt
+*.pem
+*.key
+
+# 의존성
+node_modules/
+
+# 로그
+logs/
+*.log
+npm-debug.log*
+
+# 테스트·실행 중 생기는 파일
+coverage/
+.nyc_output/
+*.tmp
+*.pid
+
+# 편집기·OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Claude 개인 설정
+.claude/settings.local.json

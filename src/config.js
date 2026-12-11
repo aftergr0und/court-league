@@ -1,0 +1,75 @@
+'use strict';
+
+// 리그 규칙을 한곳에 모았습니다. 숫자를 바꾸면 순위와 티어가 다음 계산부터 바로 바뀝니다.
+const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+
+module.exports = {
+  DAY,
+
+  // ELO
+  // (2026-12-10 Song 요청: 시작 점수 1000 → 500. 점수는 경기 기록으로 매번 다시 계산하므로 기존 선수도 모두 500점 기준으로 바뀝니다.)
+  START_RATING: 500,
+  K_FACTOR: 32, // 클수록 한 경기의 점수 변동이 커집니다.
+
+  // 티어: 점수가 min 이상이면 해당 티어입니다. (브론즈는 그 아래 전부)
+  // (2026-12-10 Song 요청: 티어 간격 100 → 150점으로 넓히고, 각 티어를 3·2·1 세 단계(50점씩)로 나눔. 1이 가장 높아요.)
+  TIERS: [
+    { id: 'bronze', name: '브론즈', min: 0 },
+    { id: 'silver', name: '실버', min: 650 },
+    { id: 'gold', name: '골드', min: 800 },
+    { id: 'platinum', name: '플래티넘', min: 950 },
+    { id: 'diamond', name: '다이아', min: 1100 },
+  ],
+  TIER_DIVISIONS: 3,
+
+  // 최고 티어: 1위를 holdMs 동안 연속으로 지키면 얻고, 1위를 뺏기면 사라집니다.
+  CHAMPION: { id: 'champion', name: '챔피언', holdMs: 4 * DAY },
+
+  // 경기 신청
+  PIN_DIGITS: 4,
+  PIN_MAX_ATTEMPTS: 5, // PIN을 이만큼 틀리면 그 경기는 취소됩니다.
+
+  // 로그인(계정) PIN — 경기 신청 PIN과는 별개입니다.
+  LOGIN_PIN_DIGITS: 4,
+  LOGIN_PIN_MAX_ATTEMPTS: 10, // 이 횟수만큼 틀리면 잠시 잠깁니다(계정은 그대로 남아요).
+  LOGIN_PIN_LOCK_MS: 10 * 60 * 1000,
+  WAITING_TTL_MS: DAY, // 상대가 입장하지 않으면 이 시간 뒤 만료
+  PLAYING_TTL_MS: 12 * HOUR, // 결과를 입력하지 않으면 이 시간 뒤 만료(점수 반영 없음)
+  SIM_START_DELAY_MS: 6000, // '경기 시작'을 누르고 이만큼 뒤에 경기가 시작됩니다(카운트다운). 모두가 같은 시각에 봅니다.
+  MAX_OPEN_MATCHES: 5, // 한 사람이 동시에 시작해 둘 수 있는 경기 수
+
+  NAME_MAX: 12,
+
+  // 경제 시스템: 경기 보상 공식 R = baseReward × M(점수차) × E(평균 ELO) × W(승패)
+  ECONOMY: {
+    startCurrency: 1000, // 계정을 처음 만들 때 주는 재화
+    baseReward: 100,
+    scoreDiffMax: 10, // 이 이상 점수차가 나도 점수차 보정은 더 커지지 않음
+    eloBase: 500, // 평균 ELO 보정의 기준점(시작 점수와 같게: 처음 경기의 보상이 예전과 같아요)
+    eloScale: 2000, // 평균 ELO가 이만큼 올라갈 때마다 보정이 1 늘어남
+    eloMin: 0.75,
+    eloMax: 1.5,
+    winMultiplier: 1.5,
+    lossMultiplier: 1.0,
+  },
+
+  // 선수 성장: 경기 기여도 기반 경험치 지급 + 훈련(재화로 경험치 구매)
+  GROWTH: {
+    // 경기당 EXP_i = matchBaseExp + matchBonusExp × (해당 선수 기여도 / 팀 전체 기여도)
+    // 기여도 합이 0인 경우(아무도 성공 동작을 못 쌓은 극단적인 경기)에는 보너스 없이 base만 균등 지급합니다.
+    matchBaseExp: 60, // (12/11: 20 → 60, 경기 경험치 3배)
+    matchBonusExp: 90, // (12/11: 30 → 90)
+  },
+  // 선수 시장: 관리자가 등록하는 매물의 가격 상한과, 레벨을 따로 정하지 않았을 때의 시작 레벨.
+  MARKET: {
+    priceMax: 1000000,
+    defaultLevel: 1,
+  },
+  TRAINING: {
+    // 선수 1명을 대상으로 재화를 내고 즉시 경험치를 지급하는 훈련 등급.
+    basic: { cost: 50, exp: 30 },
+    focused: { cost: 120, exp: 80 },
+    special: { cost: 250, exp: 180 },
+  },
+};

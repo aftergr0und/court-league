@@ -1,0 +1,1092 @@
+'use strict';
+
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const cfg = require('./config');
+const { Store } = require('./store');
+const league = require('./league');
+const volley = require('./volley');
+const athletesLib = require('./athletes');
+const auth = require('./auth');
+const economyLib = require('./economy');
+const progression = require('./progression');
+const marketLib = require('./market');
+
+class HttpError extends Error {
+  constructor(status, message, code) {
+    super(message);
+    this.status = status;
+    this.code = code || 'error';
+  }
+}
+const bad = (msg, code) => new HttpError(400, msg, code);
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.webmanifest': 'application/manifest+json',
+};
+
+function safeEqual(a, b) {
+  const ha = crypto.createHash('sha256').update(String(a)).digest();
+  const hb = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+const newId = (prefix) => prefix + '_' + crypto.randomBytes(6).toString('hex');
+const newToken = () => crypto.randomBytes(24).toString('base64url');
+const makePin = () => String(crypto.randomInt(0, 10 ** cfg.PIN_DIGITS)).padStart(cfg.PIN_DIGITS, '0');
+const makeLoginPin = () => String(crypto.randomInt(0, 10 ** cfg.LOGIN_PIN_DIGITS)).padStart(cfg.LOGIN_PIN_DIGITS, '0');
+
+function cleanName(raw) {
+  const name = String(raw == null ? '' : raw).replace(/\s+/g, ' ').trim();
+  if (!name) throw bad('이름을 입력하세요.', 'name_empty');
+  if ([...name].length > cfg.NAME_MAX) throw bad(`이름은 ${cfg.NAME_MAX}자까지 쓸 수 있어요.`, 'name_long');
+  return name;
+}
+
+function createApp(opts = {}) {
+  const now = opts.now || Date.now;
+  const store = new Store(opts.dataFile || path.join(__dirname, '..', 'data', 'league.json'));
+  const adminPassword = opts.adminPassword;
+  if (!adminPassword) throw new Error('adminPassword가 필요해요.');
+  const publicDir = path.resolve(opts.publicDir || path.join(__dirname, '..', 'public'));
+  const trustProxy = !!opts.trustProxy;
+  // 경기 PIN 생략: 켜면 신청하는 즉시 상대가 입장한 것으로 처리해서 PIN 없이 바로 경기를 시작할 수 있어요.
+  // 실제 서버(node src/server.js)는 기본으로 켜요(MATCH_PIN=1 환경 변수로 예전처럼 PIN 입장). 테스트용 createApp 기본값은 꺼져 있어요.
+  const noMatchPin = !!opts.noMatchPin;
+  const allowManual = !!opts.allowManual; // 예전 방식(사람이 직접 승패 입력)을 서버에서 허용할지. 화면에는 나오지 않아요.
+  const db = store.data;
+  const replayDir = path.resolve(opts.replayDir || path.join(path.dirname(store.file), 'replays'));
+  const adminTokens = new Map(); // 토큰 -> 만료 시각
+  const adminFailures = new Map(); // IP -> { n, reset }
+  const pinFailures = new Map(); // 사용자ID -> { n, reset } (로그인 PIN 시도 제한)
+
+  const findPlayer = (id) => db.players.find((p) => p.id === id);
+  const nameOf = (id) => (findPlayer(id) ? findPlayer(id).name : '(알 수 없음)');
+  const kindOf = (m) => m.kind || 'manual'; // kind가 없는 예전 경기는 직접 입력 방식
+  const findAthlete = (id) => db.athletes.find((a) => a.id === id);
+  if (!Array.isArray(db.market)) db.market = [];
+  const findListing = (id) => db.market.find((l) => l.id === id);
+
+  // 사용자의 S/L/WS 선수단을 엔진이 바로 쓰는 로스터({defense,speed,attack,penetration})로 바꿉니다.
+  // 선수단이 아직 없거나(비정상 상태) 선수를 못 찾으면 기본 능력치로 대신합니다.
+  const rosterOf = (userId) => {
+    const p = findPlayer(userId);
+    if (!p || !p.lineup) return volley.defaultRoster();
+    const byPos = {};
+    for (const pos of athletesLib.POSITIONS) {
+      const id = p.lineup[pos];
+      byPos[pos] = id ? findAthlete(id) : null;
+    }
+    return athletesLib.rosterFromLineup(byPos);
+  };
+
+  // 출전 선수들의 특성({ S: 키, L: 키, WS: 키 }). 선수단이 없으면 특성 없음.
+  const traitsOfUser = (userId) => {
+    const p = findPlayer(userId);
+    const byPos = {};
+    for (const pos of athletesLib.POSITIONS) byPos[pos] = p && p.lineup && p.lineup[pos] ? findAthlete(p.lineup[pos]) : null;
+    return athletesLib.traitsFromLineup(byPos);
+  };
+  // 출전 윙스파이커의 성격 키(v11). 선수단이 없으면 null(예전 속공 규칙).
+  const styleOfUser = (userId) => {
+    const p = findPlayer(userId);
+    return p && p.lineup && p.lineup.WS ? athletesLib.styleKeyOf(findAthlete(p.lineup.WS)) : null;
+  };
+
+  // 팀 전술(감독이 고름). 저장값이 없거나 모르는 값이면 'balanced'.
+  const tacticOfUser = (userId) => {
+    const p = findPlayer(userId);
+    return p && volley.TACTICS.includes(p.tactic) ? p.tactic : 'balanced';
+  };
+  const tacticList = () => volley.TACTICS.map((key) => ({ key, label: volley.balance.teamTactics[key].label, desc: volley.balance.teamTactics[key].desc }));
+
+  // 선수 등록(관리자)/마이그레이션 공통: 한 사용자를 위한 S/L/WS 선수 3명을 새로 만듭니다.
+  // roster가 주어지면 그 능력치를 잠재능력치로 삼고(레벨 50, 즉 현재=잠재), 없으면 기본 로스터를 씁니다.
+  // 계정을 만들 때 받는 기본 선수 이름(포지션별)
+  const STARTER_NAMES = { S: '토스트', L: '이베로', WS: '스윙스' };
+  function createStarterAthletes(ownerId, ownerName, roster) {
+    const ids = {};
+    for (const pos of athletesLib.POSITIONS) {
+      const id = newId('ath');
+      const made = athletesLib.makeAthlete({
+        id, ownerId, name: STARTER_NAMES[pos] || pos, position: pos,
+        potentialStats: roster[pos], level: progression.START_LEVEL, exp: 0, createdAt: now(),
+      });
+      if (made.error) return { error: made.error };
+      db.athletes.push(made.athlete);
+      ids[pos] = id;
+    }
+    return { lineup: ids, ownedAthleteIds: [ids.S, ids.L, ids.WS] };
+  }
+  // 출전 선수단(lineup: 포지션→선수 ID)의 이름·레벨. 선수를 못 찾으면 그 포지션은 null.
+  function lineupInfoOf(lineup) {
+    const out = {};
+    for (const pos of athletesLib.POSITIONS) {
+      const a = lineup && lineup[pos] ? findAthlete(lineup[pos]) : null;
+      out[pos] = a ? { name: a.name, level: a.level, trait: athletesLib.traitOf(a), style: athletesLib.styleOf(a) } : null;
+    }
+    return out;
+  }
+  const computeNow = () => league.computeLeague({ players: db.players, matches: db.matches, now: now() });
+
+  // 재화 거래 한 건을 기록합니다(잔액 변경 + 거래 내역 생성을 한 번에, 원자적으로).
+  // allowNegative가 아니면 잔액 부족 시 'insufficient_funds' 에러를 던지고 아무것도 바꾸지 않습니다.
+  function recordTx(player, opts) {
+    const rec = economyLib.applyLedger(player, Object.assign({ now: now() }, opts));
+    rec.id = newId('tx');
+    db.transactions.push(rec);
+    return rec;
+  }
+
+  // 경기가 끝났을 때(volley 시뮬레이션만 해당) 양쪽에게 보상을 지급합니다.
+  // m.econApplied로 멱등성을 보장합니다 — 이미 지급됐으면 다시 지급하지 않습니다.
+  function applyMatchEconomy(m) {
+    if (m.econApplied) return;
+    if (kindOf(m) !== 'volley' || !m.sim || !m.sim.eloSnapshot || !m.winnerId) { m.econApplied = true; return; }
+    const pa = findPlayer(m.a), pb = findPlayer(m.b);
+    if (!pa || !pb) { m.econApplied = true; return; }
+    const sets = m.sim.sets || [];
+    const last = sets[sets.length - 1] || [0, 0];
+    const scoreDiff = Math.abs((last[0] || 0) - (last[1] || 0));
+    const avgElo = (m.sim.eloSnapshot.a + m.sim.eloSnapshot.b) / 2;
+    for (const p of [pa, pb]) {
+      const won = p.id === m.winnerId;
+      const amount = economyLib.computeReward({ scoreDiff, avgElo, won });
+      recordTx(p, { amount, kind: won ? 'match_win_reward' : 'match_loss_reward', matchId: m.id, note: won ? '경기 승리 보상' : '경기 패배 보상' });
+    }
+    m.econApplied = true;
+  }
+
+  // 관리자가 승자를 바꾸거나 경기를 무효 처리할 때, 그 경기로 지급됐던 보상을 되돌립니다.
+  // 지급 기록은 지우지 않고, 반대 금액의 "되돌림" 거래를 추가로 남깁니다(원본에는 reversedByTxId만 표시).
+  function reverseMatchEconomy(m) {
+    if (!m.econApplied) return;
+    const toReverse = db.transactions.filter((t) => t.matchId === m.id && (t.kind === 'match_win_reward' || t.kind === 'match_loss_reward') && !t.reversedByTxId);
+    for (const tx of toReverse) {
+      const p = findPlayer(tx.userId);
+      if (!p) continue;
+      const rev = recordTx(p, { amount: -tx.amount, kind: tx.kind + '_reversal', matchId: m.id, note: '승자 정정/무효 처리로 보상을 되돌림', allowNegative: true });
+      tx.reversedByTxId = rev.id;
+    }
+    m.econApplied = false;
+  }
+
+  // 경기가 끝났을 때 경기 기여도에 비례해 출전 선수 6명에게 경험치를 지급합니다.
+  // m.growthApplied로 멱등성을 보장합니다. 재화 보상과 달리 승패가 아니라 "기여도 비율"로만 정해지므로,
+  // 관리자가 승자만 정정하는 경우(/winner)에는 다시 계산할 필요가 없습니다(그대로 둡니다).
+  function applyMatchGrowth(m) {
+    if (m.growthApplied) return;
+    if (kindOf(m) !== 'volley' || !m.sim || !m.sim.lineup || !m.sim.contrib) { m.growthApplied = true; return; }
+    const G = cfg.GROWTH;
+    const contrib = m.sim.contrib;
+    const sideTeam = { a: 0, b: 1 };
+    const snapshot = {}; // 되돌리기용(관리자 무효 처리 시) — 지급 직전의 레벨/경험치
+    const log = {}; // 지급 내역(경기 결과 화면용): 선수별 기여도·경험치·레벨 변화
+    for (const side of ['a', 'b']) {
+      const lineup = m.sim.lineup[side];
+      if (!lineup) continue;
+      const team = sideTeam[side];
+      const entries = athletesLib.POSITIONS
+        .map((pos) => ({ pos, athleteId: lineup[pos], c: Math.max(0, contrib[`${team}${pos}`] || 0) }))
+        .filter((e) => e.athleteId);
+      const total = entries.reduce((s, e) => s + e.c, 0);
+      for (const e of entries) {
+        const a = findAthlete(e.athleteId);
+        if (!a) continue;
+        // 기여도 합이 0이면(둘 다 성공 동작을 못 쌓은 극단적인 경기) 보너스 없이 기본 경험치만 균등 지급합니다.
+        const share = total > 0 ? e.c / total : 0;
+        const exp = Math.round(G.matchBaseExp + G.matchBonusExp * share);
+        snapshot[a.id] = { level: a.level, exp: a.exp };
+        const result = progression.grantExp(a, exp);
+        a.level = result.level;
+        a.exp = result.exp;
+        log[a.id] = { side, pos: e.pos, name: a.name, contrib: e.c, exp, levelBefore: snapshot[a.id].level, levelAfter: a.level, levelsGained: result.levelsGained };
+      }
+    }
+    m.growthSnapshot = snapshot;
+    m.growthLog = log;
+    m.growthApplied = true;
+  }
+
+  // 관리자가 경기를 무효 처리할 때, 그 경기로 지급됐던 경험치/레벨을 지급 직전 상태로 되돌립니다.
+  // (승자 정정은 기여도 기반 지급액에 영향을 주지 않으므로 되돌리지 않습니다 — applyMatchGrowth 주석 참고.)
+  function reverseMatchGrowth(m) {
+    if (!m.growthApplied || !m.growthSnapshot) return;
+    for (const athleteId of Object.keys(m.growthSnapshot)) {
+      const a = findAthlete(athleteId);
+      if (!a) continue;
+      const snap = m.growthSnapshot[athleteId];
+      a.level = snap.level;
+      a.exp = snap.exp;
+    }
+    m.growthApplied = false;
+    m.growthSnapshot = null;
+    m.growthLog = null;
+  }
+
+  // 만료된 경기를 정리합니다. 요청이 올 때마다 가볍게 실행합니다.
+  function sweep() {
+    const t = now();
+    let changed = false;
+    for (const m of db.matches) {
+      if (m.status === 'waiting' && t - m.createdAt > cfg.WAITING_TTL_MS) { m.status = 'expired'; changed = true; }
+      else if (m.status === 'playing' && m.sim) {
+        // 시뮬레이션 경기: 끝나는 시각이 되면 결과를 확정합니다(점수는 이때 반영).
+        if (t >= m.sim.endsAt) {
+          m.status = 'done'; m.finishedAt = m.sim.endsAt;
+          applyMatchEconomy(m);
+          applyMatchGrowth(m);
+          changed = true;
+        }
+      } else if (m.status === 'playing' && t - (m.joinedAt || m.createdAt) > cfg.PLAYING_TTL_MS) { m.status = 'expired'; changed = true; }
+    }
+    if (changed) store.save();
+  }
+
+  function requirePlayer(req) {
+    const token = req.headers['x-token'];
+    const sess = token && db.sessions[token];
+    const p = sess && findPlayer(sess.playerId);
+    if (!p || !p.active) throw new HttpError(401, '먼저 내 이름을 선택해 주세요.', 'no_session');
+    return p;
+  }
+  function requireAdmin(req) {
+    const token = req.headers['x-admin-token'];
+    const exp = token && adminTokens.get(token);
+    if (!exp || exp < now()) {
+      if (token) adminTokens.delete(token);
+      throw new HttpError(401, '관리자 로그인이 필요해요.', 'no_admin');
+    }
+  }
+  function clientIp(req) {
+    if (trustProxy && req.headers['x-forwarded-for']) return String(req.headers['x-forwarded-for']).split(',')[0].trim();
+    return req.socket.remoteAddress || 'unknown';
+  }
+
+  const isOpen = (m) => m.status === 'waiting' || m.status === 'playing';
+
+  function checkPinLock(playerId) {
+    const f = pinFailures.get(playerId);
+    if (f && f.n >= cfg.LOGIN_PIN_MAX_ATTEMPTS && now() < f.reset) {
+      throw new HttpError(429, 'PIN을 너무 많이 틀렸어요. 잠시 뒤 다시 시도하세요.', 'pin_rate_limited');
+    }
+  }
+  function registerPinFailure(playerId) {
+    const cur = pinFailures.get(playerId);
+    const base = cur && now() < cur.reset ? cur : { n: 0, reset: now() + cfg.LOGIN_PIN_LOCK_MS };
+    base.n += 1;
+    pinFailures.set(playerId, base);
+  }
+  function clearPinFailures(playerId) { pinFailures.delete(playerId); }
+  function dropSessionsOf(playerId) {
+    for (const [t, s] of Object.entries(db.sessions)) if (s.playerId === playerId) delete db.sessions[t];
+  }
+  // 바깥(관리자 화면·로그인 응답)에 내보내는 사용자 정보: 비밀번호 해시 등 민감한 필드는 절대 포함하지 않습니다.
+  function playerView(p) {
+    return { id: p.id, name: p.name, active: p.active, createdAt: p.createdAt, lineup: p.lineup, ownedAthleteIds: p.ownedAthleteIds, currency: p.currency || 0, mustChangePin: !!p.mustChangePin };
+  }
+
+  // 선수 1명의 성장 상태를 포함한 전체 정보. 소유자 본인에게만 보여 줍니다.
+  function athleteView(a) {
+    return {
+      id: a.id, ownerId: a.ownerId, name: a.name, story: a.story, position: a.position,
+      level: a.level, exp: a.exp, expToNext: progression.expToNext(a.level), maxLevel: a.level >= progression.MAX_LEVEL,
+      potentialStats: a.potentialStats, currentStats: athletesLib.currentStats(a), createdAt: a.createdAt, trait: athletesLib.traitOf(a), style: athletesLib.styleOf(a),
+    };
+  }
+
+  function matchView(m, viewerId) {
+    const role = m.a === viewerId ? 'starter' : 'opponent';
+    const otherId = role === 'starter' ? m.b : m.a;
+    const v = {
+      id: m.id, role, status: m.status, otherId, otherName: nameOf(otherId),
+      createdAt: m.createdAt, joinedAt: m.joinedAt || null,
+      kind: kindOf(m),
+      expiresAt: m.status === 'waiting' ? m.createdAt + cfg.WAITING_TTL_MS : m.sim ? m.sim.endsAt : (m.joinedAt || m.createdAt) + cfg.PLAYING_TTL_MS,
+      // 승자는 경기가 끝나기 전에는 내려 주지 않습니다.
+      sim: m.sim ? { startAt: m.sim.startAt, endsAt: m.sim.endsAt, durationMs: m.sim.durationMs } : null,
+      youAre: role === 'starter' ? 'BLUE' : 'RED',
+    };
+    if (role === 'starter' && m.status === 'waiting') v.pin = m.pin; // PIN은 신청한 사람에게만 보입니다.
+    return v;
+  }
+
+  function doneView(lg, m) {
+    const pm = lg.perMatch.get(m.id);
+    return { id: m.id, at: m.finishedAt, winnerId: pm.winnerId, winnerName: nameOf(pm.winnerId), loserId: pm.loserId, loserName: nameOf(pm.loserId), delta: pm.delta };
+  }
+  function recentDone(lg, limit) {
+    return db.matches
+      .filter((m) => m.status === 'done' && lg.perMatch.has(m.id))
+      .sort((x, y) => y.finishedAt - x.finishedAt)
+      .slice(0, limit)
+      .map((m) => doneView(lg, m));
+  }
+
+  /* ---------------- 라우트 ---------------- */
+  const routes = [];
+  function route(method, pattern, handler) {
+    routes.push({ method, re: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'), handler });
+  }
+
+  // 공개 읽기
+  route('GET', '/api/state', () => {
+    const lg = computeNow();
+    const withName = (o) => (o ? Object.assign({}, o, { name: nameOf(o.playerId) }) : null);
+    return {
+      now: now(),
+      rules: {
+        startRating: cfg.START_RATING, k: cfg.K_FACTOR,
+        tiers: league.expandTiers(cfg.TIERS, cfg.TIER_DIVISIONS).map(({ id, name, min, base, division }) => ({ id, name, min, base, division })), // 세분화된 티어(브론즈 3 → 다이아 1)
+        champion: { id: cfg.CHAMPION.id, name: cfg.CHAMPION.name, holdMs: cfg.CHAMPION.holdMs },
+        loginPinDigits: cfg.LOGIN_PIN_DIGITS,
+        matchPin: !noMatchPin, // false면 경기 신청 즉시 시작(PIN 없음)
+        training: cfg.TRAINING, // 훈련 등급별 비용·경험치(화면에서 훈련 전에 보여 주기용)
+      },
+      volley: { stats: volley.balance.stats, positions: volley.POSITIONS, hp: volley.balance.hp, setPoints: volley.balance.rules.setPoints, defaultRoster: volley.defaultRoster() },
+      live: db.matches.filter((m) => m.status === 'playing' && m.sim && now() < m.sim.endsAt)
+        .map((m) => ({ id: m.id, aName: nameOf(m.a), bName: nameOf(m.b), startAt: m.sim.startAt, endsAt: m.sim.endsAt })),
+      players: db.players.filter((p) => p.active).map((p) => (p.autoAccept ? { id: p.id, name: p.name, autoAccept: true } : { id: p.id, name: p.name })),
+      ranking: lg.ranking.map((r) => Object.assign({}, r, { ovr: athletesLib.teamOvr(rosterOf(r.playerId)).team })), // ovr: 팀 종합 능력치(출전 3명 평균)
+      champion: withName(lg.champion),
+      leaderProgress: withName(lg.leaderProgress),
+      recent: recentDone(lg, 15),
+    };
+  });
+
+  route('GET', '/api/players/:id', ({ params }) => {
+    const lg = computeNow();
+    const prof = league.playerProfile(lg, db.players, db.matches, params.id);
+    if (!prof) throw new HttpError(404, '선수를 찾을 수 없어요.', 'no_player');
+    const roster = rosterOf(params.id);
+    return Object.assign({}, prof, {
+      ovr: athletesLib.teamOvr(roster), // 팀 종합 능력치 { team, S, L, WS }
+      roster: Object.fromEntries(Object.entries(roster).map(([pos, st]) => [pos, Object.assign({ hpMax: Math.round(volley.hpMax(st) * 10) / 10 }, st)])),
+    });
+  });
+
+  // 이름 선택 + PIN 입력으로 로그인
+  route('POST', '/api/login', ({ body }) => {
+    const p = findPlayer(body.playerId);
+    if (!p || !p.active) throw new HttpError(404, '등록된 선수가 아니에요. 관리자에게 등록을 요청하세요.', 'no_player');
+    if (!p.pinHash) throw new HttpError(409, '아직 PIN이 설정되지 않았어요. 관리자에게 임시 PIN 발급을 요청하세요.', 'no_pin');
+    checkPinLock(p.id);
+    const pin = String(body.pin == null ? '' : body.pin).trim();
+    if (!auth.verifyPin(pin, p.pinHash)) {
+      registerPinFailure(p.id);
+      throw new HttpError(403, 'PIN이 맞지 않아요.', 'bad_pin');
+    }
+    clearPinFailures(p.id);
+    const token = newToken();
+    db.sessions[token] = { playerId: p.id, createdAt: now() };
+    store.save();
+    return { token, player: { id: p.id, name: p.name }, mustChangePin: !!p.mustChangePin };
+  });
+
+  // 내 PIN 바꾸기(최초 로그인 시 강제, 이후에도 자유롭게)
+  route('POST', '/api/me/pin', ({ req, body }) => {
+    const me = requirePlayer(req);
+    if (me.pinHash) {
+      const cur = String(body.currentPin == null ? '' : body.currentPin).trim();
+      if (!auth.verifyPin(cur, me.pinHash)) throw new HttpError(403, '현재 PIN이 맞지 않아요.', 'bad_pin');
+    }
+    const next = String(body.newPin == null ? '' : body.newPin).trim();
+    if (!auth.isValidPinFormat(next, cfg.LOGIN_PIN_DIGITS)) throw bad(`PIN은 숫자 ${cfg.LOGIN_PIN_DIGITS}자리여야 해요.`, 'bad_pin_format');
+    me.pinHash = auth.hashPin(next);
+    me.mustChangePin = false;
+    clearPinFailures(me.id);
+    store.save();
+    return { ok: true };
+  });
+
+  route('GET', '/api/me', ({ req }) => {
+    const me = requirePlayer(req);
+    const lg = computeNow();
+    const row = lg.ranking.find((r) => r.playerId === me.id);
+    const open = db.matches
+      .filter((m) => isOpen(m) && (m.a === me.id || m.b === me.id))
+      .sort((x, y) => y.createdAt - x.createdAt)
+      .map((m) => matchView(m, me.id));
+    const last = db.matches
+      .filter((m) => m.status === 'done' && lg.perMatch.has(m.id) && (m.a === me.id || m.b === me.id) && now() - m.finishedAt < 30 * 60 * 1000)
+      .sort((x, y) => y.finishedAt - x.finishedAt)[0];
+    let lastResult = null;
+    if (last) {
+      const pm = lg.perMatch.get(last.id);
+      const won = pm.winnerId === me.id;
+      lastResult = {
+        matchId: last.id, at: last.finishedAt, won,
+        opponentName: nameOf(last.a === me.id ? last.b : last.a),
+        delta: won ? pm.delta : -pm.delta,
+        ratingAfter: won ? pm.winnerBefore + pm.delta : pm.loserBefore - pm.delta,
+      };
+    }
+    const myAthletes = (me.ownedAthleteIds || []).map(findAthlete).filter(Boolean).map(athleteView);
+    return { me: { id: me.id, name: me.name, rating: row.rating, rank: row.rank, tier: row.tier, w: row.w, l: row.l, currency: me.currency || 0, lineup: me.lineup || null, tactic: tacticOfUser(me.id) }, open, lastResult, athletes: myAthletes, tactics: tacticList() };
+  });
+
+  // 내가 보유한 선수 목록(성장 상태 포함). 훈련 화면에서 씁니다.
+  route('GET', '/api/me/athletes', ({ req }) => {
+    const me = requirePlayer(req);
+    const list = (me.ownedAthleteIds || []).map(findAthlete).filter(Boolean).map(athleteView);
+    return { athletes: list };
+  });
+
+  // 재화를 내고 보유 선수 1명에게 즉시 경험치를 지급합니다(훈련).
+  route('POST', '/api/me/athletes/:id/train', ({ req, params, body }) => {
+    const me = requirePlayer(req);
+    const a = findAthlete(params.id);
+    if (!a || a.ownerId !== me.id) throw new HttpError(404, '본인 소유의 선수만 훈련할 수 있어요.', 'no_athlete');
+    const tierKey = String(body.tier || '');
+    const tier = cfg.TRAINING[tierKey];
+    if (!tier) throw bad(`훈련 등급은 ${Object.keys(cfg.TRAINING).join('/')} 중 하나여야 해요.`, 'bad_tier');
+    if (a.level >= progression.MAX_LEVEL) throw new HttpError(409, '이미 최고 레벨이에요.', 'max_level');
+    let tx;
+    try {
+      tx = recordTx(me, { amount: -tier.cost, kind: 'athlete_training', athleteId: a.id, note: `${a.name} 훈련(${tierKey})` });
+    } catch (e) {
+      if (e.code === 'insufficient_funds') throw new HttpError(409, '재화가 부족해요.', 'insufficient_funds');
+      throw e;
+    }
+    const result = progression.grantExp(a, tier.exp);
+    a.level = result.level;
+    a.exp = result.exp;
+    store.save();
+    return { athlete: athleteView(a), currency: me.currency || 0, transaction: tx, leveledUp: result.leveledUp, levelsGained: result.levelsGained };
+  });
+
+  // 선수단 편성: 보유 선수 중에서 S/L/WS에 한 명씩 배치합니다.
+  // 소유권·포지션 일치·중복 배치를 서버에서 검사하고, 이미 시작된 경기는 시작 때 떠 둔 스냅샷을 쓰므로 영향이 없어요.
+  route('PUT', '/api/me/lineup', ({ req, body }) => {
+    const me = requirePlayer(req);
+    const raw = body.lineup && typeof body.lineup === 'object' ? body.lineup : {};
+    const lineup = {};
+    for (const pos of athletesLib.POSITIONS) lineup[pos] = raw[pos] == null ? '' : String(raw[pos]);
+    const byId = new Map();
+    for (const id of me.ownedAthleteIds || []) { const a = findAthlete(id); if (a) byId.set(id, a); }
+    const v = athletesLib.validateLineup({ lineup, ownedAthleteIds: me.ownedAthleteIds, athletesById: byId });
+    if (v.error) throw bad(v.error, 'bad_lineup');
+    me.lineup = lineup;
+    store.save();
+    return { lineup: me.lineup };
+  });
+
+  // 팀 전술: 다음 경기부터 적용돼요(이미 시작된 경기는 시작 때 정한 전술 그대로).
+  route('GET', '/api/tactics', () => ({ tactics: tacticList() }));
+  route('PUT', '/api/me/tactic', ({ req, body }) => {
+    const me = requirePlayer(req);
+    const key = String(body.tactic == null ? '' : body.tactic);
+    if (!volley.TACTICS.includes(key)) throw bad('알 수 없는 전술이에요.', 'bad_tactic');
+    me.tactic = key;
+    store.save();
+    return { tactic: me.tactic };
+  });
+
+  /* ---------------- 선수 시장 ---------------- */
+  // 판매 중인 매물 목록. 로그인하지 않아도 볼 수 있어요(구매는 로그인 필요).
+  route('GET', '/api/market', ({ query }) => {
+    const pos = query.get('position');
+    const list = db.market
+      .filter((l) => l.status === 'on_sale' && (!pos || l.position === pos))
+      .sort((x, y) => y.createdAt - x.createdAt)
+      .map(marketLib.publicView);
+    return { listings: list };
+  });
+
+  route('GET', '/api/market/:id', ({ params }) => {
+    const l = findListing(params.id);
+    if (!l || l.status !== 'on_sale') throw new HttpError(404, '시장에 없는 선수예요.', 'no_listing');
+    return { listing: marketLib.publicView(l) };
+  });
+
+  // 구매: 검증 → 재화 차감 + 거래 기록 → 선수 생성(소유권) → 매물 판매 완료를 한 번에 처리합니다.
+  // 이 처리 안에는 await가 없어서 다른 요청이 끼어들 수 없고, 앞 단계에서 실패하면 아무것도 바뀌지 않아요.
+  route('POST', '/api/market/:id/buy', ({ req, params }) => {
+    const me = requirePlayer(req);
+    const l = findListing(params.id);
+    const problem = marketLib.checkPurchasable(l, me);
+    if (problem) throw new HttpError(problem.status, problem.error, problem.code);
+    if ((me.currency || 0) < l.price) throw new HttpError(409, '재화가 부족해요.', 'insufficient_funds');
+    const made = marketLib.athleteFromListing(l, { id: newId('ath'), ownerId: me.id, createdAt: now() });
+    if (made.error) throw new HttpError(500, '선수를 만들 수 없어요.', 'server');
+    let tx;
+    try {
+      tx = recordTx(me, { amount: -l.price, kind: 'athlete_purchase', athleteId: made.athlete.id, note: `${l.name} 구매(${l.id})` });
+    } catch (e) {
+      if (e.code === 'insufficient_funds') throw new HttpError(409, '재화가 부족해요.', 'insufficient_funds');
+      throw e;
+    }
+    tx.listingId = l.id;
+    db.athletes.push(made.athlete);
+    me.ownedAthleteIds = (me.ownedAthleteIds || []).concat(made.athlete.id);
+    l.status = 'sold';
+    l.soldTo = me.id;
+    l.soldAt = now();
+    l.athleteId = made.athlete.id;
+    l.updatedAt = now();
+    store.save();
+    return { athlete: athleteView(made.athlete), currency: me.currency || 0, transaction: tx };
+  });
+
+  // 경기 신청 → PIN 생성
+  route('POST', '/api/matches', ({ req, body }) => {
+    const me = requirePlayer(req);
+    const opp = findPlayer(body.opponentId);
+    if (!opp || !opp.active) throw new HttpError(404, '상대를 찾을 수 없어요.', 'no_opponent');
+    if (opp.id === me.id) throw bad('나 자신에게는 신청할 수 없어요.', 'self');
+    const open = db.matches.filter(isOpen);
+    if (open.some((m) => (m.a === me.id && m.b === opp.id) || (m.a === opp.id && m.b === me.id))) {
+      throw new HttpError(409, '이 상대와 이미 진행 중인 경기가 있어요.', 'already_open');
+    }
+    if (open.filter((m) => m.a === me.id).length >= cfg.MAX_OPEN_MATCHES) {
+      throw new HttpError(409, `동시에 만들 수 있는 경기는 ${cfg.MAX_OPEN_MATCHES}개까지예요.`, 'too_many');
+    }
+    const kind = allowManual && body.kind === 'manual' ? 'manual' : 'volley';
+    const m = { id: newId('m'), kind, a: me.id, b: opp.id, pin: makePin(), status: 'waiting', createdAt: now(), attempts: 0 };
+    // 자동 수락 계정(관리자가 지정한 테스트 상대)은 PIN 입력 없이 바로 입장한 것으로 처리합니다.
+    if (opp.autoAccept || noMatchPin) { m.status = 'playing'; m.joinedAt = now(); m.autoJoined = true; }
+    db.matches.push(m);
+    store.save();
+    return { match: matchView(m, me.id) };
+  });
+
+  function loadMatch(id) {
+    const m = db.matches.find((x) => x.id === id);
+    if (!m) throw new HttpError(404, '경기를 찾을 수 없어요.', 'no_match');
+    return m;
+  }
+
+  // 상대가 PIN을 입력해 입장
+  route('POST', '/api/matches/:id/join', ({ req, params, body }) => {
+    const me = requirePlayer(req);
+    const m = loadMatch(params.id);
+    if (m.b !== me.id) throw new HttpError(403, '이 경기를 신청받은 사람만 입장할 수 있어요.', 'not_opponent');
+    if (m.status !== 'waiting') throw new HttpError(409, '입장할 수 없는 경기예요. (이미 시작됐거나 끝났어요)', 'not_waiting');
+    const pin = String(body.pin == null ? '' : body.pin).trim();
+    if (pin !== m.pin) {
+      m.attempts = (m.attempts || 0) + 1;
+      const left = cfg.PIN_MAX_ATTEMPTS - m.attempts;
+      if (left <= 0) {
+        m.status = 'cancelled';
+        m.cancelReason = 'pin_locked';
+        store.save();
+        throw new HttpError(403, 'PIN을 너무 많이 틀려서 경기가 취소됐어요. 상대에게 다시 신청해 달라고 하세요.', 'pin_locked');
+      }
+      store.save();
+      const err = new HttpError(403, `PIN이 맞지 않아요. (${left}번 남았어요)`, 'bad_pin');
+      err.extra = { attemptsLeft: left };
+      throw err;
+    }
+    m.status = 'playing';
+    m.joinedAt = now();
+    store.save();
+    return { match: matchView(m, me.id) };
+  });
+
+  // 경기를 시작한 사람이 승패를 입력 → 즉시 ELO 반영
+  route('POST', '/api/matches/:id/result', ({ req, params, body }) => {
+    const me = requirePlayer(req);
+    const m = loadMatch(params.id);
+    if (m.a !== me.id) throw new HttpError(403, '경기를 시작한 사람만 결과를 입력할 수 있어요.', 'not_starter');
+    if (kindOf(m) !== 'manual') throw new HttpError(409, '배구 경기는 시뮬레이션이 결과를 정해요. "경기 시작"을 눌러 주세요.', 'sim_only');
+    if (m.status !== 'playing') throw new HttpError(409, '결과를 입력할 수 있는 상태가 아니에요.', 'not_playing');
+    if (body.winnerId !== m.a && body.winnerId !== m.b) throw bad('승자는 이 경기의 두 사람 중 한 명이어야 해요.', 'bad_winner');
+    m.status = 'done';
+    m.winnerId = body.winnerId;
+    m.finishedAt = now();
+    store.save();
+    const lg = computeNow();
+    const pm = lg.perMatch.get(m.id);
+    const won = pm.winnerId === me.id;
+    return {
+      matchId: m.id, winnerId: pm.winnerId, delta: pm.delta,
+      you: { won, delta: won ? pm.delta : -pm.delta, rating: won ? pm.winnerBefore + pm.delta : pm.loserBefore - pm.delta },
+    };
+  });
+
+  // 경기를 시작한 사람이 "경기 시작"을 누르면 서버가 경기를 한 번에 계산합니다.
+  // 결과(승자)는 이때 정해지지만, 점수 반영과 공개는 경기가 끝나는 시각에 이뤄집니다.
+  route('POST', '/api/matches/:id/start', ({ req, params }) => {
+    const me = requirePlayer(req);
+    const m = loadMatch(params.id);
+    if (m.a !== me.id) throw new HttpError(403, '경기를 시작한 사람만 경기를 시작할 수 있어요.', 'not_starter');
+    if (kindOf(m) !== 'volley') throw new HttpError(409, '시뮬레이션 경기가 아니에요.', 'not_volley');
+    if (m.status !== 'playing') throw new HttpError(409, '상대가 PIN으로 입장한 뒤에 시작할 수 있어요.', 'not_playing');
+    if (m.sim) throw new HttpError(409, '이미 시작된 경기예요.', 'already_started');
+    startVolley(m);
+    store.save();
+    return { match: matchView(m, me.id) };
+  });
+
+  // 내가 신청했고 상대가 입장해서 시작만 기다리는 배구 경기를 한 번에 모두 시작해요.
+  route('POST', '/api/matches/start-all', ({ req }) => {
+    const me = requirePlayer(req);
+    const ready = db.matches.filter((m) => m.a === me.id && m.status === 'playing' && !m.sim && kindOf(m) === 'volley');
+    for (const m of ready) startVolley(m);
+    if (ready.length) store.save();
+    return { started: ready.length, matches: ready.map((m) => matchView(m, me.id)) };
+  });
+
+  // 배구 경기 한 판을 계산해 m.sim과 영상 파일을 만들어요(저장은 부르는 쪽에서).
+  function startVolley(m) {
+    const seed = crypto.randomInt(1, 2 ** 31);
+    const rosters = [rosterOf(m.a), rosterOf(m.b)];
+    const tactics = [tacticOfUser(m.a), tacticOfUser(m.b)];
+    const traits = [traitsOfUser(m.a), traitsOfUser(m.b)];
+    const styles = [styleOfUser(m.a), styleOfUser(m.b)];
+    const res = volley.simulateMatch({ seed, rosters, tactics, traits, styles });
+    const startAt = now() + cfg.SIM_START_DELAY_MS;
+    // 경기 보상 계산에 쓸 스냅샷: 시작 시점의 ELO와 출전 선수 ID(결과가 끝난 뒤 ELO/소유권이 바뀌어도 영향받지 않게).
+    const lg = computeNow();
+    const eloSnapshot = { a: lg.stats.get(m.a).rating, b: lg.stats.get(m.b).rating };
+    const lineupA = findPlayer(m.a).lineup, lineupB = findPlayer(m.b).lineup;
+    const lineup = { a: lineupA ? Object.assign({}, lineupA) : null, b: lineupB ? Object.assign({}, lineupB) : null };
+    // 출전 선수 이름·레벨 스냅샷(중계 화면 표시용). 나중에 선수가 팔리거나 레벨이 올라도 이 경기에선 그대로 보여요.
+    const athletesInfo = { a: lineupInfoOf(lineup.a), b: lineupInfoOf(lineup.b) };
+    m.sim = { seed, version: res.version, rosters, startAt, durationMs: res.durationMs, endsAt: startAt + res.durationMs, sets: res.sets.map((s) => s.score), eloSnapshot, lineup, athletesInfo, contrib: res.contrib, tactics, traits, styles, mvp: res.mvp, highlights: res.highlights };
+    m.winnerId = res.winner === 0 ? m.a : m.b;
+    fs.mkdirSync(replayDir, { recursive: true });
+    fs.writeFileSync(path.join(replayDir, m.id + '.json'), JSON.stringify({ matchId: m.id, seed, version: res.version, rosters, tactics, traits, styles, durationMs: res.durationMs, events: res.events }));
+  }
+
+  // 경기 영상(이벤트 목록). 누구나 볼 수 있어요. 클라이언트는 serverNow로 시계를 맞춰 같은 장면을 재생합니다.
+  route('GET', '/api/matches/:id/replay', ({ params }) => {
+    const m = loadMatch(params.id);
+    if (!m.sim) throw new HttpError(404, '아직 시작되지 않은 경기예요.', 'no_replay');
+    let events;
+    let file = null;
+    try { file = JSON.parse(fs.readFileSync(path.join(replayDir, m.id + '.json'), 'utf8')); } catch (e) { /* 아래에서 다시 계산 */ }
+    if (file && Array.isArray(file.events)) events = file.events;
+    else events = volley.simulateMatch({ seed: m.sim.seed, rosters: m.sim.rosters, tactics: m.sim.tactics, traits: m.sim.traits, styles: m.sim.styles }).events; // 파일이 없으면 시드로 똑같이 복원
+    const finished = now() >= m.sim.endsAt;
+    return {
+      serverNow: now(),
+      match: {
+        id: m.id, aId: m.a, bId: m.b, aName: nameOf(m.a), bName: nameOf(m.b),
+        startAt: m.sim.startAt, endsAt: m.sim.endsAt, durationMs: m.sim.durationMs, finished,
+        winnerId: finished ? m.winnerId : null, status: m.status,
+      },
+      // 출전 선수 이름·레벨(BLUE, RED 순서). 스냅샷이 없는 예전 경기는 출전 선수 ID로 지금 정보를 찾아요.
+      athletes: [m.sim.athletesInfo ? m.sim.athletesInfo.a : lineupInfoOf(m.sim.lineup && m.sim.lineup.a), m.sim.athletesInfo ? m.sim.athletesInfo.b : lineupInfoOf(m.sim.lineup && m.sim.lineup.b)],
+      events,
+    };
+  });
+
+  // 경기 결과 화면(출전한 두 사람만): 승패, 최종 점수, ELO 변동, 획득 재화, 내 선수별 기여도·경험치·레벨 변화.
+  // 모든 수치는 서버가 경기 종료 시 확정해 저장한 값(거래 내역·지급 내역)에서 읽어 옵니다.
+  route('GET', '/api/matches/:id/summary', ({ req, params }) => {
+    const me = requirePlayer(req);
+    const m = loadMatch(params.id);
+    if (m.a !== me.id && m.b !== me.id) throw new HttpError(403, '이 경기에 출전한 사람만 볼 수 있어요.', 'not_participant');
+    if (!m.sim) throw new HttpError(404, '아직 시작되지 않은 경기예요.', 'no_replay');
+    const side = m.a === me.id ? 'a' : 'b';
+    if (m.status === 'void') return { matchId: m.id, finished: true, voided: true };
+    if (m.status !== 'done') return { matchId: m.id, finished: false };
+    const lg = computeNow();
+    const pm = lg.perMatch.get(m.id);
+    const won = m.winnerId === me.id;
+    const sets = m.sim.sets || [];
+    const last = sets[sets.length - 1] || [0, 0];
+    const score = side === 'a' ? [last[0], last[1]] : [last[1], last[0]];
+    const reward = db.transactions
+      .filter((t) => t.matchId === m.id && t.userId === me.id && (t.kind === 'match_win_reward' || t.kind === 'match_loss_reward') && !t.reversedByTxId)
+      .reduce((s, t) => s + t.amount, 0);
+    const players = Object.entries(m.growthLog || {})
+      .filter(([, g]) => g.side === side)
+      .map(([athleteId, g]) => ({ athleteId, pos: g.pos, name: g.name, contrib: g.contrib, exp: g.exp, levelBefore: g.levelBefore, levelAfter: g.levelAfter, levelsGained: g.levelsGained }))
+      .sort((x, y) => athletesLib.POSITIONS.indexOf(x.pos) - athletesLib.POSITIONS.indexOf(y.pos));
+    let elo = null;
+    if (pm) elo = { delta: won ? pm.delta : -pm.delta, ratingAfter: won ? pm.winnerBefore + pm.delta : pm.loserBefore - pm.delta };
+    // 경기 MVP(있으면): 선수 이름은 출전 스냅샷에서 찾아요. mine = 내 팀 선수인지
+    let mvp = null;
+    if (m.sim.mvp) {
+      const mvSide = m.sim.mvp.team === 0 ? 'a' : 'b';
+      const info = m.sim.athletesInfo && m.sim.athletesInfo[mvSide] ? m.sim.athletesInfo[mvSide][m.sim.mvp.pos] : null;
+      mvp = { pos: m.sim.mvp.pos, contrib: m.sim.mvp.contrib, name: info && info.name ? info.name : null, mine: mvSide === side };
+    }
+    return { matchId: m.id, finished: true, won, score, sets, elo, reward, players, opponentName: nameOf(side === 'a' ? m.b : m.a), mvp, tactic: m.sim.tactics ? m.sim.tactics[side === 'a' ? 0 : 1] : null };
+  });
+
+  // 취소(시작한 사람) / 거절(신청받은 사람, 입장 전)
+  route('POST', '/api/matches/:id/cancel', ({ req, params }) => {
+    const me = requirePlayer(req);
+    const m = loadMatch(params.id);
+    if (m.sim && m.status === 'playing' && m.a === me.id) throw new HttpError(409, '이미 시작된 경기는 취소할 수 없어요.', 'already_started');
+    const canStarter = m.a === me.id && isOpen(m);
+    const canOpponent = m.b === me.id && m.status === 'waiting';
+    if (!canStarter && !canOpponent) throw new HttpError(403, '취소할 수 없는 경기예요.', 'cannot_cancel');
+    m.status = 'cancelled';
+    m.cancelReason = canStarter ? 'starter' : 'declined';
+    store.save();
+    return { ok: true };
+  });
+
+  /* ---------------- 관리자 ---------------- */
+  route('POST', '/api/admin/login', ({ req, body }) => {
+    const ip = clientIp(req);
+    const f = adminFailures.get(ip);
+    if (f && f.n >= 10 && now() < f.reset) throw new HttpError(429, '시도가 너무 많아요. 잠시 뒤에 다시 해 주세요.', 'rate_limited');
+    if (!safeEqual(body.password == null ? '' : body.password, adminPassword)) {
+      const cur = f && now() < f.reset ? f : { n: 0, reset: now() + 10 * 60 * 1000 };
+      cur.n += 1;
+      adminFailures.set(ip, cur);
+      throw new HttpError(403, '관리자 비밀번호가 맞지 않아요.', 'bad_admin');
+    }
+    adminFailures.delete(ip);
+    const token = newToken();
+    adminTokens.set(token, now() + 12 * 60 * 60 * 1000);
+    return { adminToken: token };
+  });
+
+  route('GET', '/api/admin/overview', ({ req }) => {
+    requireAdmin(req);
+    const lg = computeNow();
+    const stat = (id) => lg.stats.get(id);
+    return {
+      players: db.players.map((p) => ({
+        id: p.id, name: p.name, active: p.active, createdAt: p.createdAt,
+        rating: stat(p.id).rating, games: stat(p.id).w + stat(p.id).l,
+        roster: rosterOf(p.id), currency: p.currency || 0, athleteCount: (p.ownedAthleteIds || []).length,
+        hasPin: !!p.pinHash, mustChangePin: !!p.mustChangePin, autoAccept: !!p.autoAccept,
+      })),
+      open: db.matches.filter(isOpen).sort((x, y) => y.createdAt - x.createdAt)
+        .map((m) => ({ id: m.id, status: m.status, aName: nameOf(m.a), bName: nameOf(m.b), createdAt: m.createdAt })),
+      done: db.matches.filter((m) => m.status === 'done' && lg.perMatch.has(m.id))
+        .sort((x, y) => y.finishedAt - x.finishedAt).slice(0, 50)
+        .map((m) => Object.assign(doneView(lg, m), { aId: m.a, bId: m.b, aName: nameOf(m.a), bName: nameOf(m.b) })),
+    };
+  });
+
+  function nameTaken(name, exceptId) {
+    const k = name.toLowerCase();
+    return db.players.some((p) => p.id !== exceptId && p.name.toLowerCase() === k);
+  }
+
+  route('POST', '/api/admin/players', ({ req, body }) => {
+    requireAdmin(req);
+    const name = cleanName(body.name);
+    if (nameTaken(name)) throw new HttpError(409, '같은 이름의 선수가 이미 있어요.', 'name_taken');
+    let roster = volley.defaultRoster();
+    if (body.roster !== undefined) {
+      const r = volley.normalizeRoster(body.roster);
+      if (r.error) throw bad(r.error, 'bad_roster');
+      roster = r.roster;
+    }
+    const p = { id: newId('p'), name, active: true, createdAt: now(), currency: cfg.ECONOMY.startCurrency };
+    if (body.autoAccept) p.autoAccept = true;
+    const started = createStarterAthletes(p.id, name, roster);
+    if (started.error) throw bad(started.error, 'bad_roster');
+    p.lineup = started.lineup;
+    p.ownedAthleteIds = started.ownedAthleteIds;
+    const tempPin = makeLoginPin();
+    p.pinHash = auth.hashPin(tempPin);
+    p.mustChangePin = true;
+    db.players.push(p);
+    store.save();
+    return { player: playerView(p), tempPin };
+  });
+
+  route('PATCH', '/api/admin/players/:id', ({ req, params, body }) => {
+    requireAdmin(req);
+    const p = findPlayer(params.id);
+    if (!p) throw new HttpError(404, '선수를 찾을 수 없어요.', 'no_player');
+    if (body.name !== undefined) {
+      const name = cleanName(body.name);
+      if (nameTaken(name, p.id)) throw new HttpError(409, '같은 이름의 선수가 이미 있어요.', 'name_taken');
+      p.name = name;
+    }
+    if (body.roster !== undefined) {
+      const r = volley.normalizeRoster(body.roster);
+      if (r.error) throw bad(r.error, 'bad_roster');
+      // 선수단(S/L/WS)의 잠재능력치를 바로 바꿉니다. 현재 능력치는 선수 레벨에 따라 그 비율만큼 반영돼요(최고 레벨이면 그대로).
+      // 이미 진행 중인 경기는 시작할 때 떠 놓은 스냅샷을 쓰므로 영향이 없어요.
+      if (!p.lineup) throw new HttpError(409, '이 사용자는 아직 선수단이 없어요.', 'no_lineup');
+      for (const pos of athletesLib.POSITIONS) {
+        const a = findAthlete(p.lineup[pos]);
+        if (a) a.potentialStats = r.roster[pos];
+      }
+    }
+    if (body.autoAccept !== undefined) p.autoAccept = !!body.autoAccept; // 테스트 상대: 경기 신청을 자동으로 수락
+    if (body.active !== undefined) {
+      p.active = !!body.active;
+      if (!p.active) { // 비활성화하면 그 선수의 접속도 끊고, 열려 있던 경기는 취소합니다.
+        dropSessionsOf(p.id);
+        for (const m of db.matches) if (isOpen(m) && (m.a === p.id || m.b === p.id)) { m.status = 'cancelled'; m.cancelReason = 'player_inactive'; }
+      }
+    }
+    store.save();
+    return { player: playerView(p) };
+  });
+
+  // 임시 PIN을 (다시) 발급합니다. 계정을 못 찾거나 PIN을 잊었을 때, 또는 최초 도입 때 씁니다.
+  // 평문 PIN은 이 응답에만 담겨 나가고 저장되지 않으니, 관리자가 바로 복사해 전달해야 해요.
+  route('POST', '/api/admin/players/:id/reset-pin', ({ req, params }) => {
+    requireAdmin(req);
+    const p = findPlayer(params.id);
+    if (!p) throw new HttpError(404, '선수를 찾을 수 없어요.', 'no_player');
+    const tempPin = makeLoginPin();
+    p.pinHash = auth.hashPin(tempPin);
+    p.mustChangePin = true;
+    clearPinFailures(p.id);
+    dropSessionsOf(p.id); // 새 PIN을 받은 사람만 다시 들어오도록, 기존 접속은 끊습니다.
+    store.save();
+    return { player: playerView(p), tempPin };
+  });
+
+  // 아직 PIN이 없는 사용자 전원(또는 ids로 지정한 사용자들)에게 임시 PIN을 한 번에 발급합니다.
+  route('POST', '/api/admin/players/issue-pins', ({ req, body }) => {
+    requireAdmin(req);
+    const ids = Array.isArray(body.ids) && body.ids.length ? new Set(body.ids) : null;
+    const targets = db.players.filter((p) => (ids ? ids.has(p.id) : !p.pinHash));
+    const issued = targets.map((p) => {
+      const tempPin = makeLoginPin();
+      p.pinHash = auth.hashPin(tempPin);
+      p.mustChangePin = true;
+      clearPinFailures(p.id);
+      dropSessionsOf(p.id);
+      return { id: p.id, name: p.name, tempPin };
+    });
+    if (issued.length) store.save();
+    return { issued };
+  });
+
+  route('POST', '/api/admin/matches/:id/winner', ({ req, params, body }) => {
+    requireAdmin(req);
+    const m = loadMatch(params.id);
+    if (m.status !== 'done') throw new HttpError(409, '끝난 경기만 승자를 바꿀 수 있어요.', 'not_done');
+    if (body.winnerId !== m.a && body.winnerId !== m.b) throw bad('승자는 이 경기의 두 사람 중 한 명이어야 해요.', 'bad_winner');
+    if (body.winnerId !== m.winnerId) {
+      reverseMatchEconomy(m); // 예전 승자 기준 보상을 되돌리고
+      m.winnerId = body.winnerId;
+      applyMatchEconomy(m); // 새 승자 기준으로 다시 지급
+    }
+    m.correctedAt = now();
+    store.save();
+    return { ok: true };
+  });
+
+  route('POST', '/api/admin/matches/:id/void', ({ req, params }) => {
+    requireAdmin(req);
+    const m = loadMatch(params.id);
+    if (m.status !== 'done') throw new HttpError(409, '끝난 경기만 무효로 할 수 있어요.', 'not_done');
+    reverseMatchEconomy(m); // 지급됐던 보상을 되돌림(경기 자체는 ELO 계산에서도 자동으로 제외됨)
+    reverseMatchGrowth(m); // 지급됐던 경험치/레벨도 지급 직전 상태로 되돌림
+    m.status = 'void';
+    m.voidedAt = now();
+    store.save();
+    return { ok: true };
+  });
+
+  // 관리자가 재화를 지급(양수)하거나 차감(음수)합니다. 차감 시 잔액이 0 밑으로 내려가면 거부합니다.
+  route('POST', '/api/admin/players/:id/currency', ({ req, params, body }) => {
+    requireAdmin(req);
+    const p = findPlayer(params.id);
+    if (!p) throw new HttpError(404, '선수를 찾을 수 없어요.', 'no_player');
+    const amount = Math.round(Number(body.amount));
+    if (!Number.isFinite(amount) || amount === 0) throw bad('0이 아닌 숫자를 입력하세요.', 'bad_amount');
+    let tx;
+    try {
+      tx = recordTx(p, { amount, kind: amount > 0 ? 'admin_grant' : 'admin_deduct', note: body.note ? String(body.note).slice(0, 200) : null });
+    } catch (e) {
+      if (e.code === 'insufficient_funds') throw new HttpError(409, '차감 후 잔액이 0보다 작아질 수 없어요.', 'insufficient_funds');
+      throw e;
+    }
+    store.save();
+    return { player: playerView(p), transaction: tx };
+  });
+
+  // 특정 사용자의 최근 거래 내역(최신순)을 봅니다.
+  route('GET', '/api/admin/players/:id/transactions', ({ req, params }) => {
+    requireAdmin(req);
+    const p = findPlayer(params.id);
+    if (!p) throw new HttpError(404, '선수를 찾을 수 없어요.', 'no_player');
+    const txs = db.transactions.filter((t) => t.userId === p.id).sort((x, y) => y.at - x.at).slice(0, 100);
+    return { transactions: txs };
+  });
+
+  // 특정 사용자가 보유한 선수 목록(구매·소유 현황 확인용).
+  route('GET', '/api/admin/players/:id/athletes', ({ req, params }) => {
+    requireAdmin(req);
+    const p = findPlayer(params.id);
+    if (!p) throw new HttpError(404, '선수를 찾을 수 없어요.', 'no_player');
+    return { athletes: (p.ownedAthleteIds || []).map(findAthlete).filter(Boolean).map(athleteView), lineup: p.lineup || null };
+  });
+
+  /* ---------------- 관리자: 선수 시장 ---------------- */
+  function adminListingView(l) {
+    return Object.assign(marketLib.publicView(l), { soldTo: l.soldTo, soldToName: l.soldTo ? nameOf(l.soldTo) : null, soldAt: l.soldAt, athleteId: l.athleteId, updatedAt: l.updatedAt });
+  }
+
+  route('GET', '/api/admin/market', ({ req }) => {
+    requireAdmin(req);
+    return { listings: db.market.slice().sort((x, y) => y.createdAt - x.createdAt).map(adminListingView) };
+  });
+
+  route('POST', '/api/admin/market', ({ req, body }) => {
+    requireAdmin(req);
+    const made = marketLib.makeListing({
+      id: newId('mk'), name: body.name, story: body.story, position: body.position,
+      price: body.price, level: body.level, potentialStats: body.potentialStats, createdAt: now(), wsStyle: body.wsStyle, traitKey: body.traitKey,
+    });
+    if (made.error) throw bad(made.error, 'bad_listing');
+    db.market.push(made.listing);
+    store.save();
+    return { listing: adminListingView(made.listing) };
+  });
+
+  // 가격·정보 수정, 판매 상태(판매 중 ↔ 판매 중지) 변경. 이미 팔린 선수(구매자 소유 선수)에는 반영되지 않아요.
+  route('PATCH', '/api/admin/market/:id', ({ req, params, body }) => {
+    requireAdmin(req);
+    const l = findListing(params.id);
+    if (!l) throw new HttpError(404, '시장에 없는 선수예요.', 'no_listing');
+    const patch = {};
+    for (const k of ['name', 'story', 'position', 'price', 'level', 'potentialStats', 'status', 'wsStyle', 'traitKey']) if (body[k] !== undefined) patch[k] = body[k];
+    const res = marketLib.updateListing(l, patch, now());
+    if (res.error) throw new HttpError(res.code === 'sold_locked' ? 409 : 400, res.error, res.code || 'bad_listing');
+    Object.assign(l, res.listing);
+    store.save();
+    return { listing: adminListingView(l) };
+  });
+
+  // 매물 정보 삭제: 판매 완료(또는 판매 중지) 매물만 지울 수 있어요. 이미 산 선수는 구매자에게 그대로 남아요.
+  route('DELETE', '/api/admin/market/:id', ({ req, params }) => {
+    requireAdmin(req);
+    const l = findListing(params.id);
+    if (!l) throw new HttpError(404, '시장에 없는 선수예요.', 'no_listing');
+    if (l.status === 'on_sale') throw new HttpError(409, '판매 중인 매물은 먼저 판매를 중지해야 지울 수 있어요.', 'on_sale');
+    db.market = db.market.filter((x) => x !== l);
+    store.save();
+    return { ok: true };
+  });
+
+  // 판매 완료된 매물 기록을 한 번에 지워요.
+  route('POST', '/api/admin/market/clear-sold', ({ req }) => {
+    requireAdmin(req);
+    const before = db.market.length;
+    db.market = db.market.filter((x) => x.status !== 'sold');
+    store.save();
+    return { removed: before - db.market.length };
+  });
+
+  route('POST', '/api/admin/matches/:id/cancel', ({ req, params }) => {
+    requireAdmin(req);
+    const m = loadMatch(params.id);
+    if (!isOpen(m)) throw new HttpError(409, '진행 중인 경기만 취소할 수 있어요.', 'not_open');
+    m.status = 'cancelled';
+    m.cancelReason = 'admin';
+    store.save();
+    return { ok: true };
+  });
+
+  /* ---------------- HTTP 처리 ---------------- */
+  function send(res, status, obj) {
+    const body = JSON.stringify(obj);
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(body) });
+    res.end(body);
+  }
+
+  function readBody(req) {
+    return new Promise((resolve, reject) => {
+      let size = 0;
+      const chunks = [];
+      req.on('data', (c) => {
+        size += c.length;
+        if (size > 16 * 1024) { reject(new HttpError(413, '요청이 너무 커요.', 'too_large')); req.destroy(); return; }
+        chunks.push(c);
+      });
+      req.on('end', () => {
+        if (!chunks.length) return resolve({});
+        try {
+          const v = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          resolve(v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+        } catch (e) { reject(bad('JSON 형식이 올바르지 않아요.', 'bad_json')); }
+      });
+      req.on('error', reject);
+    });
+  }
+
+  function serveStatic(req, res, pathname) {
+    let rel;
+    try { rel = decodeURIComponent(pathname); } catch (e) { rel = ''; }
+    if (rel === '/' || rel === '') rel = '/index.html';
+    const file = path.resolve(publicDir, '.' + rel);
+    if (!file.startsWith(publicDir + path.sep)) { res.writeHead(403); res.end('Forbidden'); return; }
+    fs.stat(file, (err, st) => {
+      if (err || !st.isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('찾을 수 없어요.'); return; }
+      const ext = path.extname(file).toLowerCase();
+      res.writeHead(200, {
+        'Content-Type': MIME[ext] || 'application/octet-stream',
+        'Content-Length': st.size,
+        'Cache-Control': ext === '.html' || ext === '.js' || ext === '.css' ? 'no-cache' : 'public, max-age=86400',
+      });
+      if (req.method === 'HEAD') res.end(); else fs.createReadStream(file).pipe(res);
+    });
+  }
+
+  const server = http.createServer(async (req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Content-Security-Policy',
+      "default-src 'self'; style-src 'self' https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; font-src https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'");
+    try {
+      const url = new URL(req.url, 'http://localhost');
+      if (url.pathname.startsWith('/api/')) {
+        let matched = null;
+        let allowed = false;
+        for (const r of routes) {
+          const m = r.re.exec(url.pathname);
+          if (!m) continue;
+          allowed = true;
+          if (r.method === req.method) { matched = { r, params: m.groups || {} }; break; }
+        }
+        if (!matched) throw new HttpError(allowed ? 405 : 404, allowed ? '허용되지 않는 요청이에요.' : '없는 주소예요.', 'no_route');
+        sweep();
+        const body = req.method === 'GET' ? {} : await readBody(req);
+        const params = {};
+        for (const [k, v] of Object.entries(matched.params)) params[k] = decodeURIComponent(v);
+        const out = await matched.r.handler({ req, params, body, query: url.searchParams });
+        send(res, 200, out);
+      } else if (req.method === 'GET' || req.method === 'HEAD') {
+        serveStatic(req, res, url.pathname);
+      } else {
+        res.writeHead(405); res.end();
+      }
+    } catch (e) {
+      if (e instanceof HttpError) send(res, e.status, Object.assign({ error: e.message, code: e.code }, e.extra || {}));
+      else { console.error(e); send(res, 500, { error: '서버에 문제가 생겼어요. 잠시 뒤 다시 해 주세요.', code: 'server' }); }
+    }
+  });
+
+  return { server, store, adminTokens };
+}
+
+// 관리자 비밀번호: 환경변수 > data/admin-password.txt > 처음 실행할 때 자동 생성
+function resolveAdminPassword(dataFile) {
+  if (process.env.ADMIN_PASSWORD) return process.env.ADMIN_PASSWORD;
+  const file = path.join(path.dirname(dataFile), 'admin-password.txt');
+  try { return fs.readFileSync(file, 'utf8').trim(); } catch (e) { /* 없으면 새로 만든다 */ }
+  const pw = crypto.randomBytes(5).toString('hex');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, pw + '\n', { mode: 0o600 });
+  console.log(`관리자 비밀번호를 새로 만들었어요: ${pw}  (${file}에 저장됨. ADMIN_PASSWORD 환경변수로 바꿀 수 있어요)`);
+  return pw;
+}
+
+if (require.main === module) {
+  const dataFile = process.env.DATA_FILE || path.join(__dirname, '..', 'data', 'league.json');
+  const adminPassword = resolveAdminPassword(dataFile);
+  const app = createApp({ dataFile, adminPassword, trustProxy: process.env.TRUST_PROXY === '1', noMatchPin: process.env.MATCH_PIN !== '1' });
+  const port = Number(process.env.PORT) || 3000;
+  const host = process.env.HOST || '0.0.0.0';
+  app.server.listen(port, host, () => console.log(`코트 리그 서버가 켜졌어요: http://localhost:${port}  (관리자: /#admin)`));
+}
+
+module.exports = { createApp, resolveAdminPassword };
