@@ -248,7 +248,7 @@
             : '<button type="button" class="btn primary" data-act="create">신청하고 PIN 만들기</button>' +
               '<p class="muted" style="font-size:.85rem">만들어진 PIN을 상대에게 직접 알려 주세요. 상대가 PIN을 입력하면 경기가 시작돼요. "자동 수락" 상대는 PIN 없이 바로 입장해서 곧바로 경기를 시작할 수 있어요.</p>')
         : '<p class="muted">신청할 수 있는 다른 선수가 아직 없어요.</p>') +
-      '</section><section class="card" id="rbot-area"><h2>랭크 가상 상대</h2><p class="muted">혼자서도 ELO를 올릴 수 있어요. 가상 팀의 점수는 고정이고, 이기면 내 점수·재화가 보통 경기처럼 올라요. 세부 티어가 5단계 이상 차이나면 점수·재화가 크게 줄어요.</p><div id="rbot-list" class="practice-list"></div></section>' +
+      '</section><section class="card" id="rbot-area"><h2>랭크 가상 상대</h2><p class="muted">혼자서도 ELO를 올릴 수 있어요. 가상 팀의 점수는 고정이고, 이기면 내 점수·재화가 보통 경기처럼 올라요. 세부 티어가 4단계 이상 차이나면 점수·재화가 크게 줄어요.</p><div id="rbot-list" class="practice-list"></div></section>' +
       '<section class="card" id="practice-area"><h2>연습 경기</h2><p class="muted">혼자서도 할 수 있어요. 점수·재화는 그대로고, 경험치와 노력(절반)만 받아요.</p><div id="practice-list" class="practice-list"></div></section>' +
       '<div id="open-area" style="display:grid;gap:14px"></div>';
     state.openSig = '';
@@ -648,30 +648,58 @@
   }
 
   // 한계 돌파(v23): 카드용 작은 표시와 선수 시트 섹션
-  var LB_ERR = { not_ready: '아직 기록이 모자라요.', already_done: '이미 한계 돌파한 선수예요.', not_broken: '먼저 한계 돌파를 해야 해요.', insufficient_effort: '노력이 부족해요.', pending_choice: '먼저 새 특성과 기존 특성 중 하나를 골라 주세요.', no_candidates: '뽑을 수 있는 특성이 더 없어요.' };
+  var LB_ERR = { grade_too_low: 'A급 이상 선수만 한계 돌파할 수 있어요.', not_ready: '아직 기록이 모자라요.', already_done: '이미 한계 돌파한 선수예요.', not_broken: '먼저 한계 돌파를 해야 해요.', insufficient_effort: '노력이 부족해요.', pending_choice: '먼저 새 특성과 기존 특성 중 하나를 골라 주세요.', no_candidates: '뽑을 수 있는 특성이 더 없어요.' };
   function lbMark(a) {
-    var L = a && a.limitBreak; if (!L) return '';
-    if (L.done) return ' <span class="lb-mark done" title="한계 돌파 완료">돌파</span>';
-    return L.ready ? ' <span class="lb-mark" title="한계 돌파 가능" aria-label="한계 돌파 가능">◆</span>' : '';
+    var L = a && a.limitBreak; if (!L || !L.ready) return '';
+    return ' <span class="lb-mark" title="한계 돌파 가능" aria-label="한계 돌파 가능">◆</span>';
+  }
+  // 이름 색: 한계 돌파를 마친 선수만 .lb-name (공용)
+  function lbNameCls(a) { var L = a && a.limitBreak; return L && L.done ? ' lb-name' : ''; }
+  function lbNameAttr(a) { var L = a && a.limitBreak; return L && L.done ? ' title="한계 돌파 완료"' : ''; }
+  function lbPct(L) { return Math.max(0, Math.min(100, Math.round((L.count || 0) / (L.need || 1) * 100))); }
+  // 카드·덱 칸 아래 얇은 진행 줄(자격 있는 선수만, 돌파 전까지)
+  function lbProg(a) {
+    var L = a && a.limitBreak; if (!L || L.done || L.eligible === false) return '';
+    return '<i class="lb-prog' + (L.ready ? ' full' : '') + '" style="--f:' + lbPct(L) + '" role="img" aria-label="한계 돌파 ' + L.count + ' / ' + L.need + '"></i>';
+  }
+  function lbCls(a) { var L = a && a.limitBreak; return L && L.ready ? ' lb-rdy' : ''; }
+  function lbStripHtml(list, on) {
+    var ready = list.filter(function (a) { return a.limitBreak && a.limitBreak.ready; });
+    if (!ready.length) return '';
+    ready.sort(function (x, y) { return (on[y.id] ? 1 : 0) - (on[x.id] ? 1 : 0); });
+    var f = ready[0];
+    return '<p class="lb-strip"><span class="lb-gem" aria-hidden="true">◆</span><span>한계 돌파 가능 <b>' + ready.length + '명</b></span>' +
+      '<button type="button" class="lb-go" data-act="ath-open" data-id="' + esc(f.id) + '"><span class="' + lbNameCls(f).trim() + '">' + esc(f.name) + '</span> 열기 ›</button></p>';
+  }
+  function lbTrait(t, cls) {
+    return stepBadge(t) + '<span class="lb-tr r' + t.step + (cls || '') + '">' + esc(t.label) + '</span> <span class="muted">' + esc(t.desc) + '</span>';
   }
   function lbHtml(a, effort) {
     var L = a.limitBreak; if (!L) return '';
-    var id = esc(a.id), h = '<div class="dk-lb"><h3>한계 돌파' + (L.done ? ' <small>완료</small>' : '') + '</h3>';
+    var id = esc(a.id);
+    if (!L.done && L.eligible === false) {
+      return '<div class="dk-lb lock"><h3>한계 돌파</h3><p class="muted lb-lock">' + esc(L.reason || ((L.minGrade || 'A') + '급 이상부터 한계 돌파 가능')) + '</p></div>';
+    }
+    var burst = state.lbBurst === a.id ? ' lb-burst' : '';
+    var h = '<div class="dk-lb' + (L.done ? ' done' : L.ready ? ' ready' : '') + burst + '"><h3><span class="lb-gem" aria-hidden="true">◆</span>한계 돌파' + (L.done ? ' <small>완료</small>' : '') + '</h3>';
     if (!L.done) {
-      var pct = Math.max(0, Math.min(100, Math.round((L.count || 0) / (L.need || 1) * 100)));
-      h += '<div class="xp-row"><span>' + esc(L.label) + '</span><div class="bar" style="--f:' + pct + '" role="img" aria-label="' + esc(L.label) + ' ' + L.count + ' / ' + L.need + '"></div><span class="lb-n">' + L.count + ' / ' + L.need + '</span></div>';
+      var pct = lbPct(L), left = Math.max(0, (L.need || 0) - (L.count || 0));
+      h += '<div class="lb-meter"><div class="lb-top"><span>' + esc(L.label) + '</span><span class="lb-n"><b>' + L.count + '</b> / ' + L.need + '</span></div>' +
+        '<div class="lb-bar" style="--f:' + pct + '" role="img" aria-label="' + esc(L.label) + ' ' + L.count + ' / ' + L.need + '">' +
+        [25, 50, 75].map(function (m) { return '<i class="tick' + (pct >= m ? ' hit' : '') + '" style="left:' + m + '%"></i>'; }).join('') + '</div>' +
+        '<small class="muted">' + (L.ready ? '기록을 모두 채웠어요. 노력 없이 한 번만 돌파할 수 있어요.' : '앞으로 ' + left + '번 더') + '</small></div>';
       if (L.ready) {
         var arm = state.lbConfirm === a.id;
-        h += '<button type="button" class="btn primary" data-act="lb-break" data-id="' + id + '">' + (arm ? '한 번 더 눌러 한계 돌파' : '한계 돌파') + '</button>';
+        h += '<button type="button" class="btn primary lb-cta" data-act="lb-break" data-id="' + id + '">' + (arm ? '한 번 더 눌러 한계 돌파' : '한계 돌파') + '</button>';
       }
       return h + '</div>';
     }
     var flash = state.lbFlash && L.extra && state.lbFlash === L.extra.key ? ' lb-new' : '';
-    if (!L.pending) h += '<p class="mk-trait lb-extra"><small class="lb-k">추가 특성</small> ' + (L.extra ? stepBadge(L.extra) + '<span class="chip tr-name' + flash + '">' + esc(L.extra.label) + '</span> <span class="muted">' + esc(L.extra.desc) + '</span>' : '<span class="muted">아직 없음</span>') + '</p>';
+    if (!L.pending) h += '<p class="mk-trait lb-extra"><small class="lb-k">추가 특성</small> ' + (L.extra ? lbTrait(L.extra, flash) : '<span class="muted">아직 없음</span>') + '</p>';
     if (L.pending) {
       var pf = state.lbFlash && state.lbFlash === L.pending.key ? ' lb-new' : '';
-      h += '<div class="lb-pick"><p class="lb-opt"><small class="lb-k">새 특성</small> ' + stepBadge(L.pending) + '<span class="chip tr-name' + pf + '">' + esc(L.pending.label) + '</span> <span class="muted">' + esc(L.pending.desc) + '</span></p>' +
-        (L.extra ? '<p class="lb-opt"><small class="lb-k">기존 특성</small> ' + stepBadge(L.extra) + '<span class="chip tr-name">' + esc(L.extra.label) + '</span> <span class="muted">' + esc(L.extra.desc) + '</span></p>' : '') +
+      h += '<div class="lb-pick"><p class="lb-opt"><small class="lb-k">새 특성</small> ' + lbTrait(L.pending, pf) + '</p>' +
+        (L.extra ? '<p class="lb-opt"><small class="lb-k">기존 특성</small> ' + lbTrait(L.extra, '') + '</p>' : '') +
         '<div class="acts"><button type="button" class="btn primary" data-act="lb-pick" data-id="' + id + '" data-choice="new">새 특성으로</button>' +
         '<button type="button" class="btn" data-act="lb-pick" data-id="' + id + '" data-choice="old">기존 특성 유지</button></div></div>';
       return h + '</div>';
@@ -688,10 +716,10 @@
       return '<button type="button" class="dk-slot empty p-' + pos + (on ? ' on' : '') + '" data-act="team-slot" data-pos="' + pos + '">' +
         '<span class="dk-pos">' + pos + '</span><span class="dk-empty">+<small>' + POS_NAME[pos] + ' 넣기</small></span></button>';
     }
-    return '<button type="button" class="dk-slot p-' + pos + (on ? ' on' : '') + '" data-act="team-slot" data-pos="' + pos + '" aria-label="' + POS_NAME[pos] + ' ' + esc(a.name) + ', 눌러서 교체">' +
+    return '<button type="button" class="dk-slot p-' + pos + (on ? ' on' : '') + lbCls(a) + '" data-act="team-slot" data-pos="' + pos + '" aria-label="' + POS_NAME[pos] + ' ' + esc(a.name) + ', 눌러서 교체">' +
       '<span class="dk-pos">' + pos + '</span><span class="dk-ovr">' + gradeBadge(a.grade) + ovrOf(a) + '</span>' +
-      '<span class="dk-nm">' + esc(a.name) + '</span><span class="dk-lv">Lv ' + a.level + (a.trait ? ' · ' + (STEP_CH[a.trait.step] || '') + esc(a.trait.label) : '') + lbMark(a) + '</span>' +
-      '<span class="dk-swap">' + (on ? '교체할 선수를 고르세요' : '눌러서 교체') + '</span></button>';
+      '<span class="dk-nm' + lbNameCls(a) + '"' + lbNameAttr(a) + '>' + esc(a.name) + '</span><span class="dk-lv">Lv ' + a.level + (a.trait ? ' · ' + (STEP_CH[a.trait.step] || '') + esc(a.trait.label) : '') + lbMark(a) + '</span>' +
+      '<span class="dk-swap">' + (on ? '교체할 선수를 고르세요' : '눌러서 교체') + '</span>' + lbProg(a) + '</button>';
   }
 
   function collCardHtml(a, starterPos, starter) {
@@ -701,14 +729,14 @@
       var d = ovrOf(a) - ovrOf(starter);
       diff = '<span class="dk-diff ' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + (d > 0 ? '+' + d : d === 0 ? '±0' : d) + '</span>';
     }
-    return '<div class="dk-card p-' + a.position + (isOn ? ' is-on' : '') + '">' +
+    return '<div class="dk-card p-' + a.position + (isOn ? ' is-on' : '') + lbCls(a) + '">' +
       '<button type="button" class="dk-open" data-act="ath-open" data-id="' + esc(a.id) + '">' +
       '<span class="dk-top"><span class="dk-pos">' + a.position + '</span><span class="dk-ovr">' + gradeBadge(a.grade) + ovrOf(a) + diff + '</span></span>' +
-      '<span class="dk-nm">' + esc(a.name) + '</span>' +
+      '<span class="dk-nm' + lbNameCls(a) + '"' + lbNameAttr(a) + '>' + esc(a.name) + '</span>' +
       '<span class="dk-lv">Lv ' + a.level + (isOn ? ' · <b>출전 중</b>' : '') + lbMark(a) + '</span>' +
       (a.trait ? '<span class="dk-trait">' + stepBadge(a.trait) + esc(a.trait.label) + '</span>' : '') +
       (a.style ? '<span class="dk-trait">' + esc(a.style.label) + '</span>' : '') +
-      miniStats(a) + '</button>' +
+      miniStats(a) + lbProg(a) + '</button>' +
       (swap ? '<button type="button" class="btn small primary dk-put" data-act="set-starter" data-id="' + esc(a.id) + '" data-pos="' + esc(a.position) + '">넣기</button>' : '') +
       '</div>';
   }
@@ -733,7 +761,7 @@
       '<span class="muted" style="font-size:.8rem">팀 종합</span><span class="money">' + (filled.length ? teamOvr : '-') + '</span>' +
       '<span class="muted" style="font-size:.8rem;margin-left:8px">재화</span><span class="money">' + me.currency + '</span>' +
       (me.effort != null ? '<span class="muted" style="font-size:.8rem;margin-left:8px">노력</span><span class="eff">' + me.effort + '</span>' : '') + '</div>' +
-      '<div class="dk-slots">' + ['S', 'L', 'WS'].map(function (p, i) { return slotHtml(p, starters[i]); }).join('') + '</div>' +
+      lbStripHtml(list, on) + '<div class="dk-slots">' + ['S', 'L', 'WS'].map(function (p, i) { return slotHtml(p, starters[i]); }).join('') + '</div>' +
       '<p class="muted" style="font-size:.8rem;margin:0">' + (filled.length < 3 ? '빈 칸을 눌러 선수를 넣어 주세요. 세 칸이 다 차야 경기에 나갈 수 있어요.'
         : '칸을 누르면 그 포지션 선수만 보여요. "넣기"로 바로 교체돼요. 경기는 시작하는 순간의 덱으로 치러져요.') + '</p></section>';
 
@@ -785,7 +813,7 @@
     var starter = !on ? starterOf(a.position) : null;
     var cmp = starter ? '<p class="vs-line"><small>지금 주전 ' + esc(starter.name) + ' (종합 ' + ovrOf(starter) + ')보다</small><span class="' + (ovrOf(a) >= ovrOf(starter) ? 'up' : 'down') + '">종합 ' + signed(ovrOf(a) - ovrOf(starter)) + '</span></p>' : '';
     el.querySelector('.sheet-card').innerHTML =
-      '<div class="arow"><span class="dk-pos big p-' + a.position + '">' + a.position + '</span>' + gradeBadge(a.grade) + '<h2 class="grow" style="margin:0">' + esc(a.name) + '</h2><span class="dk-ovr big">' + ovrOf(a) + '</span></div>' +
+      '<div class="arow"><span class="dk-pos big p-' + a.position + '">' + a.position + '</span>' + gradeBadge(a.grade) + '<h2 class="grow" style="margin:0"><span class="' + lbNameCls(a).trim() + '">' + esc(a.name) + '</span></h2><span class="dk-ovr big">' + ovrOf(a) + '</span></div>' +
       '<div class="xp-row"><strong style="color:var(--fg)">Lv ' + a.level + '</strong><div class="bar" style="--f:' + f + '" role="img" aria-label="경험치 ' + a.exp + ' / ' + a.expToNext + '"></div><span>' + (a.maxLevel ? '최고 레벨' : a.exp + ' / ' + a.expToNext) + '</span></div>' +
       traitHtml(a.trait, a.style) + (a.story ? '<p class="mk-story">' + esc(a.story) + '</p>' : '') +
       statBars(a) + cmp +
@@ -1429,7 +1457,7 @@ function loadTraits() {
         // 서버가 주는 값: p.gain(이번 경기로 늘어난 기록 수), p.limitBreak = {label,count,need,ready,done,becameReady}
         var lbL = p.limitBreak, ugTxt = '', readyNow = !!(lbL && lbL.becameReady);
         if (p.gain > 0) ugTxt = (lbL && lbL.label ? lbL.label + ' ' : '') + '+' + p.gain + (lbL && !lbL.done ? ' (' + lbL.count + '/' + lbL.need + ')' : '');
-        var nameCell = esc(p.name) + (ugTxt && ugTxt !== '+0' ? ' <small class="muted lb-gain">' + esc(ugTxt) + '</small>' : '') + (readyNow ? '<small class="lb-ready">◆ 한계 돌파 가능!</small>' : '');
+        var nameCell = '<span class="' + (lbL && lbL.done ? 'lb-name' : '') + '">' + esc(p.name) + '</span>' + (ugTxt && ugTxt !== '+0' ? ' <small class="muted lb-gain">' + esc(ugTxt) + '</small>' : '') + (readyNow ? '<small class="lb-ready">◆ 한계 돌파 가능!</small>' : '');
         return '<tr><td>' + esc(p.pos) + '</td><td style="text-align:left">' + nameCell + '</td><td>' + p.contrib + '</td><td>+' + p.exp + '</td><td>' + lv + '</td></tr>';
       }).join('');
       return '<section class="card"><h2>내 경기 결과</h2>' +
@@ -1631,6 +1659,7 @@ if (act === 'shop-buy' || act === 'shop-reroll') {
       state.lbConfirm = null; b.disabled = true;
       api(lbUrl, { method: 'POST', body: act === 'lb-pick' ? { choice: b.dataset.choice } : {} }).then(function (r) {
         var nm = r.athlete && r.athlete.name ? r.athlete.name : '선수';
+        if (act === 'lb-break') { state.lbBurst = id; clearTimeout(state.lbBurstTimer); state.lbBurstTimer = setTimeout(function () { state.lbBurst = null; }, 2000); }
         if (act === 'lb-break') toast(nm + ' 선수가 한계 돌파했어요! 이제 특성을 뽑을 수 있어요.');
         else if (act === 'lb-draw') {
           if (r.drew) { state.lbFlash = r.drew.key; clearTimeout(state.lbFlashTimer); state.lbFlashTimer = setTimeout(function () { state.lbFlash = null; }, 2500); }

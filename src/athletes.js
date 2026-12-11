@@ -198,8 +198,12 @@ function limitBreakView(athlete) {
   const count = usageCountOf(athlete);
   const draws = athlete.extraDraws || 0;
   const pk = athlete.extraPending && volley.balance.traits[athlete.extraPending] ? athlete.extraPending : null;
+  const minGrade = cfg.minGrade || 'A';
+  const eligible = gradeRank(athlete.grade) >= gradeRank(minGrade);
   return {
-    metric: m.metric, label: m.label, count, need, ready: !done && count >= need, done,
+    metric: m.metric, label: m.label, count, need, eligible, minGrade,
+    ready: !done && eligible && count >= need, done,
+    reason: !done && !eligible ? `${minGrade}급 이상부터 한계 돌파할 수 있어요.` : null,
     extra: extraTraitOf(athlete), pending: pk ? traitInfo(pk) : null,
     drawCost: draws === 0 ? cfg.draw.first : cfg.draw.redraw, draws,
   };

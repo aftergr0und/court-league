@@ -17,16 +17,17 @@ test('export: supportsExtraTrait', () => {
 });
 
 test('(a) 주 특성만 있는 로스터의 결과는 변경 전과 바이트 단위로 같다(변경 전 해시)', () => {
-  const T0 = { S: 'mind_game', L: 'digger', WS: 'flame_core' }, T1 = { S: 'playmaker', L: 'stamina', WS: 's1_power' };
-  const A0 = { S: 'quick_combo', L: 'iron', WS: 'sky_spike' }, A1 = { S: 'aurora_set', L: 'last_stand', WS: 'comet_spike' };
-  const passive = { 11: '79fc41d2efe5c6ae', 222: '523ef2c3d8e1b604', 3333: '2322ed7ae6b40f3f' };
-  const active = { 11: 'ff92b5a8cbbbcb75', 222: '948fb1ef58c4b07c', 3333: 'ea98624789f73b56' };
+  // v24: 밸런스 조정으로 수치가 바뀐 특성(mind_game·digger·stamina 등)은 빼고, 수치가 그대로인 특성으로 해시를 다시 고정
+  const T0 = { S: 'playmaker', L: 'safehands', WS: 'flame_core' }, T1 = { S: 'playmaker', L: 'tide_guard', WS: 's1_power' };
+  const A0 = { S: 'wall', L: 'poacher', WS: 'cannon' }, A1 = { S: 'hunt_set', L: 'iron_wall_dig', WS: 'hunt_exec' };
+  const passive = { 11: '178503afcbc8f236', 222: '63d5013dc45cf96d', 3333: 'a62757d40c751584' };
+  const active = { 11: '06eb1690c0bbebfa', 222: 'cf750ff4910ff60b', 3333: 'e57c0655245cc3af' };
   for (const seed of [11, 222, 3333]) {
     assert.equal(hash(run(seed, [T0, T1])), passive[seed], `passive seed ${seed}`);
     assert.equal(hash(run(seed, [A0, A1])), active[seed], `active seed ${seed}`);
   }
   // { main, extra: null } 도 문자열과 같다
-  const wrapped = [{ S: { main: 'mind_game', extra: null }, L: { main: 'digger' }, WS: { main: 'flame_core', extra: null } }, T1];
+  const wrapped = [{ S: { main: 'playmaker', extra: null }, L: { main: 'safehands' }, WS: { main: 'flame_core', extra: null } }, T1];
   assert.equal(hash(run(11, wrapped)), passive[11]);
 });
 

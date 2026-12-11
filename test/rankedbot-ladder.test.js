@@ -11,15 +11,25 @@ const cfg = require('../src/config');
 
 const THEMES = ['hunt', 'storm', 'fortress', 'trick', 'precision', 'flame', 'tide', 'shadow'];
 
-test('사다리: 23팀 이상, 이름·ID·점수가 겹치지 않고 점수 오름차순', () => {
-  assert.ok(bots.TEAMS.length >= 23, `팀 수 ${bots.TEAMS.length}`);
+test('사다리: 40팀 이상, 이름·ID·점수가 겹치지 않고 점수 오름차순', () => {
+  assert.ok(bots.TEAMS.length >= 40, `팀 수 ${bots.TEAMS.length}`);
   assert.equal(new Set(bots.TEAMS.map((t) => t.id)).size, bots.TEAMS.length);
   assert.equal(new Set(bots.TEAMS.map((t) => t.name)).size, bots.TEAMS.length);
   assert.equal(new Set(bots.TEAMS.map((t) => t.rating)).size, bots.TEAMS.length);
   for (let i = 1; i < bots.TEAMS.length; i++) assert.ok(bots.TEAMS[i].rating > bots.TEAMS[i - 1].rating);
-  assert.ok(bots.TEAMS[0].rating >= 400 && bots.TEAMS[bots.TEAMS.length - 1].rating <= 1300);
+  assert.ok(bots.TEAMS[0].rating >= 300 && bots.TEAMS[bots.TEAMS.length - 1].rating <= 1300);
   assert.equal(bots.ratingOf('rbot:sprout'), 450);
-  assert.equal(bots.ratingOf('rbot:olympus'), 1250);
+  assert.equal(bots.ratingOf('rbot:ironclad'), 1300);
+  assert.equal(bots.ratingOf('rbot:olympus'), 1225);
+});
+
+test('사다리: 세부 티어 15칸마다 가상 팀이 하나 이상 있고, 이웃 팀과의 점수 차는 10~50', () => {
+  const idx = new Set(bots.TEAMS.map((t) => league.tierIndex(t.rating)));
+  for (let i = 0; i < 15; i++) assert.ok(idx.has(i), `세부 티어 ${i}에 가상 팀 없음`);
+  for (let i = 1; i < bots.TEAMS.length; i++) {
+    const d = bots.TEAMS[i].rating - bots.TEAMS[i - 1].rating;
+    assert.ok(d >= 10 && d <= 50, `${bots.TEAMS[i - 1].id}→${bots.TEAMS[i].id}: ${d}`);
+  }
 });
 
 test('사다리: 필수 테마가 모두 있고, 모든 팀에 테마·한 줄 소개가 있다', () => {

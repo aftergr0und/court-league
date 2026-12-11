@@ -479,6 +479,18 @@ details.rules { border: 0; border-radius: 18px; }
 .sk-chip.ready .sk-t { color: var(--c); }
 .sk-chip.on { --c: #FF6A3D; background: none; box-shadow: none; }
 .sk-chip.on .sk-n { color: #fff; } .sk-chip.on .sk-t { color: #FFB347; }
+/* (v23) 지속형 발동 중: 켜지는 순간(--fl 1→0, 0.7초)엔 칩이 번쩍하고 아이콘이 밝아졌다가, 발동 내내 옅은 색 바탕이 남아요(무한 애니메이션 없음) */
+.sk-chip.on { box-shadow: 0 0 calc(var(--fl) * 12px) var(--c), inset 0 0 0 1px rgba(255,106,61,0.35); background: rgba(255,106,61,0.12); }
+.sk-chip.on::after { opacity: calc(var(--fl) * 0.4); }
+.sk-chip.on .sk-ic { filter: brightness(calc(1 + var(--fl) * 0.7)); transform: scale(calc(1 + var(--fl) * 0.18)); }
+/* (v24) 4스텝 스킬은 발동 중에 더 밝은 희귀 등급 느낌: 금빛 테두리 + 무지개 고리 + 번쩍이는 글자 + 켜질 때 훑고 지나가는 빛줄(--fl로만 움직이고 무한 애니메이션은 없어요) */
+.sk-chip.s4.on { background: linear-gradient(90deg, rgba(255,106,61,0.38), rgba(255,196,92,0.2) 55%, rgba(255,106,61,0.06)); box-shadow: 0 0 calc(7px + var(--fl) * 14px) rgba(255,150,70,0.65), inset 0 0 0 1px rgba(255,220,150,0.75); }
+.sk-chip.s4.on .sk-ic { background: conic-gradient(#FFE08A, #FF5A6E, #B07CFF, #5BE0FF, #FFE08A); box-shadow: 0 0 6px rgba(255,200,110,0.85); }
+.sk-chip.s4.on .sk-ic b { color: #FFE08A; }
+.sk-chip.s4.on .sk-n { color: #FFFFFF; font-weight: 700; text-shadow: 0 0 7px rgba(255,190,110,0.85); }
+.sk-chip.s4.on .sk-t { color: #FFE9A8; text-shadow: 0 0 6px rgba(255,200,110,0.7); }
+.sk-chip.s4.on::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: var(--fl); background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,0.55) 50%, transparent 70%); background-size: 260% 100%; background-position: calc(var(--fl) * 160%) 0; }
+.sk-chip.s4.ready .sk-ic { box-shadow: 0 0 6px var(--c); }
 @media (min-width: 641px) and (max-width: 980px) { /* 카드가 좁은 폭: 이름 아래 줄에 시간 */
   .sk-chip { display: grid; grid-template-columns: 17px minmax(0, 1fr); column-gap: 5px; row-gap: 0; align-items: center; height: auto; padding: 2px 2px 2px 0; border-radius: 3px; }
   .sk-ic { grid-row: 1 / span 2; }
@@ -663,18 +675,71 @@ em.bn { margin-left: 2px; font-size: 0.78em; }
 .rbot-tier > summary { cursor: pointer; padding: 8px 0; list-style-position: inside; }
 .rbot-row .rbot-sub { font-size: .85rem; line-height: 1.35; overflow-wrap: anywhere; }
 /* ---------- v23: 한계 돌파 ---------- */
-.lb-mark { color: var(--bonus); font-weight: 800; font-size: 0.72rem; margin-left: 4px; }
-.lb-mark.done { color: var(--muted); font-weight: 700; }
-.dk-lb { display: grid; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
-.dk-lb h3 { margin: 4px 0 0; font-size: 0.85rem; }
+:root { --lb1: #B8700A; --lb2: #D1245F; --lb-glow: rgba(224, 168, 46, 0.55); }
+@media (prefers-color-scheme: dark) { :root { --lb1: #FFD369; --lb2: #FF8FB1; --lb-glow: rgba(255, 211, 105, 0.5); } }
+/* 한계 돌파를 마친 선수 이름: 금 → 장미 (정적) */
+.lb-name { color: var(--lb1); width: fit-content; max-width: 100%; }
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .lb-name { background: linear-gradient(100deg, var(--lb1) 0%, var(--lb2) 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent; }
+}
+.lb-mark { color: var(--lb1); font-weight: 800; font-size: 0.74rem; margin-left: 4px; animation: lbgem 2.6s ease-in-out infinite; }
+@keyframes lbgem { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+.lb-gem { color: var(--lb1); margin-right: 5px; font-size: 0.8em; }
+/* 덱 위 한 줄 요약 */
+.lb-strip { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; padding: 0 0 0 10px; border-left: 3px solid var(--lb1); font-size: 0.85rem; font-weight: 600; }
+.lb-strip .lb-gem { margin: 0; }
+.lb-strip b { color: var(--lb1); }
+.lb-go { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--fg); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--lb1); }
+.lb-go:focus-visible { outline: 2px solid var(--lb1); outline-offset: 2px; }
+/* 준비된 카드/칸: 금색 테두리 + 한 번 지나가는 빛 */
+.dk-card.lb-rdy { border-top-color: var(--lb1); border-right-color: var(--lb1); border-bottom-color: var(--lb1); }
+.dk-slot.lb-rdy, .dk-card.lb-rdy { overflow: hidden; }
+.dk-slot.lb-rdy { border-left-color: var(--lb1); border-right-color: var(--lb1); border-bottom-color: var(--lb1); }
+.lb-rdy::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 35%, var(--lb-glow) 50%, transparent 65%); transform: translateX(-120%); animation: lbsweep 1.4s 0.3s ease-out 1 forwards; opacity: 0.55; }
+@keyframes lbsweep { to { transform: translateX(120%); } }
+.dk-card.lb-rdy { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lb1) 55%, transparent); }
+.dk-slot.lb-rdy { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lb1) 45%, transparent); }
+/* 진행 줄 */
+.lb-prog { position: absolute; left: 10px; right: 10px; bottom: 5px; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; display: block; }
+.lb-prog::before { content: ''; position: absolute; inset: 0; transform-origin: left; transform: scaleX(calc(var(--f) / 100)); background: linear-gradient(90deg, var(--lb1), var(--lb2)); opacity: 0.8; }
+.lb-prog.full::before { opacity: 1; }
+.dk-open { position: relative; padding-bottom: 14px; }
+.dk-slot:has(.lb-prog) { padding-bottom: 16px; }
+/* 선수 시트 패널 */
+.dk-lb { display: grid; gap: 8px; position: relative; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: linear-gradient(160deg, color-mix(in srgb, var(--lb1) 9%, transparent), transparent 70%); }
+.dk-lb.ready, .dk-lb.done { border-color: color-mix(in srgb, var(--lb1) 60%, var(--line)); }
+.dk-lb.lock { background: none; }
+.dk-lb h3 { margin: 0; font-size: 0.9rem; }
 .dk-lb h3 small { color: var(--muted); font-weight: 500; font-size: 0.72rem; margin-left: 4px; }
-.dk-lb .xp-row .lb-n { font: 700 0.8rem var(--font-num); color: var(--fg); white-space: nowrap; }
+.lb-lock { margin: 0; font-size: 0.8rem; }
+.lb-meter { display: grid; gap: 5px; }
+.lb-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 0.8rem; color: var(--muted); }
+.lb-top .lb-n { font: 600 0.8rem var(--font-num); color: var(--muted); white-space: nowrap; }
+.lb-top .lb-n b { color: var(--fg); font-size: 1rem; }
+.lb-bar { position: relative; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.lb-bar::before { content: ''; position: absolute; inset: 0; transform-origin: left; transform: scaleX(calc(var(--f) / 100)); background: linear-gradient(90deg, var(--lb1), var(--lb2)); }
+.lb-bar .tick { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--bg); opacity: 0.9; }
+.lb-bar .tick.hit { background: var(--bg); }
+.btn.lb-cta { background: linear-gradient(100deg, var(--lb1), var(--lb2)); border-color: transparent; color: #1a1209; font-weight: 800; }
+.dk-lb.ready .lb-cta { box-shadow: 0 0 0 0 var(--lb-glow); }
 .dk-lb .mk-trait, .dk-lb .lb-opt { margin: 0; }
 .dk-lb .lb-k { color: var(--muted); font-weight: 700; margin-right: 4px; }
 .lb-pick { display: grid; gap: 6px; }
-.lb-new { animation: lbnew 1.6s ease-out 1; }
-@keyframes lbnew { 0% { background: color-mix(in srgb, var(--bonus) 55%, transparent); color: var(--bonus); } 100% { background: color-mix(in srgb, var(--fg) 8%, transparent); } }
-@media (prefers-reduced-motion: reduce) { .lb-new { animation: none; } }
+/* 뽑은 특성: 스텝별 색 */
+.lb-tr { display: inline-block; padding: 1px 8px; border-radius: 6px; font-weight: 700; --rc: var(--st1); color: var(--fg); background: color-mix(in srgb, var(--rc) 14%, transparent); border-left: 3px solid var(--rc); }
+.lb-tr.r2 { --rc: var(--st2); } .lb-tr.r3 { --rc: var(--st3); }
+.lb-tr.r3 { background: linear-gradient(90deg, color-mix(in srgb, var(--rc) 24%, transparent), color-mix(in srgb, var(--rc) 8%, transparent)); }
+.lb-tr.lb-new { position: relative; animation: lbnew 1.4s ease-out 1; }
+.lb-tr.lb-new::after { content: ''; position: absolute; inset: -3px; border-radius: 9px; border: 2px solid var(--rc); pointer-events: none; opacity: 0; animation: lbring 1.1s ease-out 1; }
+.lb-tr.r3.lb-new::after { animation-duration: 1.6s; border-width: 3px; }
+@keyframes lbnew { 0% { transform: scale(0.88); opacity: 0; } 40% { transform: scale(1.06); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes lbring { 0% { transform: scale(0.9); opacity: 0.9; } 100% { transform: scale(1.35); opacity: 0; } }
+/* 첫 돌파 순간: 패널에서 퍼지는 고리 */
+.dk-lb.lb-burst::before { content: ''; position: absolute; inset: 0; border-radius: 12px; pointer-events: none; border: 2px solid var(--lb1); opacity: 0; animation: lbburst 1.3s ease-out 1; }
+.dk-lb.lb-burst { animation: lbflash 1.3s ease-out 1; }
+@keyframes lbburst { 0% { transform: scale(0.96); opacity: 0.95; } 100% { transform: scale(1.08); opacity: 0; } }
+@keyframes lbflash { 0% { background-color: color-mix(in srgb, var(--lb1) 32%, transparent); } 100% { background-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { .lb-mark, .lb-rdy::after, .lb-tr.lb-new, .lb-tr.lb-new::after, .dk-lb.lb-burst, .dk-lb.lb-burst::before { animation: none; } .lb-rdy::after { display: none; } }
 .sk-chip.pass.extra .sk-n { color: var(--bonus); }
 .lb-gain { margin-left: 4px; }
 .lb-ready { display: block; color: var(--bonus); font-weight: 700; font-size: 0.74rem; }

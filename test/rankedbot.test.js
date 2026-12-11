@@ -45,24 +45,24 @@ async function boot() {
 }
 
 test('랭크 가상 상대 사다리: 점수가 고정이고 점점 강해진다', () => {
-  assert.ok(bots.TEAMS.length >= 23);
+  assert.ok(bots.TEAMS.length >= 40);
   const ratings = bots.TEAMS.map((t) => t.rating);
   assert.equal(new Set(ratings).size, ratings.length);
   assert.deepEqual(ratings, ratings.slice().sort((x, y) => x - y));
   assert.equal(new Set(bots.TEAMS.map((t) => t.name)).size, bots.TEAMS.length);
-  // 처음 9팀의 점수는 그대로
-  const orig = { sprout: 450, harbor: 550, meadow: 650, ironwood: 750, redwave: 850, granite: 950, aurora: 1050, phantom: 1150, olympus: 1250 };
+  // 처음 9팀의 점수는 그대로(새 팀을 끼워 넣어도 안 바뀜)
+  const orig = { sprout: 450, harbor: 550, meadow: 650, ironwood: 750, redwave: 850, granite: 950, aurora: 1050, phantom: 1150, olympus: 1225 };
   for (const [id, r] of Object.entries(orig)) assert.equal(bots.getBot(id).rating, r);
   assert.ok(bots.isRankedBotId('rbot:sprout') && !bots.isRankedBotId('bot:rookie'));
-  assert.equal(bots.ratingOf('rbot:olympus'), 1250);
+  assert.equal(bots.ratingOf('rbot:olympus'), 1225);
   assert.equal(bots.ratingOf('p_1'), null);
-  assert.equal(bots.TEAMS[0].id, 'sprout');
-  assert.equal(bots.TEAMS[bots.TEAMS.length - 1].id, 'olympus');
+  assert.equal(bots.TEAMS[0].id, 'pebble');
+  assert.equal(bots.TEAMS[bots.TEAMS.length - 1].id, 'ironclad');
   assert.equal(bots.getBot('olympus').grade, 'S');
 });
 
-test('티어 차이 판정: 세부 티어(브론즈 3 = 0 … 다이아 1 = 14)가 5단계 이상 벌어질 때만', () => {
-  assert.equal(cfg.TIER_GAP.minGap, 5);
+test('티어 차이 판정: 세부 티어(브론즈 3 = 0 … 다이아 1 = 14)가 4단계 이상 벌어질 때만', () => {
+  assert.equal(cfg.TIER_GAP.minGap, 4);
   assert.equal(league.tierIndex(0), 0);
   assert.equal(league.tierIndex(549), 0);
   assert.equal(league.tierIndex(550), 1); // 브론즈 2
@@ -70,15 +70,20 @@ test('티어 차이 판정: 세부 티어(브론즈 3 = 0 … 다이아 1 = 14)�
   assert.equal(league.tierIndex(1100), 12); // 다이아 3
   assert.equal(league.tierIndex(2000), 14); // 다이아 1
   assert.equal(league.isTierGap(500, 800), true); // 브론즈 3 vs 골드 3(6단계)
-  assert.equal(league.isTierGap(500, 700), false); // 브론즈 3 vs 실버 2(4단계)
+  assert.equal(league.isTierGap(500, 700), true); // 브론즈 3 vs 실버 2(4단계)
+  assert.equal(league.isTierGap(500, 650), false); // 브론즈 3 vs 실버 3(3단계)
   assert.equal(league.isTierGap(1250, 500), true);
 });
 
-test('티어 차이 판정: 정확히 5단계부터', () => {
-  assert.equal(league.isTierGap(549, 750), true); // 브론즈 3 vs 실버 1 = 5단계
-  assert.equal(league.isTierGap(550, 750), false); // 브론즈 2 vs 실버 1 = 4단계
-  assert.equal(league.isTierGap(650, 949), true); // 실버 3 vs 골드 1 = 5단계
-  assert.equal(league.isTierGap(650, 899), false); // 실버 3 vs 골드 2 = 4단계
+test('티어 차이 판정: 정확히 4단계부터', () => {
+  assert.equal(league.isTierGap(549, 700), true); // 브론즈 3 vs 실버 2 = 4단계
+  assert.equal(league.isTierGap(549, 650), false); // 브론즈 3 vs 실버 3 = 3단계
+  assert.equal(league.isTierGap(550, 750), true); // 브론즈 2 vs 실버 1 = 4단계
+  assert.equal(league.isTierGap(550, 700), false); // 브론즈 2 vs 실버 2 = 3단계
+  assert.equal(league.isTierGap(650, 850), true); // 실버 3 vs 골드 2 = 4단계
+  assert.equal(league.isTierGap(650, 800), false); // 실버 3 vs 골드 3 = 3단계
+  assert.equal(league.isTierGap(1100, 900), true); // 다이아 3 vs 골드 1 = 4단계
+  assert.equal(league.isTierGap(1100, 950), false); // 다이아 3 vs 플래티넘 3 = 3단계
 });
 
 test('ELO 계산: 티어 차이가 크면 플레이어끼리도 상승·하락이 1/4로 준다', () => {
@@ -180,26 +185,27 @@ test('API: 랭크 가상 상대 목록과 경기 — 내 ELO·재화·노력이 
   } finally { await t.close(); }
 });
 
-test('API: 세부 티어가 5단계 이상 차이나면 ELO와 재화가 1/4로 줄고, 동시 경기 수 제한을 같이 쓴다', async () => {
+test('API: 세부 티어가 4단계 이상 차이나면 ELO와 재화가 1/4로 줄고, 동시 경기 수 제한을 같이 쓴다', async () => {
   const t = await boot();
   try {
     const A = await t.addUser('에이');
     const before = (await t.call('GET', '/api/me', { token: A.token })).json.me;
-    const { sum } = await t.playRanked(A, 'olympus'); // 브론즈(500) vs 다이아(1250)
+    const { sum } = await t.playRanked(A, 'olympus'); // 브론즈(500) vs 다이아(1225)
     assert.equal(sum.tierGap, true);
     const k = cfg.K_FACTOR * cfg.TIER_GAP.eloMul;
-    const expected = sum.won ? league.eloDelta(500, 1250, k) : -league.eloDelta(1250, 500, k);
+    const expected = sum.won ? league.eloDelta(500, 1225, k) : -league.eloDelta(1225, 500, k);
     assert.equal(sum.elo.delta, expected);
     assert.ok(Math.abs(sum.elo.delta) <= 24);
-    const full = economy.computeReward({ scoreDiff: Math.abs(sum.score[0] - sum.score[1]), avgElo: (500 + 1250) / 2, won: sum.won });
+    const full = economy.computeReward({ scoreDiff: Math.abs(sum.score[0] - sum.score[1]), avgElo: (500 + 1225) / 2, won: sum.won });
     assert.equal(sum.reward, Math.round(full * cfg.TIER_GAP.rewardMul));
     assert.ok(sum.reward < full);
     assert.equal(sum.effort, sum.won ? cfg.EFFORT.matchWin : cfg.EFFORT.matchLoss); // 노력은 그대로
     const after = (await t.call('GET', '/api/me', { token: A.token })).json.me;
     assert.equal(after.currency, before.currency + sum.reward);
 
-    // 한 단계 차이(브론즈 vs 실버 650)는 줄지 않는다
+    // 3단계 차이(브론즈 3 vs 실버 3 = 650)는 줄지 않는다
     const near = await t.playRanked(A, 'meadow');
+    assert.equal(near.sum.tierGap, false);
     assert.equal(near.sum.tierGap, league.isTierGap(after.rating, 650));
 
     // 동시 경기 수 제한

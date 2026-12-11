@@ -486,6 +486,28 @@
       fizz(p + 0.03, 10, 0.18, 0.5, 900); bell(p + 0.05, N[3], 0.1, 1.2, 0.9);
     },
 
+    // ---- (v23) 3스텝 액티브 발동음: 컷신 소리보다 훨씬 작고 짧게(필드 연출과 같은 모티프) ----
+    // 헌터: 락온 '삐-삐' + 낮은 확정음
+    fx_hunter: function (t) { zing(t, 2300, 0.07); zing(t + 0.1, 2900, 0.08); kick(t + 0.17, 0.35, true); bell(t + 0.17, N[7], 0.07, 0.6, 0.8); },
+    // 스나이퍼: 유리 같은 스코프 '찰칵' + 가는 총성
+    fx_sniper: function (t) { zing(t, 4300, 0.07); bell(t + 0.04, N[9], 0.06, 0.8, 0.9); noise(t + 0.2, 0.08, 0.16, 'bandpass', 3200, 1.2, master); kick(t + 0.2, 0.3, true); },
+    // 헌터 디그: 낮은 으르렁 + 발톱 '쉬익'
+    fx_poacher: function (t) {
+      var o = ctx.createOscillator(), g = ctx.createGain(), fl = ctx.createBiquadFilter();
+      o.type = 'sawtooth'; fl.type = 'lowpass'; fl.frequency.value = 420; o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(115, t + 0.3);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.07, t + 0.12); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+      o.connect(fl); fl.connect(g); out(g, 1, 0.2); o.start(t); o.stop(t + 0.4);
+      noise(t + 0.1, 0.16, 0.14, 'highpass', 3800, 0.8, master);
+    },
+    // 강철 체력: 철판이 씌워지는 '쨍'
+    fx_iron: function (t) { smp(t, 'block', 0.4, 1.25, { punch: 1 }); bell(t + 0.01, N[2], 0.09, 1, 0.9); bell(t + 0.03, N[6], 0.06, 0.9, 0.9); noise(t, 0.05, 0.12, 'highpass', 4200, 1, master); },
+    // 점프 서브: 솟는 휘익 + 가벼운 충격 고리
+    fx_server: function (t) { gliss(t, 5, 0.06, 0.03, 3); kick(t + 0.1, 0.4, true); bell(t + 0.1, N[8], 0.07, 0.7, 0.9); fizz(t + 0.1, 4, 0.1, 0.25, 1200); },
+    // 점프 서브 EX: 같은 소리에 번개 '지직'과 한 겹 더
+    fx_jump_serve_ace: function (t) { gliss(t, 7, 0.07, 0.025, 3); kick(t + 0.1, 0.5, true); bell(t + 0.1, N[8], 0.08, 0.8, 0.9); bell(t + 0.14, N[10], 0.06, 0.8, 0.9); zing(t + 0.12, 4600, 0.08); fizz(t + 0.1, 6, 0.12, 0.3, 1400); },
+    // 퀵 콤비: 빠른 '지지직' 세 번
+    fx_quick_combo: function (t) { [0, 0.045, 0.1].forEach(function (d, i) { noise(t + d, 0.04, 0.12, 'highpass', 4500 + i * 600, 0.8, master); zing(t + d, 4600 - i * 400, 0.06); }); bell(t + 0.12, N[9], 0.06, 0.6, 0.8); },
+
     // ---- 특수 상황 ----
     // 서브 에이스: 반짝이는 유리가 위로 쏟아지고 큰 화음 + 함성
     ace: function (t) { duck(t); kick(t, 0.9); gliss(t, 8, 0.15, 0.025, 2); chord(t + 0.2, [2, 4, 7, 9], 0.14, 1.8, 0.02); cheer(t + 0.1, 'cheer_big', 0.55, 2.4); },
@@ -544,6 +566,70 @@
     setWin: function (t) { chord(t + 0.3, [0, 2, 4, 7], 0.13, 1.8, 0.06); cheer(t + 0.2, 'cheer_big', 0.6, 2.6); }
   };
 
+  // ---- (v24) 4스텝 컷신 소리 레이어: 기존 소리 위에 [서브 저음 붐 + 노이즈 스윕(상승→피크 폭발) + 차임 꼬리 + 스킬 질감]을 겹쳐요.
+  //   피크는 컷신 시작 +0.52초. 전용 버스(csBus)로 모아 한 번에 낮춰서 마스터 컴프레서와 함께 찌그러지지 않게 해요.
+  var csBusG = null;
+  function csBus() { if (!csBusG || csBusG.context !== ctx) { csBusG = ctx.createGain(); csBusG.gain.value = 0.7; csBusG.connect(master); } return csBusG; }
+  function cOut(node, dry, wet) { var g = ctx.createGain(), b = csBus(); g.gain.value = dry; node.connect(g); g.connect(b); if (wet) { var w = ctx.createGain(); w.gain.value = wet; node.connect(w); w.connect(verb); } }
+  function cTone(t, type, f0, f1, d, vol, atk, wet, fc) { // 주파수 스윕 톤(+선택 로우패스)
+    var o = ctx.createOscillator(), g = ctx.createGain(), n = o;
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + d);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + (atk || 0.004)); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    if (fc) { var fl = ctx.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = fc; o.connect(fl); n = fl; }
+    n.connect(g); cOut(g, 1, wet || 0); o.start(t); o.stop(t + d + 0.03);
+  }
+  function cSweep(t, d, f0, f1, vol, q, ftype, peakAt) { // 노이즈 필터 스윕(상승 휘익 / 하강 쏴아)
+    var s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain(), pa = peakAt == null ? 0.8 : peakAt;
+    s.buffer = noiseBuf; s.loop = true; fl.type = ftype || 'bandpass'; fl.Q.value = q || 2;
+    fl.frequency.setValueAtTime(f0, t); fl.frequency.exponentialRampToValueAtTime(f1, t + d);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + d * pa); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    s.connect(fl); fl.connect(g); cOut(g, 1, 0.35); s.start(t); s.stop(t + d + 0.03);
+  }
+  function cBell(t, f, vol, dur) { // 차임(FM) — 꼬리 쪽 반짝임
+    var c = ctx.createOscillator(), m = ctx.createOscillator(), mg = ctx.createGain(), g = ctx.createGain();
+    c.type = 'sine'; c.frequency.value = f; m.type = 'sine'; m.frequency.value = f * 3.5;
+    mg.gain.setValueAtTime(f * 1.4, t); mg.gain.exponentialRampToValueAtTime(f * 0.05, t + dur * 0.5); m.connect(mg); mg.connect(c.frequency);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    c.connect(g); cOut(g, 0.8, 0.7); c.start(t); m.start(t); c.stop(t + dur + 0.03); m.stop(t + dur + 0.03);
+  }
+  // 스킬별 질감: rise=[시작Hz, 끝Hz, 음량, 필터Q, 타입], boom=[시작Hz, 끝Hz, 음량, 길이], burst=[필터타입, Hz, 음량, 길이], notes=차임 음계 번호, flavor=추가 질감
+  var CS_SND = {
+    sky_spike: { rise: [500, 9000, 0.20, 2, 'bandpass'], boom: [95, 30, 0.8, 0.8], burst: ['highpass', 4200, 0.34, 0.5], notes: [6, 8, 10, 9], flavor: 'zap' },
+    zero_tempo: { rise: [3000, 800, 0.14, 4, 'bandpass'], boom: [70, 28, 0.6, 0.55], burst: ['bandpass', 2600, 0.32, 0.35], notes: [10, 8, 10, 7], flavor: 'freeze' },
+    absolute_guard: { rise: [1200, 6500, 0.16, 3, 'bandpass'], boom: [100, 36, 0.7, 0.7], burst: ['highpass', 6500, 0.3, 0.6], notes: [5, 7, 9, 10], flavor: 'glass' },
+    aurora_set: { rise: [400, 3800, 0.13, 3, 'bandpass'], boom: [80, 34, 0.5, 0.75], burst: ['highpass', 5200, 0.2, 0.7], notes: [3, 5, 7, 9, 10], flavor: 'shimmer' },
+    tidal_dig: { rise: [250, 2400, 0.26, 0.9, 'bandpass'], boom: [85, 28, 0.85, 0.9], burst: ['lowpass', 2400, 0.4, 0.7], notes: [2, 4, 7], flavor: 'water' },
+    comet_spike: { rise: [2200, 300, 0.2, 1.5, 'lowpass'], boom: [100, 28, 0.9, 0.95], burst: ['lowpass', 2800, 0.45, 0.8], notes: [3, 5, 8], flavor: 'fire' },
+    cannon: { rise: [200, 2800, 0.2, 2, 'bandpass'], boom: [90, 30, 0.9, 0.7], burst: ['lowpass', 2200, 0.4, 0.5], notes: [3, 5, 7], flavor: 'cannon' },
+    wall: { rise: [180, 1200, 0.2, 1.2, 'lowpass'], boom: [70, 28, 0.9, 0.9], burst: ['bandpass', 1200, 0.34, 0.6], notes: [2, 6, 9], flavor: 'metal' },
+    hunt_set: { rise: [1500, 6000, 0.12, 4, 'bandpass'], boom: [95, 40, 0.5, 0.5], burst: ['highpass', 5000, 0.22, 0.4], notes: [7, 9, 10], flavor: 'lock' },
+    iron_wall_dig: { rise: [220, 1800, 0.16, 1.5, 'bandpass'], boom: [65, 26, 0.9, 1.0], burst: ['bandpass', 1500, 0.36, 0.7], notes: [1, 5, 8], flavor: 'metal' },
+    hunt_exec: { rise: [800, 5200, 0.2, 2, 'bandpass'], boom: [70, 26, 0.95, 1.0], burst: ['highpass', 3200, 0.38, 0.55], notes: [3, 7, 10], flavor: 'claw' }
+  };
+  function csLayers(t, key) {
+    var s = CS_SND[key]; if (!s || !ctx || !noiseBuf) return;
+    var p = t + 0.52, i, b = s.burst;
+    cSweep(t + 0.04, 0.48, s.rise[0], s.rise[1], s.rise[2], s.rise[3], s.rise[4], 0.9); // 빌드업 스윕
+    cTone(p, 'sine', s.boom[0], s.boom[1], s.boom[3], s.boom[2], 0.004, 0.2); // 서브 붐
+    cTone(p, 'triangle', s.boom[0] * 2.2, s.boom[1] * 2, s.boom[3] * 0.45, s.boom[2] * 0.35, 0.003, 0.1, 900);
+    cSweep(p - 0.01, b[3], b[1] * 1.4, b[1] * 0.4, b[2], 0.9, b[0], 0.12); // 피크 노이즈 폭발
+    for (i = 0; i < s.notes.length; i++) cBell(p + 0.03 + i * 0.065, N[s.notes[i]], 0.075 - i * 0.008, 1.3 + i * 0.1); // 차임 꼬리
+    var f = s.flavor;
+    if (f === 'zap' || f === 'claw') for (i = 0; i < 5; i++) zing(p + i * 0.02, 3400 + i * 500, 0.12);
+    if (f === 'freeze') { for (i = 0; i < 4; i++) cBell(p + 0.1 + i * 0.12, N[10], 0.05 / (1 + i * 0.5), 0.9); cTone(p, 'sine', 900, 180, 0.5, 0.08, 0.01, 0.5); }
+    if (f === 'glass') for (i = 0; i < 7; i++) cBell(p + 0.04 + Math.random() * 0.3, 2400 + Math.random() * 2600, 0.04, 0.5);
+    if (f === 'shimmer') for (i = 0; i < 8; i++) cBell(p + i * 0.05, N[Math.min(10, 3 + i)], 0.045, 0.9);
+    if (f === 'water') for (i = 0; i < 7; i++) bubble(p + 0.05 + i * 0.045 + Math.random() * 0.03, 420 + i * 140, 0.14, 1.8);
+    if (f === 'fire') { cSweep(p, 0.7, 900, 160, 0.2, 0.7, 'lowpass', 0.1); for (i = 0; i < 6; i++) noise(p + 0.05 + Math.random() * 0.4, 0.04, 0.14, 'highpass', 5000, 0.8, csBus()); }
+    if (f === 'cannon') for (i = 1; i < 3; i++) { var q = p + i * 0.21; cTone(q, 'sine', s.boom[0], s.boom[1], 0.45, s.boom[2] * (1 - i * 0.12), 0.003, 0.15); cSweep(q - 0.01, 0.3, 3000, 600, 0.26, 0.9, 'lowpass', 0.1); }
+    if (f === 'metal') for (i = 0; i < 4; i++) { cBell(p + i * 0.045, 520 + i * 410 + (i % 2) * 130, 0.08, 1.1); noise(p + i * 0.045, 0.03, 0.14, 'highpass', 5500, 1, csBus()); }
+    if (f === 'lock') for (i = 0; i < 4; i++) zing(t + 0.1 + i * 0.1, 1800 + i * 350, 0.09);
+  }
+  Object.keys(CS_SND).forEach(function (k) {
+    var base = S['cs_' + k]; if (!base) return;
+    S['cs_' + k] = function (t, e) { base(t, e); try { csLayers(t, k); } catch (err) {} };
+  });
+
   // 특성 컷신별 소리(기 모으기, 타격)
   var CUT_SFX = { cannon: ['cannonPre', 'cannonHit'], ace: ['masterPre', 'masterHit'], blaster: ['cannonPre', 'blasterHit'], sniper: ['sniperPre', 'sniperHit'],
     clutch: ['masterPre', 'cannonHit'], quickstep: ['guardPre', 'guardHit'], safehands: ['guardPre', 'guardHit'] };
@@ -593,6 +679,7 @@
       } catch (err) {}
     });
     (rp.cutscenes || []).forEach(function (c) { if (S['cs_' + c.key]) L.push({ t: c.t, fn: 'cs_' + c.key, e: c }); });
+    (rp.infield || []).forEach(function (f) { if (f.step < 4 && S['fx_' + f.key]) L.push({ t: f.t0, fn: 'fx_' + f.key, e: f }); }); // (v23) 3스텝 액티브 발동음(컷신이 없는 것만)
     (rp.effects || []).forEach(function (e) { if (e.kind === 'penetration') L.push({ t: e.t, fn: 'pierce', e: e }); });
     (rp.netHits || []).forEach(function (e) { L.push({ t: e.t, fn: 'net', e: e }); });
     (rp.downs || []).forEach(function (e) { L.push({ t: e.t, fn: 'down', e: e }); });

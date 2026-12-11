@@ -24,7 +24,7 @@ module.exports = {
   TIER_DIVISIONS: 3,
   // 티어 차이 규칙(12/11 Song 요청): 경기 전 점수 기준 큰 티어(브론즈 0 … 다이아 4)가 minGap단계 이상 벌어지면
   // ELO 상승·하락(양쪽 모두)과 재화 보상이 이 배율로 줄어요. 플레이어 경기와 랭크 가상 상대 경기에 모두 적용됩니다.
-  TIER_GAP: { minGap: 5, eloMul: 0.25, rewardMul: 0.25 }, // minGap은 세부 티어 단계 수(브론즈 3 → 2 → 1 → 실버 3 …)
+  TIER_GAP: { minGap: 4, eloMul: 0.25, rewardMul: 0.25 }, // minGap은 세부 티어 단계 수(브론즈 3 → 2 → 1 → 실버 3 …)
 
   // 최고 티어: 1위를 holdMs 동안 연속으로 지키면 얻고, 1위를 뺏기면 사라집니다.
   CHAMPION: { id: 'champion', name: '챔피언', holdMs: 4 * DAY },
@@ -87,6 +87,7 @@ module.exports = {
   // 집계 방식은 athletes.usageFromEvents 주석 참고. 비용은 노력. 첫 뽑기와 다시 뽑기 모두 150.
   LIMIT_BREAK: {
     need: { WS: 120, S: 420, L: 380 },
+    minGrade: 'A', // 이 등급 이상(A, S)만 한계 돌파 가능. 사용 기록은 모든 선수가 쌓음
     draw: { first: 150, redraw: 150 },
     weights: { 1: 0.45, 2: 0.35, 3: 0.2 },
   },

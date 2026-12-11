@@ -177,7 +177,7 @@ test('오버패스: 리시브가 네트를 넘어가면 세터가 네트를 넘�
 });
 // v17: 스파이크 데미지는 공격력보다 구속의 영향을 더 크게 받고, 공격력이 높을수록 구속 편차가 커진다. 네트·타점 높이는 match_start에 실린다.
 test('v17: 스파이크 데미지 변동은 구속 배율이 대부분을 만들고(공격력 항은 작음), 공격력이 높을수록 평균 구속이 빠르다', () => {
-  assert.equal(bal.version, 22);
+  assert.equal(bal.version, 24);
   const D = bal.damage;
   // 같은 구속이면 공격력 30 → 300 데미지 차이는 2배 미만, 같은 공격력에서 구속 50 → 110km/h 차이는 3배 이상
   const lo = stamina.damageOf(bal, 30, 'spike_strong'), hi = stamina.damageOf(bal, 300, 'spike_strong');

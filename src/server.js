@@ -536,6 +536,7 @@ function createApp(opts = {}) {
     const a = ownedAthlete(me, params.id);
     const v = athletesLib.limitBreakView(a);
     if (v.done) throw new HttpError(409, '이미 한계 돌파한 선수예요.', 'already_done');
+    if (!v.eligible) throw new HttpError(409, `${v.minGrade}급 이상 선수만 한계 돌파할 수 있어요.`, 'grade_too_low');
     if (!v.ready) throw new HttpError(409, '아직 한계 돌파 기록이 모자라요.', 'not_ready');
     a.limitBreak = { at: now() };
     store.save();
@@ -738,7 +739,7 @@ function createApp(opts = {}) {
   });
 
   // 랭크 가상 상대(혼자 ELO 올리기): 점수가 고정된 가상 팀과 바로 경기. 내 ELO·재화·노력은 보통 경기와 같고,
-  // 세부 티어가 5단계 이상 차이나면 점수·재화가 줄어요. 가상 팀은 순위·프로필·상대 전적에 나오지 않아요.
+  // 세부 티어가 4단계 이상 차이나면 점수·재화가 줄어요. 가상 팀은 순위·프로필·상대 전적에 나오지 않아요.
   route('GET', '/api/ranked-bot', ({ req }) => {
     const me = requirePlayer(req);
     const lg = computeNow();
@@ -926,7 +927,7 @@ function createApp(opts = {}) {
         const lb = a ? athletesLib.limitBreakView(a) : null;
         const ug = g.usageGain || null;
         const gain = ug ? (g.pos === 'WS' ? ug.spikes : g.pos === 'S' ? ug.sets : (ug.digs || 0) + (ug.receives || 0)) || 0 : 0;
-        const limitBreak = lb ? { label: lb.label, count: lb.count, need: lb.need, ready: lb.ready, done: lb.done, becameReady: lb.ready && lb.count - gain < lb.need } : null;
+        const limitBreak = lb ? { label: lb.label, count: lb.count, need: lb.need, eligible: lb.eligible, ready: lb.ready, done: lb.done, becameReady: lb.ready && lb.count - gain < lb.need } : null;
         return { athleteId, pos: g.pos, name: g.name, contrib: g.contrib, exp: g.exp, levelBefore: g.levelBefore, levelAfter: g.levelAfter, levelsGained: g.levelsGained, usageGain: ug, gain, limitBreak };
       })
       .sort((x, y) => athletesLib.POSITIONS.indexOf(x.pos) - athletesLib.POSITIONS.indexOf(y.pos));

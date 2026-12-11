@@ -19,7 +19,7 @@ const run = (seed, t0, t1 = {}) => volley.simulateMatch({ seed, rosters: [R, R],
 const skillEv = (r, key, phase) => r.events.filter((e) => e.type === 'skill' && e.key === key && e.phase === phase);
 
 test('v20: 버전 20, 3스텝 24종(v22: 5종 4스텝 승격), 새 12종은 addedIn 20·포지션당 액티브 2·패시브 2', () => {
-  assert.equal(volley.balance.version, 22);
+  assert.equal(volley.balance.version, 24);
   assert.equal(Object.values(T).filter((t) => t.step === 3).length, 24);
   assert.equal(Object.keys(T).length, 45);
   for (const [key, pos] of NEW_ACTIVE.concat(NEW_PASSIVE)) {

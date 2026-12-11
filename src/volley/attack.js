@@ -231,7 +231,7 @@ function spike(ctx, team, tossInfo, anchorMs) {
       let aimAt = null;
       for (const q of findAll(ctx, 1 - team, 'canReceive')) { stamina.sync(ctx, q, tossInfo.contactMs); if (!aimAt || q.hp < aimAt.hp) aimAt = q; }
       typeKey = 'spike_strong';
-      skill = { key: 'hunter', by: atker, dmgMul: T.dmgMul, speedMul: T.speedMul, aimAt }; // v17: 구속이 데미지·리시브를 좌우해서 헌터도 구속 보정(speedMul)을 가져요
+      skill = { key: 'hunter', by: atker, dmgMul: T.dmgMul, speedMul: T.speedMul, aimAt, oppReceivePenalty: T.oppReceivePenalty, ignore: T.ignore }; // v24: 선택 필드 oppReceivePenalty(상대 리시브 성공 감점)·ignore(그 선수가 받으면 리시브 무시 확률) // v17: 구속이 데미지·리시브를 좌우해서 헌터도 구속 보정(speedMul)을 가져요
       skills.use(ctx, atker, lead, { target: aimAt ? aimAt.id : null });
     }
   } else if (tossInfo.skill === 'zero_tempo') {

@@ -102,9 +102,9 @@ test('effectiveStats: 추가 능력치 특성 보너스가 주 특성과 합산�
   assert.equal(eff0.attack, 200); // 195+10 → 상한
   const b2 = Object.assign({}, base, { traitKey: 's1_dash', potentialStats: { defense: 100, speed: 100, attack: 100, penetration: 2 }, extraTraitKey: 's1_power' });
   const e = athletesLib.effectiveStats(b2);
-  assert.equal(e.speed, 120);
+  assert.equal(e.speed, 140);
   assert.equal(e.attack, 110);
-  assert.deepEqual(athletesLib.statBonusOf(b2), { speed: 20, attack: 10 });
+  assert.deepEqual(athletesLib.statBonusOf(b2), { speed: 40, attack: 10 });
   assert.equal(athletesLib.extraTraitOf(b2).key, 's1_power');
   assert.equal(athletesLib.extraTraitOf(base), null);
 });
@@ -169,8 +169,10 @@ test('연습 경기도 사용 기록이 쌓인다(가상 상대 쪽은 선수가
   } finally { await t.close(); }
 });
 
-function setUsage(t, athleteId, n) {
+function setUsage(t, athleteId, n, grade = 'A') {
   const a = t.raw(athleteId);
+  if (grade) a.grade = grade; // 한계 돌파는 A급 이상만
+
   a.usage = { spikes: 0, sets: 0, digs: 0, receives: 0 };
   const f = { WS: 'spikes', S: 'sets', L: 'receives' }[a.position];
   a.usage[f] = n;
@@ -182,6 +184,7 @@ test('ready/need와 한계 돌파: 기준 미달 not_ready, 도달 시 ready, �
     const A = await t.addUser('에이'), B = await t.addUser('비');
     const ws = A.lineup.WS;
     const url = `/api/me/athletes/${ws}/limit-break`;
+    t.raw(ws).grade = 'A';
     let r = await t.call('POST', url, { token: A.token });
     assert.equal(r.status, 409); assert.equal(r.json.code, 'not_ready');
     setUsage(t, ws, cfg.LIMIT_BREAK.need.WS - 1);
@@ -201,12 +204,46 @@ test('ready/need와 한계 돌파: 기준 미달 not_ready, 도달 시 ready, �
   } finally { await t.close(); }
 });
 
+test('등급 제한: A·S는 가능, B 이하는 eligible=false·ready=false·409 grade_too_low, 기록은 계속 쌓이고, 이미 돌파한 낮은 등급은 유지', async () => {
+  const t = await boot();
+  try {
+    const A = await t.addUser('에이');
+    const ws = A.lineup.WS;
+    const url = `/api/me/athletes/${ws}/limit-break`;
+    const view = async () => (await t.call('GET', '/api/me/athletes', { token: A.token })).json.athletes.find((x) => x.id === ws).limitBreak;
+    for (const g of ['D', 'C', 'B']) {
+      setUsage(t, ws, 9999, g);
+      const v = await view();
+      assert.equal(v.eligible, false); assert.equal(v.ready, false); assert.equal(v.count, 9999);
+      assert.ok(v.reason);
+      const r = await t.call('POST', url, { token: A.token });
+      assert.equal(r.status, 409); assert.equal(r.json.code, 'grade_too_low');
+      assert.equal(t.raw(ws).limitBreak, undefined);
+    }
+    setUsage(t, ws, cfg.LIMIT_BREAK.need.WS - 1, 'S');
+    assert.equal((await view()).eligible, true);
+    assert.equal((await t.call('POST', url, { token: A.token })).json.code, 'not_ready');
+    for (const g of ['A', 'S']) {
+      setUsage(t, ws, 9999, g);
+      t.raw(ws).limitBreak = undefined;
+      assert.equal((await view()).ready, true);
+      assert.equal((await t.call('POST', url, { token: A.token })).status, 200);
+    }
+    // 이미 돌파한 선수는 등급이 낮아도 상태 유지, 뽑기 가능
+    t.raw(ws).grade = 'C'; t.user(A.id).effort = 1000;
+    const v = await view();
+    assert.equal(v.done, true); assert.equal(v.ready, false);
+    assert.equal((await t.call('POST', `${url}/draw`, { token: A.token })).status, 200);
+  } finally { await t.close(); }
+});
+
 test('뽑기: 돌파 전 not_broken, 노력 부족, 첫 뽑기는 즉시 적용·노력 차감·거래 기록, 후보 조건 충족', async () => {
   const t = await boot();
   try {
     const A = await t.addUser('에이');
     const ws = A.lineup.WS;
     const d = `/api/me/athletes/${ws}/limit-break/draw`;
+    t.raw(ws).grade = 'A';
     assert.equal((await t.call('POST', d, { token: A.token })).json.code, 'not_broken');
     setUsage(t, ws, 9999);
     await t.call('POST', `/api/me/athletes/${ws}/limit-break`, { token: A.token });
@@ -300,7 +337,7 @@ test('추가 능력치 특성은 현재 능력치에 합산되어 athleteView에
     const a = t.raw(ws);
     a.traitKey = 's1_dash'; a.extraTraitKey = 's1_power';
     const v = (await t.call('GET', '/api/me/athletes', { token: A.token })).json.athletes.find((x) => x.id === ws);
-    assert.equal(v.statBonus.speed, 20);
+    assert.equal(v.statBonus.speed, 40);
     assert.equal(v.statBonus.attack, 10);
     assert.equal(v.extraTrait.key, 's1_power');
   } finally { await t.close(); }
