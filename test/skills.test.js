@@ -184,8 +184,9 @@ test('특성이 없으면 skill 이벤트가 없고, match_start에 trait.step/k
   }
   const st = run(5, { S: 'zero_tempo', L: 'last_stand', WS: 'sky_spike' }).events.find((e) => e.type === 'match_start');
   const by = (pos) => st.teams[0].players.find((p) => p.pos === pos).trait;
-  assert.deepEqual(by('S'), { key: 'zero_tempo', label: T.zero_tempo.label, step: 4, kind: 'active' });
-  assert.deepEqual(by('L'), { key: 'last_stand', label: T.last_stand.label, step: 3, kind: 'passive' });
+  // v16: HUD 쿨타임 표시용 cdMs·firstMs·durationMs가 있는 것만 덧붙어요
+  assert.deepEqual(by('S'), { key: 'zero_tempo', label: T.zero_tempo.label, step: 4, kind: 'active', cdMs: T.zero_tempo.cdMs, firstMs: T.zero_tempo.firstMs });
+  assert.deepEqual(by('L'), { key: 'last_stand', label: T.last_stand.label, step: 3, kind: 'passive', cdMs: T.last_stand.cdMs, durationMs: T.last_stand.durationMs });
   assert.equal(by('WS').step, 4);
   assert.equal(st.teams[1].players.find((p) => p.pos === 'S').trait, null);
 });

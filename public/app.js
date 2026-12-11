@@ -1047,9 +1047,17 @@ function loadTraits() {
       var pen = s.penetration || 0, pips = '';
       for (var k = 1; k <= 4; k++) pips += '<i class="' + (k <= pen ? 'on' : '') + '"></i>';
       bars += '<span class="st-l">관통</span><span class="st-pips">' + pips + '</span><span class="st-v">' + pen + '단계</span>';
-      return '<span class="ath-tip" role="tooltip"><b>' + (info && info.grade ? gradeBadge(info.grade) + ' ' : '') + esc(info && info.name ? info.name : POS_FULL[p.pos] || p.pos) + '</b>' +
+      var si = p.trait && rp.skillInfo ? rp.skillInfo(p.id) : null, skLine = si ? '<span class="muted">⏱ 쿨타임 ' + Math.round(si.cd / 1000) + '초' + (si.first > 0 ? ' · 첫 사용 ' + Math.round(si.first / 1000) + '초 뒤' : '') + (si.dur > 0 ? ' · 지속 ' + Math.round(si.dur / 1000) + '초' : '') + '</span>' : '';
+      return '<span class="ath-tip" role="tooltip"><b>' + (info && info.grade ? gradeBadge(info.grade) + ' ' : '') + esc(info && info.name ? info.name : POS_FULL[p.pos] || p.pos) + '</b>' + skLine +
         '<span class="muted">' + esc(POS_FULL[p.pos] || p.pos) + (info && info.level ? ' · Lv ' + info.level : '') + (p.trait ? ' · ' + (STEP_CH[p.trait.step] || '') + esc(p.trait.label) : '') + (p.style ? ' · ' + esc(p.style.label) : '') + '</span>' +
         '<span class="ath-stats">' + bars + '</span></span>';
+    }
+    // 액티브(및 쿨타임 있는 패시브) 스킬 칩: 단계 배지(고리가 쿨타임 진행) + 이름 + 남은 시간/READY. 칸은 항상 만들고 값은 재생 시각으로 채워요.
+    function skChipHtml(p) {
+      var inf = p.trait && rp.skillInfo(p.id); if (!inf) return '';
+      var cdTxt = Math.round(inf.cd / 1000) + '초';
+      return '<div class="sk-chip s' + inf.step + ' cd" id="sk-' + p.id + '" title="' + esc(inf.label) + ' · ' + (inf.kind === 'active' ? '액티브' : '패시브') + ' · 쿨타임 ' + cdTxt + '">' +
+        '<i class="sk-ic"><b>' + (STEP_CH[inf.step] || inf.step) + '</b></i><span class="sk-n">' + esc(inf.label) + '</span><span class="sk-t"></span></div>';
     }
     function hudTeam(ti) {
       var rows = rp.teams[ti].players.map(function (p) {
@@ -1057,7 +1065,7 @@ function loadTraits() {
         var nm = info && info.name ? info.name : POS_FULL[p.pos] || p.pos;
         return '<div class="pc"><div class="pc-h"><b>' + esc(p.pos) + '</b>' +
           '<span class="ath-name" tabindex="0">' + esc(nm) + athTip(p, info) + '</span><em id="hpn-' + p.id + '"></em></div>' +
-          '<div class="hp-bar" role="img" aria-label="' + esc(nm) + ' 체력"><i id="hp-' + p.id + '"></i></div></div>';
+          '<div class="hp-bar" role="img" aria-label="' + esc(nm) + ' 체력"><i id="hp-' + p.id + '"></i></div>' + skChipHtml(p) + '</div>';
       }).join('');
       // 팀 종합 능력치: 경기 시작 때 능력치로 계산(출전 3명의 종합 평균)
       var tps = rp.teams[ti].players, tov = Math.round(tps.reduce(function (x, p) { return x + ovrOf({ currentStats: p.stats, position: p.pos }); }, 0) / (tps.length || 1));
@@ -1136,8 +1144,24 @@ function loadTraits() {
       requestAnimationFrame(frame);
     }
 
+    // 스킬 칩: 재생 시각(st.t)만으로 상태를 정해요(탐색·배속 안전). 값이 바뀔 때만 DOM을 건드려요.
+    var skChips = [];
+    rp.teams.forEach(function (tm) { tm.players.forEach(function (p) { var el = $('#sk-' + p.id); if (el) skChips.push({ id: p.id, el: el, tx: el.querySelector('.sk-t'), sig: '', step: el.className.match(/s(\d)/)[1] }); }); });
+    function paintSkills(t) {
+      for (var i = 0; i < skChips.length; i++) {
+        var ch = skChips[i], h = rp.skillHud(ch.id, t); if (!h) continue;
+        var secs = Math.ceil(h.rem / 1000), pct = Math.round(h.frac * 50), fl = Math.round(h.flash * 10), sig = h.state + '|' + secs + '|' + pct + '|' + fl;
+        if (sig === ch.sig) continue;
+        ch.sig = sig;
+        ch.el.className = 'sk-chip s' + ch.step + ' ' + h.state + (fl ? ' fl' : '');
+        ch.el.style.setProperty('--p', (pct * 7.2) + 'deg');
+        ch.el.style.setProperty('--fl', (fl / 10).toFixed(1));
+        ch.tx.textContent = h.state === 'ready' ? 'READY' : h.state === 'on' ? '발동 중 ' + secs + 's' : secs + 's';
+      }
+    }
     function paintHud(st) {
-      var hp = Object.keys(st.players).map(function (id) { return id + Math.round(st.players[id].hp); }).join(',');
+      paintSkills(st.t);
+      var hp =Object.keys(st.players).map(function (id) { return id + Math.round(st.players[id].hp); }).join(',');
       var pop = st.pointFx && st.pointFx.age < 650 ? st.pointFx.team : -1;
       var rally = st.phase === 'play' && !st.setFx && st.rally >= 3 ? st.rally : 0;
       var gp = st.gamePoint ? st.gamePoint.team + (st.gamePoint.match ? 'm' : 's') : '';

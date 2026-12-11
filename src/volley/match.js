@@ -18,6 +18,15 @@ function setWinner(score, rules) {
   return null;
 }
 
+// match_start에 실리는 특성 정보. 쿨타임 표시용 값(cdMs·firstMs·durationMs)은 있는 것만 덧붙여요.
+function traitInfo(T, key) {
+  const o = { key, label: T.label, step: T.step, kind: T.kind };
+  if (T.cdMs != null) o.cdMs = T.cdMs;
+  if (T.firstMs != null) o.firstMs = T.firstMs;
+  if (T.durationMs != null) o.durationMs = T.durationMs;
+  return o;
+}
+
 function resetSet(ctx) {
   const cfg = ctx.cfg;
   for (const p of ctx.players) {
@@ -52,7 +61,7 @@ function simulateMatch({ seed, rosters, cfg: override, tactics, traits, styles }
     tactics: ctx.tacticKeys.map((k) => ({ key: k, label: (cfg.teamTactics && cfg.teamTactics[k] && cfg.teamTactics[k].label) || k })),
     teams: ctx.teams.map((tm) => ({
       label: tm.label,
-      players: tm.list.map((p) => ({ id: p.id, pos: p.pos, x: Math.round(p.x * 100) / 100, hpMax: Math.round(p.hpMax * 10) / 10, stats: p.stats, trait: p.trait ? { key: p.trait, label: cfg.traits[p.trait].label, step: cfg.traits[p.trait].step, kind: cfg.traits[p.trait].kind } : null, style: p.style ? { key: p.style, label: cfg.wsStyles[p.style].label } : null })),
+      players: tm.list.map((p) => ({ id: p.id, pos: p.pos, x: Math.round(p.x * 100) / 100, hpMax: Math.round(p.hpMax * 10) / 10, stats: p.stats, trait: p.trait ? traitInfo(cfg.traits[p.trait], p.trait) : null, style: p.style ? { key: p.style, label: cfg.wsStyles[p.style].label } : null })),
     })),
   });
   ctx.t = 1500;
