@@ -344,6 +344,22 @@
       kick(t, 0.3 + 0.6 * k, true); smp(t, 'floor', 0.45 + 0.45 * k, 1.1 - 0.2 * k, { punch: 1 });
       bubble(t + 0.01, 200, 0.3 + 0.2 * k, 1.6);
     },
+    // (v25) 스킬 스파이크 지면 폭발음: 서브 우퍼 쿵 + 노이즈 버스트 + 꼬리, 스킬별 질감. e.key = sky|comet|cannon|hunt|sniper|jserve|blaster, e.p = 세기(0~1)
+    boom: function (t, e) {
+      var k = e.key, p = e.p == null ? 0.6 : e.p, big = k === 'cannon' || k === 'sky' || k === 'comet' ? 1 : 0.8;
+      duck(t);
+      cTone(t, 'sine', 95 + 40 * p, 34, 0.42 + 0.25 * big, 0.95 * (0.7 + 0.3 * p), 0.003, 0.05); // 서브 쿵
+      kick(t, 0.5 + 0.5 * p * big, true); smp(t, 'floor', 0.8, 0.8, { punch: 1 });
+      if (k === 'sky') { cSweep(t - 0.005, 0.22, 7000, 1800, 0.55, 0.8, 'highpass', 0.1); cTone(t, 'sawtooth', 2600, 180, 0.2, 0.22, 0.001, 0.2, 5000); smp(t, 'shatter', 0.55, 1.15, { wet: 0.6 }); fizz(t + 0.02, 14, 0.2, 0.5, 1800); cSweep(t + 0.05, 0.9, 4200, 500, 0.26, 1.2, 'bandpass', 0.05); }
+      else if (k === 'comet') { cSweep(t, 0.55, 3200, 380, 0.5, 0.7, 'lowpass', 0.06); cTone(t + 0.02, 'sawtooth', 220, 60, 0.45, 0.26, 0.004, 0.2, 900); fizz(t + 0.06, 18, 0.14, 0.9, 900); cSweep(t + 0.1, 0.9, 1800, 260, 0.16, 1.5, 'bandpass', 0.1); }
+      else if (k === 'cannon') { cTone(t + 0.075, 'sine', 70, 28, 0.5, 0.8, 0.004, 0.1); cSweep(t, 0.4, 2600, 220, 0.75, 0.6, 'lowpass', 0.04); cSweep(t + 0.07, 0.8, 1300, 130, 0.42, 0.8, 'lowpass', 0.05); smp(t, 'block', 0.7, 0.6, { punch: 1 }); for (var i = 0; i < 5; i++) bubble(t + 0.04 + i * 0.035, 1500 + 700 * i, 0.15, 0.5); cSweep(t + 0.2, 1.1, 900, 90, 0.2, 1, 'lowpass', 0.1); }
+      else if (k === 'hunt') { cTone(t - 0.07, 'sine', 3400, 1500, 0.07, 0.2, 0.004, 0.1); cSweep(t, 0.2, 5600, 1400, 0.4, 2.5, 'bandpass', 0.15); cTone(t + 0.01, 'sawtooth', 520, 140, 0.25, 0.2, 0.002, 0.2, 2400); fizz(t + 0.02, 8, 0.18, 0.3, 2400); }
+      else if (k === 'sniper') { cTone(t, 'square', 3800, 800, 0.05, 0.22, 0.001, 0.2); cSweep(t, 0.12, 9000, 3000, 0.38, 3, 'bandpass', 0.1); bell(t + 0.02, N[8], 0.14, 0.9, 0.9); bell(t + 0.05, N[10], 0.08, 0.9, 0.9); }
+      else if (k === 'jserve') { bell(t + 0.01, N[5], 0.16, 1.2, 0.9); bell(t + 0.07, N[7], 0.12, 1.2, 0.9); cSweep(t, 0.4, 2400, 300, 0.32, 0.8, 'lowpass', 0.08); cTone(t + 0.02, 'triangle', 1800, 400, 0.12, 0.2, 0.001, 0.2); fizz(t + 0.03, 10, 0.12, 0.5, 2000); }
+      else { for (var j = 0; j < 7; j++) cTone(t + 0.02 + j * 0.03 + (j % 2) * 0.015, 'square', 700 - j * 50, 180, 0.07, 0.14, 0.001, 0.1, 2200); cSweep(t, 0.3, 2000, 260, 0.45, 0.8, 'lowpass', 0.06); smp(t, 'block', 0.55, 0.9, { punch: 1 }); }
+      cSweep(t + 0.05, 0.7 + 0.5 * big, 1500, 150, 0.14, 1, 'lowpass', 0.1); // 꼬리
+      cheer(t + 0.12, 'cheer_big', 0.3 + 0.3 * p, 1.8);
+    },
     // 득점: 맑은 두 음 '띵-동' + 작은 함성
     point: function (t) { bell(t, N[3], 0.16, 1, 0.8); bell(t + 0.1, N[5], 0.16, 1.2, 0.8); cheer(t + 0.05, 'cheer_soft', 0.25, 1.5); },
     momentum: function (t) { airSwell(t, 0.5, 0.25); gliss(t + 0.45, 5, 0.12, 0.04, 0); cheer(t + 0.2, 'cheer_big', 0.35, 2); },
@@ -657,11 +673,15 @@
       if (b.end !== 'ground') return;
       var tg = b.t + b.ms, v = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
       if (b.kind === 'spike') {
+        var bm = (rp.booms || []).filter(function (m) { return Math.abs(m.t - tg) < 40; })[0];
+        if (bm) { L.push({ t: tg, fn: 'boom', e: { key: bm.key, p: bm.power } }); return; } // 스킬 스파이크는 스킬별 지면 폭발음이 smash·바닥음을 대신해요
         var mega = megaT.some(function (m) { return Math.abs(m - tg) < 80; });
         if (mega) { L.push({ t: tg - 300, fn: 'smashPre' }); L.push({ t: tg, fn: 'smash' }); }
         else { var kmh = v * 3.6; L.push({ t: tg, fn: 'spikeFloor', e: { p: Math.max(0, Math.min(1, (kmh - 40) / 80)) } }); }
         return;
       }
+      var bs = (rp.booms || []).filter(function (m) { return b.kind === 'serve' && Math.abs(m.t - tg) < 40; })[0];
+      if (bs) { L.push({ t: tg, fn: 'boom', e: { key: bs.key, p: bs.power } }); return; }
       L.push({ t: tg, fn: 'ground', k: Math.max(0, Math.min(1, (v - 6) / 22)) });
     });
     var T = rp.touches || [];
