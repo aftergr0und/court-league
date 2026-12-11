@@ -300,9 +300,27 @@
     // 전부 이벤트 시각에서만 계산해요. 그래서 배속·되감기·탐색을 해도 같은 시각엔 같은 그림이에요.
     var skEvs = events.filter(function (e) { return e.type === 'skill'; }).sort(function (a, b) { return a.t - b.t; });
     this.cutins = skEvs.filter(function (e) { return e.phase === 'use' || (e.key === 'last_stand' && e.phase === 'on'); }); // 발동 이름표용(이름은 예전 컷인에서 그대로)
-    // 4스텝 액티브(use)만 컷신. 코트 표시 시각을 발동 순간에 붙잡아 둬요(displayT).
-    this.cutscenes = skEvs.filter(function (e) { return e.phase === 'use' && e.step >= 4 && self.players[e.pid]; })
-      .map(function (e) { return { t: e.t, key: e.key, pid: e.pid, team: self.players[e.pid].team, label: e.label }; });
+    // 컷신은 4스텝 액티브 중에서도 결정적인 때만, 랠리당 한 번:
+    //   발동한 선수가 득점 장면(득점 팀의 마지막 두 터치)에 관여했거나 세트·매치 포인트 랠리일 때. 평소에는 컷신 사이를 CS_GAP랠리 이상 띄워요.
+    //   (컷신이 없는 발동도 코트 위 이펙트와 이름표는 그대로 나와요.)
+    this.cutscenes = [];
+    var csPend = [], csTouch = [], csScore = [0, 0], csRally = 0, csLast = -99, CS_GAP = 4;
+    events.forEach(function (e) {
+      if (e.type === 'set_start') csScore = [0, 0];
+      else if (e.type === 'rally_start') { csScore = e.score || csScore; csTouch = []; csRally++; }
+      else if (e.type === 'touch') csTouch.push(e.p);
+      else if (e.type === 'skill' && e.phase === 'use' && e.step >= 4 && self.players[e.pid]) csPend.push(e);
+      else if (e.type === 'point') {
+        var key = [0, 1].some(function (k) { var x = csScore[k] + 1; return x >= need1 && x - csScore[1 - k] >= 2; });
+        var last = csTouch.filter(function (id) { return self.players[id] && self.players[id].team === e.team; }).slice(-2);
+        var pick = csPend.filter(function (u) { return last.indexOf(u.pid) >= 0; })[0] || (key ? csPend[0] : null);
+        if (pick && !key && csRally - csLast < CS_GAP) pick = null;
+        if (pick) csLast = csRally;
+        if (pick) self.cutscenes.push({ t: pick.t, key: pick.key, pid: pick.pid, team: self.players[pick.pid].team, label: pick.label });
+        csPend = []; csScore = e.score || csScore;
+      }
+    });
+    this.cutscenes.sort(function (p, q) { return p.t - q.t; });
     // (v17) 컷신은 더 이상 히트스탑(그리는 시각만 붙잡고 나중에 빨리 따라잡기)을 쓰지 않아요 — 따라잡는 동안 경기가 건너뛰듯 보였어요.
     //   대신 화면(app.js)이 재생 시계 자체를 CS_LEN 동안 멈춰요(cutsceneCross). 멈춘 만큼 실시간 중계가 서버보다 살짝 늦어지는 건 마지막 득점 슬로우와 같아요.
     this.hitStops.sort(function (a, b) { return a.t - b.t; });
