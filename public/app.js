@@ -1081,6 +1081,7 @@ function loadTraits() {
       '<div class="sb-tm s0"><span class="sb-id"><span class="lab">' + esc(LB[0]) + '<i class="srv" id="srv0"></i></span><span class="nm">' + esc(names[0]) + '</span></span><span class="sc" id="sc0">0</span></div>' +
       '<div class="sb-mid"><small id="w-setno">SET 1</small><span class="pipr">' + pips(0) + pips(1) + '</span></div>' +
       '<div class="sb-tm s1"><span class="sc" id="sc1">0</span><span class="sb-id"><span class="lab"><i class="srv" id="srv1"></i>' + esc(LB[1]) + '</span><span class="nm">' + esc(names[1]) + '</span></span></div>' +
+      '<div class="sb-st s0" id="sbst0"></div><div class="sb-st mid"></div><div class="sb-st s1" id="sbst1"></div>' + // 기세·역전·전술: 스코어보드 바로 아래 얇은 한 줄(팀별)
       '</div>' +
       '<span class="plus" id="w-plus"></span><span class="tagl" id="w-rally"></span><span class="tagr" id="w-gp"></span>' +
       '<div class="overlay" id="w-ov" hidden></div></div>' +
@@ -1122,22 +1123,22 @@ function loadTraits() {
       if (w.dead) return;
       var dt = Math.min(200, now - last); last = now;
       if (w.mode === 'live') {
-        // 실시간: 서버 시계를 따라가되, 초강력 스파이크 슬로우 모션 동안은 천천히 재생합니다.
-        // 빨리 감아 따라잡지 않으므로 슬로우 모션 한 번에 0.5초쯤 실제 경기보다 늦어져요(경기 결과·점수 반영에는 영향 없음).
+        // 실시간: 서버 시계를 따라가요. 스매시의 히트스탑은 시계를 늦추지 않고 '그리는 시각'만 잠깐 붙잡아요(rp.displayT, 아래 stateAt).
+        // 경기를 끝내는 마지막 득점 직전만 슬로우 모션이라, 그 구간에서만 실제 경기보다 조금 늦어져요(경기 결과·점수 반영에는 영향 없음).
         // 탭을 내려 두는 등으로 15초 넘게 밀리면 실제 시각으로 바로 맞춥니다.
         var realT = Date.now() + w.offset - M.startAt;
         if (w.liveT == null || realT - w.liveT > 15000 || w.liveT > realT) w.liveT = realT;
         w.liveT = Math.min(realT, w.liveT + dt * rp.slowAt(w.liveT));
         w.t = w.liveT;
       } else if (w.playing) {
-        w.t += dt * w.speed * rp.slowAt(w.t); // 초강력 스파이크 착지 전후는 슬로우 모션
+        w.t += dt * w.speed * rp.slowAt(w.t); // 마지막 득점 직전만 슬로우 모션(스매시는 히트스탑)
         if (w.t >= rp.durationMs) { w.t = rp.durationMs; w.playing = false; w.refreshCtl(); }
         var sk = $('#w-seek');
         if (sk && now - seekPaint > 250 && document.activeElement !== sk) { sk.value = Math.round(w.t); seekPaint = now; }
       }
       if (window.CourtSfx) CourtSfx.tick(rp, w.sfxT, w.t); // 효과음(지난 프레임 이후 장면)
       w.sfxT = w.t;
-      var st = rp.stateAt(w.t);
+      var st = rp.stateAt(rp.displayT(w.t)); // 히트스탑: 임팩트 순간 화면 시각만 잠깐 멈춤(w.t는 그대로 흘러 서버 시각과 어긋나지 않아요)
       rend.draw(st);
       paintHud(st);
       if (w.t >= rp.durationMs && !w.resultShown) showResult();
@@ -1159,13 +1160,22 @@ function loadTraits() {
         ch.tx.textContent = h.state === 'ready' ? 'READY' : h.state === 'on' ? '발동 중 ' + secs + 's' : secs + 's';
       }
     }
+    // 팀별 상태 한 줄: 전술 · 연속 득점(기세) · 역전의 흐름. 재생 시각(st)만으로 정해져요.
+    function stLine(st, k) {
+      var parts = [], tac = rp.tactics && rp.tactics[k], m = st.momentum && st.momentum[k], cb = st.comeback && st.comeback[k];
+      if (tac && tac.label) parts.push('<span class="tc">' + esc(tac.label) + '</span>');
+      if (m && m.on && m.streak >= 2) parts.push('<b>' + m.streak + '연속 득점</b>');
+      if (cb) parts.push('<b class="cbk">역전의 흐름' + (cb.dmgMul != null ? ' ×' + cb.dmgMul : '') + '</b>');
+      return parts.join(' · ');
+    }
     function paintHud(st) {
       paintSkills(st.t);
       var hp =Object.keys(st.players).map(function (id) { return id + Math.round(st.players[id].hp); }).join(',');
       var pop = st.pointFx && st.pointFx.age < 650 ? st.pointFx.team : -1;
       var rally = st.phase === 'play' && !st.setFx && st.rally >= 3 ? st.rally : 0;
       var gp = st.gamePoint ? st.gamePoint.team + (st.gamePoint.match ? 'm' : 's') : '';
-      var sig = [st.score.join(':'), st.sets.join(':'), hp, st.logs.length && st.logs[0].seq, st.phase, st.phase === 'pre' ? Math.ceil(-st.t / 1000) : 0, pop, rally, gp, st.server, st.setNo].join('|');
+      var sl0 = stLine(st, 0), sl1 = stLine(st, 1);
+      var sig = [st.score.join(':'), st.sets.join(':'), hp, sl0, sl1, st.logs.length && st.logs[0].seq, st.phase, st.phase === 'pre' ? Math.ceil(-st.t / 1000) : 0, pop, rally, gp, st.server, st.setNo].join('|');
       if (sig === w.sig) return;
       w.sig = sig;
       [0, 1].forEach(function (k) {
@@ -1173,6 +1183,7 @@ function loadTraits() {
         $('#srv' + k).classList.toggle('on', st.phase === 'play' && st.server === k);
         for (var i = 0; i < stw; i++) { var pp = $('#pip' + k + '-' + i); if (pp) pp.className = i < st.sets[k] ? 'on' : ''; }
       });
+      $('#sbst0').innerHTML = sl0; $('#sbst1').innerHTML = sl1;
       var plus = $('#w-plus');
       plus.className = 'plus' + (pop >= 0 ? ' show p' + pop : '');
       plus.textContent = '+1';
@@ -1182,7 +1193,7 @@ function loadTraits() {
       var gpe = $('#w-gp');
       gpe.className = 'tagr' + (gp ? ' show' : '');
       gpe.textContent = st.gamePoint ? (st.gamePoint.match ? 'MATCH POINT' : 'SET POINT') : '';
-      if (st.gamePoint) gpe.style.cssText = 'background:' + TH[st.gamePoint.team].c + ';color:' + TH[st.gamePoint.team].ink + ';--g:' + TH[st.gamePoint.team].glow;
+      if (st.gamePoint) gpe.style.cssText = 'color:' + TH[st.gamePoint.team].glow + ';--g:' + TH[st.gamePoint.team].glow;
       $('#w-setno').textContent = 'SET ' + st.setNo;
       $('#w-sub').textContent = st.phase === 'pre' ? '곧 시작해요' : st.phase === 'end' ? '경기 종료'
         : st.setNo + '세트 · ' + rules.setPoints + '점 선취 · ' + LB[st.server] + ' 서브';
