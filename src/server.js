@@ -301,7 +301,7 @@ function createApp(opts = {}) {
     const token = req.headers['x-token'];
     const sess = token && db.sessions[token];
     const p = sess && findPlayer(sess.playerId);
-    if (!p || !p.active) throw new HttpError(401, '먼저 내 이름을 선택해 주세요.', 'no_session');
+    if (!p || !p.active) throw new HttpError(401, '먼저 로그인해 주세요.', 'no_session');
     return p;
   }
   function requireAdmin(req) {
@@ -437,11 +437,55 @@ function createApp(opts = {}) {
     }),
   }));
 
-  // 이름 선택 + PIN 입력으로 로그인
+  // 같은 이름 판단: 앞뒤·중복 공백을 정리하고 대소문자는 무시합니다(가입·관리자 등록·이름 바꾸기 공통).
+  const nameKey = (name) => String(name == null ? '' : name).replace(/\s+/g, ' ').trim().toLowerCase();
+  function findPlayerByName(name) {
+    const k = nameKey(name);
+    return k ? db.players.find((p) => nameKey(p.name) === k) || null : null;
+  }
+
+  // 새 계정 만들기(자가 가입·관리자 등록 공통). 기본 선수 3명과 시작 재화를 줍니다.
+  function createPlayerAccount(name, { roster, autoAccept } = {}) {
+    const p = { id: newId('p'), name, active: true, createdAt: now(), currency: cfg.ECONOMY.startCurrency };
+    if (autoAccept) p.autoAccept = true;
+    const started = createStarterAthletes(p.id, name, roster || volley.defaultRoster());
+    if (started.error) throw bad(started.error, 'bad_roster');
+    p.lineup = started.lineup;
+    p.ownedAthleteIds = started.ownedAthleteIds;
+    return p;
+  }
+
+  const signupHits = new Map(); // IP -> { n, reset } (가입 남용 방지)
+
+  // 처음 시작: 내 이름을 적고 PIN을 직접 정해서 계정을 만들고, 바로 로그인합니다.
+  route('POST', '/api/signup', ({ req, body }) => {
+    const name = cleanName(body.name);
+    const pin = String(body.pin == null ? '' : body.pin).trim();
+    if (!auth.isValidPinFormat(pin, cfg.LOGIN_PIN_DIGITS)) throw bad(`PIN은 숫자 ${cfg.LOGIN_PIN_DIGITS}자리여야 해요.`, 'bad_pin_format');
+    if (findPlayerByName(name)) {
+      throw new HttpError(409, `'${name}' 이름은 이미 있어요. 내 계정이면 로그인하고, 아니면 이름 뒤에 숫자나 글자를 붙여 주세요(예: ${name}2).`, 'name_taken');
+    }
+    const ip = clientIp(req);
+    const hit = signupHits.get(ip);
+    const cur = hit && now() < hit.reset ? hit : { n: 0, reset: now() + cfg.SIGNUP.windowMs };
+    if (cur.n >= cfg.SIGNUP.maxPerWindow) throw new HttpError(429, '이 기기에서 계정을 너무 많이 만들었어요. 잠시 뒤 다시 시도하세요.', 'signup_rate_limited');
+    cur.n += 1;
+    signupHits.set(ip, cur);
+    const p = createPlayerAccount(name);
+    p.pinHash = auth.hashPin(pin);
+    p.selfSignup = true;
+    db.players.push(p);
+    const token = newToken();
+    db.sessions[token] = { playerId: p.id, createdAt: now() };
+    store.save();
+    return { token, player: { id: p.id, name: p.name }, mustChangePin: false };
+  });
+
+  // 이름 + PIN으로 로그인. 예전 화면이 보내는 playerId도 계속 받아요.
   route('POST', '/api/login', ({ body }) => {
-    const p = findPlayer(body.playerId);
-    if (!p || !p.active) throw new HttpError(404, '등록된 선수가 아니에요. 관리자에게 등록을 요청하세요.', 'no_player');
-    if (!p.pinHash) throw new HttpError(409, '아직 PIN이 설정되지 않았어요. 관리자에게 임시 PIN 발급을 요청하세요.', 'no_pin');
+    const p = body.playerId != null && body.playerId !== '' ? findPlayer(body.playerId) : findPlayerByName(body.name);
+    if (!p || !p.active) throw new HttpError(404, '그 이름의 계정이 없어요. 이름을 확인하거나, 처음이라면 새로 시작하기를 누르세요.', 'no_player');
+    if (!p.pinHash) throw new HttpError(409, '이 계정은 아직 PIN이 없어요. 관리자에게 임시 PIN 발급을 요청하세요.', 'no_pin');
     checkPinLock(p.id);
     const pin = String(body.pin == null ? '' : body.pin).trim();
     if (!auth.verifyPin(pin, p.pinHash)) {
@@ -453,6 +497,13 @@ function createApp(opts = {}) {
     db.sessions[token] = { playerId: p.id, createdAt: now() };
     store.save();
     return { token, player: { id: p.id, name: p.name }, mustChangePin: !!p.mustChangePin };
+  });
+
+  // 이 기기에서 로그아웃(세션만 지웁니다)
+  route('POST', '/api/logout', ({ req }) => {
+    const token = req.headers['x-token'];
+    if (token && db.sessions[token]) { delete db.sessions[token]; store.save(); }
+    return { ok: true };
   });
 
   // 내 PIN 바꾸기(최초 로그인 시 강제, 이후에도 자유롭게)
@@ -1000,26 +1051,21 @@ function createApp(opts = {}) {
   });
 
   function nameTaken(name, exceptId) {
-    const k = name.toLowerCase();
-    return db.players.some((p) => p.id !== exceptId && p.name.toLowerCase() === k);
+    const k = nameKey(name);
+    return db.players.some((p) => p.id !== exceptId && nameKey(p.name) === k);
   }
 
   route('POST', '/api/admin/players', ({ req, body }) => {
     requireAdmin(req);
     const name = cleanName(body.name);
     if (nameTaken(name)) throw new HttpError(409, '같은 이름의 선수가 이미 있어요.', 'name_taken');
-    let roster = volley.defaultRoster();
+    let roster;
     if (body.roster !== undefined) {
       const r = volley.normalizeRoster(body.roster);
       if (r.error) throw bad(r.error, 'bad_roster');
       roster = r.roster;
     }
-    const p = { id: newId('p'), name, active: true, createdAt: now(), currency: cfg.ECONOMY.startCurrency };
-    if (body.autoAccept) p.autoAccept = true;
-    const started = createStarterAthletes(p.id, name, roster);
-    if (started.error) throw bad(started.error, 'bad_roster');
-    p.lineup = started.lineup;
-    p.ownedAthleteIds = started.ownedAthleteIds;
+    const p = createPlayerAccount(name, { roster, autoAccept: !!body.autoAccept });
     const tempPin = makeLoginPin();
     p.pinHash = auth.hashPin(tempPin);
     p.mustChangePin = true;
@@ -1329,7 +1375,7 @@ function createApp(opts = {}) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Content-Security-Policy',
-      "default-src 'self'; style-src 'self' https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; font-src https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'");
+      "default-src 'self'; style-src 'self' https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'");
     try {
       const url = new URL(req.url, 'http://localhost');
       if (url.pathname.startsWith('/api/')) {

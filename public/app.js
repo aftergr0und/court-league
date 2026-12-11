@@ -146,7 +146,7 @@
     var b = $('#who');
     var myRow = state.me && state.data && state.data.ranking.filter(function (r) { return r.playerId === state.me.id; })[0];
     if (state.me) b.innerHTML = (myRow ? tierIcon(myRow.tier.id, myRow.tier.name) : '') + esc(state.me.name) + '<small>변경</small>';
-    else b.textContent = '내 이름 선택';
+    else b.textContent = '로그인 / 시작하기';
   }
 
   function render() {
@@ -222,7 +222,7 @@
   /* ---------- 경기 ---------- */
   function renderMatch() {
     if (!state.me) {
-      view.innerHTML = '<div class="empty"><span>경기를 신청하려면 먼저 내 이름을 선택하세요.</span><button type="button" class="btn primary" data-act="open-picker">내 이름 선택</button></div>';
+      view.innerHTML = '<div class="empty"><span>경기를 신청하려면 먼저 로그인하세요.</span><button type="button" class="btn primary" data-act="open-picker">로그인 / 처음 시작하기</button></div>';
       return;
     }
     if (!state.meInfo) {
@@ -568,7 +568,7 @@
 
   function renderShop() {
     if (!state.me) {
-      view.innerHTML = '<div class="empty"><span>상점을 보려면 먼저 내 이름을 선택하세요.</span><button type="button" class="btn primary" data-act="open-picker">내 이름 선택</button></div>';
+      view.innerHTML = '<div class="empty"><span>상점을 보려면 먼저 로그인하세요.</span><button type="button" class="btn primary" data-act="open-picker">로그인 / 처음 시작하기</button></div>';
       return;
     }
     if (state.me && !state.meInfo) loadMe().then(function () { if (parseHash().name === 'shop') drawShop(); });
@@ -743,7 +743,7 @@
 
   function renderTeam() {
     if (!state.me) {
-      view.innerHTML = '<div class="empty"><span>선수단을 보려면 먼저 내 이름을 선택하세요.</span><button type="button" class="btn primary" data-act="open-picker">내 이름 선택</button></div>';
+      view.innerHTML = '<div class="empty"><span>선수단을 보려면 먼저 로그인하세요.</span><button type="button" class="btn primary" data-act="open-picker">로그인 / 처음 시작하기</button></div>';
       return;
     }
     if (!state.meInfo) {
@@ -1517,10 +1517,10 @@ function loadTraits() {
     });
   });
 
-  /* ---------- 이름 선택 + PIN 로그인 ---------- */
+  /* ---------- 이름 + PIN 로그인 / 처음 시작(가입) ---------- */
   function openPicker() {
     var run = function () {
-      state.picker = { step: 'list', player: null, err: '', force: false };
+      state.picker = { step: state.me || lsGet('court-last-name') ? 'login' : 'signup', player: null, err: '', force: false };
       $('#picker').hidden = false;
       renderPicker();
     };
@@ -1530,16 +1530,20 @@ function loadTraits() {
   function renderPicker() {
     var card = $('#picker .sheet-card');
     var s = state.picker, d = pinDigits();
-    if (s.step === 'pin') {
+    if (s.step === 'signup') {
       card.innerHTML =
-        '<h2 id="picker-title">' + esc(s.player.name) + '님, PIN을 입력하세요</h2>' +
+        '<h2 id="picker-title">처음 시작하기</h2>' +
+        '<p class="muted">내 이름을 적고, 로그인할 때 쓸 PIN 숫자 ' + d + '자리를 직접 정하세요. 다음부터는 이름과 PIN으로 들어와요.</p>' +
         (s.err ? '<p class="err">' + esc(s.err) + '</p>' : '') +
-        '<form data-form="pin-login" style="display:grid;gap:10px">' +
-        '<label class="field"><span>PIN (' + d + '자리 숫자)</span>' +
-        '<input class="pin-input" type="password" inputmode="numeric" pattern="\\d*" maxlength="' + d + '" id="login-pin" autocomplete="off"></label>' +
-        '<div class="acts"><button type="submit" class="btn primary">로그인</button>' +
-        '<button type="button" class="btn small" data-act="picker-back">다른 이름 선택</button></div></form>';
-      var pinEl = $('#login-pin'); if (pinEl) pinEl.focus();
+        '<form data-form="signup" style="display:grid;gap:10px">' +
+        '<label class="field"><span>이름 (최대 12자)</span><input type="text" id="su-name" maxlength="12" autocomplete="off" value="' + esc(s.name || '') + '"></label>' +
+        '<label class="field"><span>PIN (' + d + '자리 숫자)</span>' + '<input class="pin-input" type="password" inputmode="numeric" pattern="\\d*" maxlength="' + d + '" id="su-pin" autocomplete="off">' + '</label>' +
+        '<label class="field"><span>PIN 한 번 더</span>' + '<input class="pin-input" type="password" inputmode="numeric" pattern="\\d*" maxlength="' + d + '" id="su-pin2" autocomplete="off">' + '</label>' +
+        '<p class="muted" style="margin:0">PIN은 잊으면 관리자만 다시 정해 줄 수 있어요. 잘 기억해 두세요.</p>' +
+        '<div class="acts"><button type="submit" class="btn primary">시작하기</button>' +
+        '<button type="button" class="btn small" data-act="picker-login">이미 계정이 있어요</button></div></form>' +
+        '<button type="button" class="btn" data-act="close-picker">닫기</button>';
+      var sn = $('#su-name'); if (sn) { if (sn.value) $('#su-pin').focus(); else sn.focus(); }
     } else if (s.step === 'changepin') {
       card.innerHTML =
         '<h2 id="picker-title">PIN 변경' + (s.force ? ' (처음 로그인이라 PIN을 바꿔야 해요)' : '') + '</h2>' +
@@ -1551,25 +1555,21 @@ function loadTraits() {
         '<div class="acts"><button type="submit" class="btn primary">PIN 바꾸기</button>' +
         (s.force ? '' : '<button type="button" class="btn small" data-act="close-picker">취소</button>') + '</div></form>';
     } else {
+      var lastName = s.name != null ? s.name : (state.me ? state.me.name : (lsGet('court-last-name') || ''));
       card.innerHTML =
-        '<h2 id="picker-title">나는 누구인가요?</h2>' +
-        '<p class="muted">관리자가 등록한 선수만 보여요. 목록에 내 이름이 없으면 관리자에게 등록을 요청하세요.</p>' +
-        (state.me ? '<button type="button" class="btn small" data-act="open-change-pin">내 PIN 변경</button>' : '') +
-        '<input type="search" id="pk-q" placeholder="이름 검색" aria-label="이름 검색" autocomplete="off">' +
-        '<ul class="pk-list" id="pk-list"></ul>' +
+        '<h2 id="picker-title">로그인</h2>' +
+        (state.me ? '<p class="muted">지금 ' + esc(state.me.name) + '(으)로 들어와 있어요.</p>' : '') +
+        (s.err ? '<p class="err">' + esc(s.err) + '</p>' : '') +
+        '<form data-form="pin-login" style="display:grid;gap:10px">' +
+        '<label class="field"><span>이름</span><input type="text" id="login-name" maxlength="12" autocomplete="off" value="' + esc(lastName) + '"></label>' +
+        '<label class="field"><span>PIN (' + d + '자리 숫자)</span>' + '<input class="pin-input" type="password" inputmode="numeric" pattern="\\d*" maxlength="' + d + '" id="login-pin" autocomplete="off">' + '</label>' +
+        '<div class="acts"><button type="submit" class="btn primary">로그인</button>' +
+        '<button type="button" class="btn small" data-act="picker-signup">처음이에요 (새로 시작)</button></div></form>' +
+        (state.me ? '<div class="acts"><button type="button" class="btn small" data-act="open-change-pin">내 PIN 변경</button>' +
+          '<button type="button" class="btn small" data-act="player-logout">로그아웃</button></div>' : '') +
         '<button type="button" class="btn" data-act="close-picker">닫기</button>';
-      renderPickerList();
-      var q = $('#pk-q'); if (q) { q.value = ''; q.focus(); }
+      var ln = $('#login-name'); if (ln) { if (ln.value) $('#login-pin').focus(); else ln.focus(); }
     }
-  }
-  function renderPickerList() {
-    var qEl = $('#pk-q'); if (!qEl) return;
-    var q = qEl.value.trim().toLowerCase();
-    var players = (state.data ? state.data.players : []).filter(function (p) { return !q || p.name.toLowerCase().indexOf(q) >= 0; })
-      .sort(function (a, b) { return a.name.localeCompare(b.name, 'ko'); });
-    $('#pk-list').innerHTML = players.length
-      ? players.map(function (p) { return '<li><button type="button" data-act="pick" data-id="' + esc(p.id) + '"' + (state.me && state.me.id === p.id ? ' aria-current="true"' : '') + '>' + esc(p.name) + '</button></li>'; }).join('')
-      : '<li class="muted">' + (state.data && state.data.players.length ? '검색 결과가 없어요.' : '등록된 선수가 없어요.') + '</li>';
   }
 
   /* ---------- 동작 ---------- */
@@ -1594,7 +1594,13 @@ function loadTraits() {
     var act = b.dataset.act, id = b.dataset.id;
     if (act === 'open-picker') return openPicker();
     if (act === 'close-picker') { if (pickerLocked()) return; $('#picker').hidden = true; return; }
-    if (act === 'picker-back') { state.picker = { step: 'list', player: null, err: '', force: false }; renderPicker(); return; }
+    if (act === 'picker-back' || act === 'picker-login') { state.picker = { step: 'login', player: null, err: '', force: false }; renderPicker(); return; }
+    if (act === 'picker-signup') { state.picker = { step: 'signup', player: null, err: '', force: false }; renderPicker(); return; }
+    if (act === 'player-logout') {
+      var tk = lsGet('court-token');
+      if (tk) fetch('/api/logout', { method: 'POST', headers: { 'x-token': tk } }).catch(function () {});
+      forgetMe(); $('#picker').hidden = true; toast('로그아웃했어요.'); render(); return;
+    }
     if (act === 'open-change-pin') { state.picker = { step: 'changepin', player: null, err: '', force: false }; renderPicker(); return; }
     if (act === 'retry') { loadState().then(render); return; }
 if (act === 'shop-buy' || act === 'shop-reroll') {
@@ -1724,13 +1730,6 @@ if (act === 'lg-edit') { state.legendEdit = state.legendEdit === id ? null : id;
       api('/api/admin/legends/' + encodeURIComponent(id), { method: 'PATCH', admin: true, body: { active: b.dataset.to === '1' } }).then(function () {
         toast(b.dataset.to === '1' ? '상점 후보에 다시 넣었어요.' : '상점 후보에서 뺐어요.'); return loadLegends();
       }).catch(handleErr);
-      return;
-    }
-    if (act === 'pick') {
-      var picked = ((state.data && state.data.players) || []).filter(function (x) { return x.id === id; })[0];
-      if (!picked) return;
-      state.picker = { step: 'pin', player: picked, err: '', force: false };
-      renderPicker();
       return;
     }
     if (act === 'create') {
@@ -1865,9 +1864,12 @@ if (act === 'lg-edit') { state.legendEdit = state.legendEdit === id ? null : id;
       }).then(function () { state.overview = null; render(); }).catch(handleErr);
     } else if (kind === 'pin-login') {
       var pinEl = $('#login-pin'), pinVal = pinEl ? pinEl.value.trim() : '';
+      var nameVal = ($('#login-name') || {}).value || '';
+      state.picker.name = nameVal;
+      if (!nameVal.trim()) { state.picker.err = '이름을 입력하세요.'; return renderPicker(); }
       if (!pinVal) { state.picker.err = 'PIN을 입력하세요.'; return renderPicker(); }
-      api('/api/login', { method: 'POST', body: { playerId: state.picker.player.id, pin: pinVal } }).then(function (r) {
-        lsSet('court-token', r.token); lsSet('court-me', JSON.stringify(r.player));
+      api('/api/login', { method: 'POST', body: { name: nameVal, pin: pinVal } }).then(function (r) {
+        lsSet('court-token', r.token); lsSet('court-me', JSON.stringify(r.player)); lsSet('court-last-name', r.player.name);
         state.me = r.player; state.meInfo = null; state.openSig = '';
         if (r.mustChangePin) {
           state.picker = { step: 'changepin', player: null, err: '', force: true };
@@ -1877,6 +1879,19 @@ if (act === 'lg-edit') { state.legendEdit = state.legendEdit === id ? null : id;
         $('#picker').hidden = true;
         toast(r.player.name + '님, 반가워요!');
         return loadMe();
+      }).then(render).catch(function (e) { state.picker.err = e.message; renderPicker(); });
+    } else if (kind === 'signup') {
+      var suName = $('#su-name').value, suPin = $('#su-pin').value.trim(), suPin2 = $('#su-pin2').value.trim();
+      state.picker.name = suName;
+      if (!suName.trim()) { state.picker.err = '이름을 입력하세요.'; return renderPicker(); }
+      if (suPin.length !== pinDigits()) { state.picker.err = 'PIN은 숫자 ' + pinDigits() + '자리로 정해 주세요.'; return renderPicker(); }
+      if (suPin !== suPin2) { state.picker.err = '두 PIN이 서로 달라요.'; return renderPicker(); }
+      api('/api/signup', { method: 'POST', body: { name: suName, pin: suPin } }).then(function (r) {
+        lsSet('court-token', r.token); lsSet('court-me', JSON.stringify(r.player)); lsSet('court-last-name', r.player.name);
+        state.me = r.player; state.meInfo = null; state.openSig = '';
+        $('#picker').hidden = true;
+        toast(r.player.name + '님, 환영해요! 기본 선수 3명으로 시작해요.');
+        return loadState().then(loadMe);
       }).then(render).catch(function (e) { state.picker.err = e.message; renderPicker(); });
     } else if (kind === 'change-pin') {
       var cur = f.querySelector('[name="currentPin"]').value.trim();
@@ -1940,7 +1955,7 @@ if (act === 'lg-edit') { state.legendEdit = state.legendEdit === id ? null : id;
   document.addEventListener('input', function (e) {
     var t = e.target;
     if (t.classList && t.classList.contains('pin-input')) {
-      t.value = t.value.replace(/\D/g, '').slice(0, 4);
+      t.value = t.value.replace(/\D/g, '').slice(0, t.maxLength > 0 ? t.maxLength : 4);
       var form = t.closest('[data-form="join"]');
       if (form) state.pinDraft[form.dataset.id] = t.value;
       // 로그인·경기 입장 PIN은 자리 수를 다 채우면 버튼을 누르지 않아도 바로 보내요.
@@ -1951,7 +1966,6 @@ if (act === 'lg-edit') { state.legendEdit = state.legendEdit === id ? null : id;
         auto.requestSubmit();
       }
     }
-    if (t.id === 'pk-q') renderPickerList();
     if (t.id === 'w-seek' && state.watch) watchSeek(Number(t.value));
   });
   document.addEventListener('change', function (e) {

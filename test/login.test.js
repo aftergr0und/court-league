@@ -149,3 +149,69 @@ test('관리자 화면 데이터(overview)에도 PIN 평문·해시는 노출되
     assert.equal(ov.json.players[0].hasPin, true);
   } finally { await t.close(); }
 });
+
+test('자가 가입: 이름과 PIN을 직접 정하면 계정이 생기고 바로 로그인되며, 다음부터 이름+PIN으로 들어온다', async () => {
+  const t = await boot();
+  try {
+    const r = await t.call('POST', '/api/signup', { body: { name: '  새 친구 ', pin: '4821' } });
+    assert.equal(r.status, 200);
+    assert.ok(r.json.token);
+    assert.equal(r.json.player.name, '새 친구');
+    assert.equal(r.json.mustChangePin, false);
+    const me = await t.call('GET', '/api/me', { token: r.json.token });
+    assert.equal(me.status, 200);
+
+    const wrong = await t.call('POST', '/api/login', { body: { name: '새 친구', pin: '0000' } });
+    assert.equal(wrong.status, 403);
+    const ok = await t.call('POST', '/api/login', { body: { name: '새  친구', pin: '4821' } });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.json.player.id, r.json.player.id);
+    const none = await t.call('POST', '/api/login', { body: { name: '없는 사람', pin: '4821' } });
+    assert.equal(none.status, 404);
+  } finally { await t.close(); }
+});
+
+test('자가 가입: 같은 이름(공백·대소문자 무시)은 막고, PIN 형식이 틀리면 거부한다', async () => {
+  const t = await boot();
+  try {
+    assert.equal((await t.call('POST', '/api/signup', { body: { name: 'Mina', pin: '1234' } })).status, 200);
+    const dup = await t.call('POST', '/api/signup', { body: { name: ' mina ', pin: '5678' } });
+    assert.equal(dup.status, 409);
+    assert.equal(dup.json.code, 'name_taken');
+    const admin = await t.adminLogin();
+    assert.equal((await t.call('POST', '/api/admin/players', { admin, body: { name: 'MINA' } })).status, 409);
+    const badPin = await t.call('POST', '/api/signup', { body: { name: '다른이름', pin: '12a4' } });
+    assert.equal(badPin.status, 400);
+    assert.equal(badPin.json.code, 'bad_pin_format');
+    const empty = await t.call('POST', '/api/signup', { body: { name: '   ', pin: '1234' } });
+    assert.equal(empty.status, 400);
+  } finally { await t.close(); }
+});
+
+test('자가 가입: 관리자가 만든 기존 계정도 이름+PIN으로 로그인되고, 한 곳에서 너무 많이 가입하면 잠시 막는다', async () => {
+  const t = await boot();
+  try {
+    const admin = await t.adminLogin();
+    const created = (await t.call('POST', '/api/admin/players', { admin, body: { name: '기존' } })).json;
+    const byName = await t.call('POST', '/api/login', { body: { name: '기존', pin: created.tempPin } });
+    assert.equal(byName.status, 200);
+    assert.equal(byName.json.mustChangePin, true);
+
+    for (let i = 0; i < cfg.SIGNUP.maxPerWindow; i++) {
+      assert.equal((await t.call('POST', '/api/signup', { body: { name: '가입' + i, pin: '1234' } })).status, 200);
+    }
+    const over = await t.call('POST', '/api/signup', { body: { name: '한명더', pin: '1234' } });
+    assert.equal(over.status, 429);
+    t.clock.t += cfg.SIGNUP.windowMs + 1;
+    assert.equal((await t.call('POST', '/api/signup', { body: { name: '한명더', pin: '1234' } })).status, 200);
+  } finally { await t.close(); }
+});
+
+test('로그아웃: 세션을 지우면 그 토큰으로는 더 못 들어온다', async () => {
+  const t = await boot();
+  try {
+    const r = (await t.call('POST', '/api/signup', { body: { name: '나감', pin: '1234' } })).json;
+    assert.equal((await t.call('POST', '/api/logout', { token: r.token })).status, 200);
+    assert.equal((await t.call('GET', '/api/me', { token: r.token })).status, 401);
+  } finally { await t.close(); }
+});

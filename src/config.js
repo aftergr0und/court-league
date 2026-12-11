@@ -43,6 +43,8 @@ module.exports = {
   MAX_OPEN_MATCHES: 5, // 한 사람이 동시에 시작해 둘 수 있는 경기 수
 
   NAME_MAX: 12,
+  // 자가 가입: 한 IP에서 이 시간 동안 만들 수 있는 계정 수(장난 가입 방지)
+  SIGNUP: { windowMs: 60 * 60 * 1000, maxPerWindow: 5 },
 
   // 경제 시스템: 경기 보상 공식 R = baseReward × M(점수차) × E(평균 ELO) × W(승패)
   ECONOMY: {
