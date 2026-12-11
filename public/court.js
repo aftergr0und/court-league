@@ -38,6 +38,12 @@
   var DUMP_MS = 1300; // 세터 페인트 문구 표시 시간
   var TIMEOUT_MS = 2600; // 작전 타임 배너 표시 시간(v8)
 
+  // v15 신규 특성 연출: 컷인 배너 길이(3스텝/4스텝), 4스텝 화면 어두워짐·큰 글자 시간, 스카이 스파이크 점프(보통 스파이크 점프 1.8의 약 2배)
+  var CUTIN_MS3 = 1250, CUTIN_MS4 = 1500, CUTIN_DIM_MS = 900;
+  var SKY_JUMP = 3.7, SKY_PRE = 480, SKY_POST = 520;
+  var SKILL_ICON = ['①', '②', '③', '④'];
+  var SKILL_EN = { sky_spike: 'SKY SPIKE', hunter: 'HUNTER', zero_tempo: 'ZERO TEMPO', absolute_guard: 'ABSOLUTE GUARD', last_stand: 'LAST STAND' };
+
   var POINT_FX_MS = 900; // 득점 섬광
   var SET_FX_MS = 1400; // 세트 종료 띠
 
@@ -276,7 +282,54 @@
     this.cannons.sort(function (a, b) { return a.t - b.t; });
     // 컷신이 너무 잦지 않게: 앞 컷신이 끝나고 3초 안의 것은 빼요
     var lastEnd = -1e9; this.cannons = this.cannons.filter(function (c) { if (!c.must && c.kind !== 'ace' && c.t - CANNON.pre < lastEnd + 3000) return false; lastEnd = Math.max(c.t + CANNON.after, (c.finT || 0) + 1500); return true; });
+
+    // ---- v15 신규 3·4스텝 특성 연출(skill 이벤트 + 접촉의 skill 표시) ----
+    // 전부 이벤트 시각에서만 계산해요. 그래서 배속·되감기·탐색을 해도 같은 시각엔 같은 그림이에요.
+    var skEvs = events.filter(function (e) { return e.type === 'skill'; }).sort(function (a, b) { return a.t - b.t; });
+    this.cutins = skEvs.filter(function (e) { return e.phase === 'use' || (e.key === 'last_stand' && e.phase === 'on'); });
+    this.lastStands = [];
+    var openLs = {};
+    skEvs.forEach(function (e) {
+      if (e.key !== 'last_stand') return;
+      if (e.phase === 'on') { var w = { p: e.pid, team: e.team, t0: e.t, t1: Infinity }; openLs[e.pid] = w; self.lastStands.push(w); }
+      else if (openLs[e.pid]) { openLs[e.pid].t1 = e.t; openLs[e.pid] = null; }
+    });
+    this.skies = []; this.guards = []; this.hunts = []; this.zeroTempos = [];
+    skEvs.forEach(function (e) {
+      if (e.key !== 'hunter' || e.phase !== 'use' || !self.players[e.pid]) return;
+      var hit = null;
+      for (var i = 0; i < self.touches.length; i++) { var tc = self.touches[i]; if (tc.t >= e.t && tc.t - e.t < 2500 && tc.p === e.pid && tc.action === 'spike') { hit = tc; break; } }
+      var hb = hit ? spikeBall(hit) : null;
+      self.hunts.push({ t0: e.t, p: e.pid, team: self.players[e.pid].team, target: e.target, t1: hb ? hb.t + hb.ms + 250 : hit ? hit.t + 1200 : e.t + 2500 });
+    });
+    this.touches.forEach(function (e, idx) {
+      var P = self.players[e.p]; if (!e.skill || !P) return;
+      if (e.skill === 'sky_spike' && e.action === 'spike') {
+        var sb = spikeBall(e);
+        self.skies.push({ t: e.t, p: e.p, team: P.team, h: e.jump || 7.4, landT: sb ? sb.t + sb.ms : e.t + 300, landX: sb ? sb.x0 + sb.vx * sb.ms / 1000 : null, ground: !!(sb && sb.end === 'ground') });
+      } else if (e.skill === 'absolute_guard' && e.action === 'receive') {
+        var lb = '절대 방어';
+        for (var i = 0; i < skEvs.length; i++) if (skEvs[i].key === 'absolute_guard' && skEvs[i].pid === e.p && skEvs[i].t <= e.t && e.t - skEvs[i].t < 1500) lb = skEvs[i].label || lb;
+        self.guards.push({ t: e.t, p: e.p, team: P.team, label: lb });
+      } else if (e.skill === 'zero_tempo' && e.action === 'set') {
+        var zh = null; for (var j = idx + 1; j < self.touches.length && j < idx + 4; j++) if (self.touches[j].action === 'spike') { zh = self.touches[j]; break; }
+        var zb = zh ? spikeBall(zh) : null;
+        self.zeroTempos.push({ setT: e.t, hitT: zh ? zh.t : e.t + 500, endT: zb ? zb.t + zb.ms : (zh ? zh.t : e.t) + 500, setter: e.p, p: zh ? zh.p : null, team: P.team });
+      }
+    });
   }
+  // 신규 특성 연출 상태(그 시각에 해당하는 것만 담아요. 없으면 null)
+  Replay.prototype.skillFx = function (t) {
+    var o = null, i, n;
+    var ci = lastIdx(this.cutins, t);
+    if (ci >= 0) { var cu = this.cutins[ci], dur = cu.step >= 4 ? CUTIN_MS4 : CUTIN_MS3; if (t - cu.t < dur) { o = o || {}; o.cutin = { key: cu.key, team: cu.team, pid: cu.pid, label: cu.label, step: cu.step, age: t - cu.t, dur: dur }; } }
+    for (i = 0, n = this.skies.length; i < n; i++) { var a = this.skies[i]; if (t >= a.t - 800 && t < a.landT + 900) { o = o || {}; o.sky = { a: a, d: t - a.t }; break; } }
+    for (i = 0, n = this.zeroTempos.length; i < n; i++) { var z = this.zeroTempos[i]; if (t >= z.setT - 80 && t < z.endT + 500) { o = o || {}; o.zt = { z: z, d: t - z.setT }; break; } }
+    for (i = 0, n = this.guards.length; i < n; i++) { var g = this.guards[i]; if (t >= g.t - 350 && t < g.t + 1100) { o = o || {}; o.guard = { g: g, d: t - g.t }; break; } }
+    for (i = 0, n = this.hunts.length; i < n; i++) { var h = this.hunts[i]; if (t >= h.t0 && t < h.t1) { o = o || {}; (o.hunts = o.hunts || []).push({ h: h, age: t - h.t0 }); } }
+    for (i = 0, n = this.lastStands.length; i < n; i++) { var w = this.lastStands[i]; if (t >= w.t0 && t < w.t1) { o = o || {}; (o.ls = o.ls || []).push({ p: w.p, team: w.team, age: t - w.t0 }); } }
+    return o;
+  };
   Replay.prototype.cannonAt = function (t) {
     for (var i = 0; i < this.cannons.length; i++) { var c = this.cannons[i]; if (t >= c.t - CANNON.pre && t < Math.max(c.t + CANNON.after, c.finT != null ? c.finT + 1500 : 0)) return c; }
     return null;
@@ -439,7 +492,9 @@
       if (!pl) continue;
       // 점프 길이: 속공은 세터가 토스하기 전부터 뛰어올라 있어요(도약 시작을 더 앞당김). 스파이크 점프는 더 높게(v7).
       var jPre = e.quick ? 650 : FX_V3 && e.action === 'serve' && e.serveType === 'spike' ? 410 : 520;
-      if (e.action === 'block' && d > -380 && d < 260) { // 블로킹: 네트 앞에서 두 손을 뻗고 수직 점프(v8)
+      if (e.skill === 'sky_spike' && e.action === 'spike') { // 스카이 스파이크: 점프 높이 약 2배, 정점이 타격 순간(토스가 올라간 높은 공에 손이 닿게)
+        if (d > -SKY_PRE && d < SKY_POST) pl.jump = Math.max(pl.jump, SKY_JUMP * (d < 0 ? Math.sin(Math.PI / 2 * (d + SKY_PRE) / SKY_PRE) : Math.cos(Math.PI / 2 * d / SKY_POST)));
+      } else if (e.action === 'block' && d > -380 && d < 260) { // 블로킹: 네트 앞에서 두 손을 뻗고 수직 점프(v8)
         pl.jump = Math.max(pl.jump, 1.2 * Math.sin(Math.PI * clamp((d + 380) / 640, 0, 1)));
       } else if ((e.action === 'spike' || e.action === 'serve' || e.action === 'free' || e.action === 'dump') && d > -jPre && d < 250) {
         // 서브 종류가 기록돼 있으면(게임플레이 업데이트) 스파이크 서브만 높이 뛰고, 플로터는 살짝, 스탠딩은 제자리
@@ -574,6 +629,7 @@
     st.timeout = null;
     for (var tq = lastIdx(this.timeouts, t); tq >= 0; tq--) { if (t - this.timeouts[tq].t < TIMEOUT_MS) st.timeout = this.timeouts[tq]; break; }
     var cnn = this.cannonAt(t); st.cannon = cnn ? { p: cnn.p, team: cnn.team, kmh: cnn.kmh, pos: cnn.pos, kind: cnn.kind, finD: cnn.finT != null ? t - cnn.finT : null, landX: cnn.landX, target: cnn.target, d: t - cnn.t, k: clamp((t - cnn.t + CANNON.pre) / CANNON.pre, 0, 1) } : null;
+    st.sk = this.skillFx(t);
     st.killBlock = null;
     if (FX_V3) { var kbs = this.killBlockAt(t); if (kbs) st.killBlock = { p: kbs.p, team: kbs.team, age: t - kbs.t, t0: kbs.t }; }
     st.dig = null;
@@ -784,6 +840,11 @@
     Object.keys(st.players).forEach(function (id) { var sl = st.players[id].slide; if (sl && sl.age >= 0 && sl.age < 200) shake = Math.max(shake, 0.7 * (1 - sl.age / 200)); });
     if (st.dig && st.dig.age >= 0 && st.dig.age < 420) shake = Math.max(shake, 1.2 * (1 - st.dig.age / 420));
     if (st.killBlock && st.killBlock.age >= 0 && st.killBlock.age < 380) shake = Math.max(shake, 1.5 * (1 - st.killBlock.age / 380));
+    if (st.sk && st.sk.sky) { // 스카이 스파이크: 타격과 착지에서 더 크게
+      var skS = st.sk.sky, skLd = st.t - skS.a.landT;
+      if (skS.d >= 0 && skS.d < 340) shake = Math.max(shake, 2.2 * (1 - skS.d / 340));
+      if (skS.a.ground && skLd >= 0 && skLd < 460) shake = Math.max(shake, 2.8 * (1 - skLd / 460));
+    }
     var sx = 0, sy = 0;
     if (shake > 0) {
       var amp = s * 0.16 * shake, ph = st.t / (st.impact && st.impact.mega ? 6 : 16);
@@ -848,9 +909,12 @@
       if (nh.age > 60) { c.save(); c.globalAlpha = nk < 0.75 ? 1 : (1 - nk) / 0.25; pill(c, nx, ny - s * 0.75 - Math.min(nh.age, 400) / 400 * s * 0.3, 'NET', { fs: Math.max(9, Math.min(12, s * 0.3)), color: '#FF6B81', dot: '#FF6B81', glow: 0.7 }); c.restore(); }
     }
 
+    // 최후의 저항: 선수 뒤에 깔리는 붉은 오라
+    if (st.sk && st.sk.ls) this.drawLastStand(st);
     // 선수
     Object.keys(st.players).forEach(function (id) {
       var p = st.players[id], a = p.act;
+      if (st.sk && st.sk.sky && st.sk.sky.a.p === id && st.sk.sky.d > -430 && st.sk.sky.d < 380) self.drawSkyGhosts(p, st);
       if (FX_V3 && a && a.action === 'serve' && a.serveType === 'spike' && a.d > -330 && a.d < 200) self.drawServeGhosts(p, st);
       self.drawPlayer(p, st);
     });
@@ -869,6 +933,7 @@
     if (b.vis && b.kind === 'spike') this.drawSpikeTrail(st);
     // 착지 충격파 / 수비 접촉 스파크
     if (st.impact && st.impact.age < IMPACT_MS) this.drawImpact(st.impact);
+    if (st.sk) this.drawSkillWorld(st); // 제로 템포 번개·스카이 스파이크 잔상/충격파·절대 방어 방벽·헌터 조준
 
     // 공(꼬리 포함)
     if (b.vis && b.kind === 'set' && !st.quick) this.drawOpenToss(st);
@@ -950,6 +1015,8 @@
     } else if (st.timeout && !st.setFx && !cueOn) {
       this.drawMomentumBanner({ team: st.timeout.team, on: true, age: (st.t - st.timeout.t) * (MO_BANNER_MS / TIMEOUT_MS), eyebrow: 'TIME OUT' });
     } else if (st.moBanner && !st.setFx && !cueOn) this.drawMomentumBanner(st.moBanner);
+    // 특성 컷인 배너(3스텝 보라·4스텝 적금색 + 화면 어두워짐). 화면 기준
+    if (st.sk && st.sk.cutin) { c.save(); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); this.drawSkillCutin(st.sk.cutin); c.restore(); }
     // 득점 섬광·세트 종료 띠(화면 기준, 흔들림·확대와 무관)
     if (st.pointFx || st.setFx) {
       c.save(); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -958,6 +1025,283 @@
       c.restore();
     }
     if (st.phase === 'end') this.drawHighlights();
+  };
+
+  /* ================= v15 신규 특성 연출 =================
+   * 판정과 무관한 화면 효과예요. 모두 st.sk(= Replay.skillFx(t))만 보고 그려서 되감기·배속·탐색에도 같은 시각엔 같은 그림이에요.
+   * 프레임마다 새 객체를 만들지 않도록 좌표 배열은 재사용하고, 번쩍임은 floor(t/45)로 정해요(무작위 호출 없음). */
+
+  // 컷인 배너: 특성 이름 + 선수·팀. 3스텝 보라, 4스텝 적색·금색(화면이 어두워지고 큰 글자)
+  Renderer.prototype.drawSkillCutin = function (ci) {
+    var c = this.ctx, w = this.w, h = this.h, s = this.s, age = ci.age, step4 = ci.step >= 4, dur = ci.dur;
+    var pal = step4 ? { main: '#FF4D5E', hi: '#FFD25A', dark: '#26080F' } : { main: '#B07CFF', hi: '#E6D6FF', dark: '#150B2C' };
+    var inK = smooth(age / 200), outK = age > dur - 280 ? smooth((age - (dur - 280)) / 280) : 0, a = inK * (1 - outK);
+    if (a <= 0.002) return;
+    var th = this.th[ci.team] || this.th[0], P = this.replay.players[ci.pid], who = th.label + (P ? ' ' + P.pos : '');
+    // 4스텝: 화면을 어둡게(앞 0.9초) + 가장자리 붉은 기운
+    if (step4 && age < CUTIN_DIM_MS + 200) {
+      var dk = smooth(age / 130) * (1 - smooth((age - (CUTIN_DIM_MS - 150)) / 350));
+      if (dk > 0) {
+        c.globalAlpha = 0.66 * dk; c.fillStyle = '#02040A'; c.fillRect(0, 0, w, h);
+        var vg = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.max(w, h) * 0.7);
+        vg.addColorStop(0, colorA(pal.main, 0)); vg.addColorStop(1, colorA(pal.main, 0.5));
+        c.globalAlpha = dk; c.fillStyle = vg; c.fillRect(0, 0, w, h);
+      }
+    }
+    var cy = this.bannerY(0.34, 108), bh = Math.max(46, Math.min(104, s * (step4 ? 3.3 : 2.4))), y0 = cy - bh / 2;
+    var slide = (1 - smooth(age / 230)) * w * (ci.team === 0 ? -1 : 1);
+    c.globalAlpha = a; c.save(); c.translate(slide, 0);
+    // 띠 바탕과 위아래 빛줄
+    var bg = c.createLinearGradient(0, 0, w, 0);
+    bg.addColorStop(0, colorA(pal.dark, 0)); var bgA = step4 ? 0.92 : 0.78; bg.addColorStop(0.12, colorA(pal.dark, bgA)); bg.addColorStop(0.88, colorA(pal.dark, bgA)); bg.addColorStop(1, colorA(pal.dark, 0));
+    c.fillStyle = bg; c.fillRect(0, y0, w, bh);
+    c.save(); c.shadowColor = pal.main; c.shadowBlur = 12; c.fillStyle = pal.main;
+    c.fillRect(w * 0.06, y0 - 1, w * 0.88, 2); c.fillRect(w * 0.06, y0 + bh - 1, w * 0.88, 2); c.restore();
+    // 흐르는 속도선(결정적)
+    c.fillStyle = colorA(pal.hi, 0.12);
+    for (var i = 0; i < 6; i++) { var lx = ((rnd(i + 5) * w * 1.4 + age * (0.5 + rnd(i) * 0.9)) % (w * 1.2)) - w * 0.1; c.fillRect(lx, y0 + bh * (0.12 + 0.76 * rnd(i + 2)), w * (0.08 + 0.12 * rnd(i + 8)), 1.5); }
+    // 글자: 작은 영문 이름 + 큰 한글 이름 + 선수·스텝
+    var label = ci.label || SKILL_EN[ci.key] || '', fsMain = Math.min(bh * 0.5, (w * 0.84) / Math.max(3, label.length * 1.18)), fsEye = Math.max(9, Math.min(13, bh * 0.17));
+    var pop = age < 170 ? 1.35 - 0.35 * smooth(age / 170) : 1;
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    font(c, fsEye, 700); spaced(c, fsEye * 0.28); c.fillStyle = pal.hi;
+    c.fillText((SKILL_EN[ci.key] || '') + '  ' + (SKILL_ICON[ci.step - 1] || ''), w / 2, cy - bh * 0.34); spaced(c, 0);
+    c.save(); c.translate(w / 2, cy + bh * 0.02); c.scale(pop, pop);
+    font(c, fsMain, 700); spaced(c, fsMain * 0.06);
+    if (age < 260) { c.fillStyle = colorA('#FF3B4E', 0.7); c.fillText(label, -3, 0); c.fillStyle = colorA('#4DD8FF', 0.7); c.fillText(label, 3, 0); } // 등장 순간 색수차
+    c.shadowColor = pal.main; c.shadowBlur = step4 ? 26 : 16; c.fillStyle = age < 110 ? '#FFFFFF' : step4 ? pal.hi : '#FFFFFF';
+    c.fillText(label, 0, 0); c.shadowBlur = 0; spaced(c, 0);
+    c.restore();
+    var fsSub = Math.max(9, Math.min(13, bh * 0.18)), subTxt = who + '  ' + (ci.key === 'last_stand' ? '발동' : (SKILL_ICON[ci.step - 1] || '')), sw;
+    font(c, fsSub, 700); spaced(c, fsSub * 0.12); sw = c.measureText(subTxt).width;
+    c.fillStyle = th.glow; c.beginPath(); c.arc(w / 2 - sw / 2 - fsSub * 0.8, cy + bh * 0.35, fsSub * 0.26, 0, 6.3); c.fill();
+    c.fillStyle = '#E9EEF7'; c.fillText(subTxt, w / 2, cy + bh * 0.35); spaced(c, 0);
+    c.textBaseline = 'alphabetic';
+    c.restore();
+    c.globalAlpha = 1;
+  };
+
+  // 최후의 저항: 선수 몸을 감싸는 붉은 오라(숨 쉬듯 맥동) + 발밑 고리 + 위로 오르는 불씨
+  Renderer.prototype.drawLastStand = function (st) {
+    var c = this.ctx, s = this.s, arr = st.sk.ls, t = st.t;
+    for (var i = 0; i < arr.length; i++) {
+      var w = arr[i], p = st.players[w.p]; if (!p) continue;
+      var x = this.X(p.x), cy = this.ground - p.jump * s - s * 0.95, inK = smooth(w.age / 260);
+      var pulse = 0.5 + 0.5 * Math.sin(t / 170 + i * 1.7), R = s * (1.15 + 0.3 * pulse) * (0.55 + 0.45 * inK);
+      c.save(); c.globalCompositeOperation = 'lighter';
+      var g = c.createRadialGradient(x, cy, s * 0.15, x, cy, R);
+      g.addColorStop(0, colorA('#FF4650', (0.3 + 0.25 * pulse) * inK)); g.addColorStop(0.55, colorA('#FF2D55', 0.2 * inK)); g.addColorStop(1, colorA('#FF2D55', 0));
+      c.fillStyle = g; c.fillRect(x - R, cy - R, R * 2, R * 2);
+      c.lineWidth = 1.5; c.strokeStyle = colorA('#FF6B7A', (0.35 + 0.4 * pulse) * inK);
+      c.beginPath(); c.ellipse(x, this.ground + 1, s * (0.55 + 0.6 * pulse), s * (0.1 + 0.05 * pulse), 0, 0, 6.3); c.stroke();
+      c.fillStyle = '#FF8A94';
+      for (var j = 0; j < 6; j++) {
+        var ph = (t / 1100 + rnd(j * 3 + i)) % 1;
+        c.globalAlpha = (1 - ph) * 0.9 * inK; c.fillRect(x + (rnd(j + 9 + i) - 0.5) * s * 1.1, this.ground - p.jump * s - s * (0.15 + 1.9 * ph), s * 0.07, s * 0.07);
+      }
+      c.restore();
+    }
+  };
+
+  // 월드(코트) 좌표계 효과들을 한곳에서 호출
+  Renderer.prototype.drawSkillWorld = function (st) {
+    var k = st.sk;
+    if (k.zt) this.drawZeroTempo(st);
+    if (k.sky) this.drawSky(st);
+    if (k.guard) this.drawGuard(st);
+    if (k.hunts) for (var i = 0; i < k.hunts.length; i++) this.drawHunt(st, k.hunts[i]);
+  };
+
+  // 제로 템포: 토스 궤적을 따라 금색 번개가 쫙 치고, 곧바로 때린 공에도 번개가 붙어요(속공의 시안색과 구분되는 금·흰색)
+  var ZT_COL = { core: '#FFFFFF', mid: '#FFE46B', edge: '#FFB020' };
+  Renderer.prototype.drawZeroTempo = function (st) {
+    var c = this.ctx, s = this.s, t = st.t, z = st.sk.zt.z, fl = Math.floor(t / 45), R = this.replay, i, n, b;
+    var zp = this._zp || (this._zp = { x: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], y: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] });
+    c.save(); c.lineCap = 'round'; c.lineJoin = 'round'; c.shadowColor = ZT_COL.mid; c.shadowBlur = 14;
+    // 1) 토스 궤적: 세터 손 → 공이 날아간 자리까지 지그재그 번개 두 겹
+    if (t >= z.setT && t < z.hitT + 160) {
+      var te = Math.min(t, z.hitT), fa = t > z.hitT ? 1 - (t - z.hitT) / 160 : 1;
+      n = 0;
+      for (i = 0; i <= 8; i++) { b = R.ballAt(z.setT + (te - z.setT) * i / 8 + (i === 0 ? 1 : 0)); if (!b.vis || b.kind === 'toss') continue; zp.x[n] = this.X(b.x); zp.y[n] = this.Y(b.y) - s * 0.2; n++; }
+      if (n >= 2) {
+        for (var ly = 0; ly < 2; ly++) {
+          c.globalAlpha = (ly ? 1 : 0.6) * fa; c.strokeStyle = ly ? '#FFFFFF' : ZT_COL.mid; c.lineWidth = ly ? 1.6 : 5;
+          c.beginPath(); c.moveTo(zp.x[0], zp.y[0]);
+          for (i = 1; i < n; i++) { var jt = i === n - 1 ? 0 : (rnd(fl * 7 + i + ly * 31) - 0.5) * s * 0.55; c.lineTo(zp.x[i] + jt * 0.4, zp.y[i] + jt); }
+          c.stroke();
+        }
+        c.globalAlpha = 0.85 * fa; c.strokeStyle = ZT_COL.mid; c.lineWidth = 1.4; // 곁가지
+        var mi = Math.max(1, n >> 1);
+        bolt(c, zp.x[mi], zp.y[mi], zp.x[mi] + (rnd(fl) - 0.5) * s * 1.6, zp.y[mi] - s * (0.5 + rnd(fl + 4)), fl + 3, s * 0.1, 3);
+      }
+    }
+    // 2) 세터 손 섬광(토스 순간)
+    var sp = z.setter && st.players[z.setter];
+    if (sp && t - z.setT >= 0 && t - z.setT < 260) {
+      var sk = 1 - (t - z.setT) / 260, sx = this.X(sp.x), sy = this.ground - sp.jump * s - s * 2.2;
+      c.globalCompositeOperation = 'lighter';
+      var gg = c.createRadialGradient(sx, sy, 0, sx, sy, s * 1.3); gg.addColorStop(0, colorA('#FFFFFF', 0.9 * sk)); gg.addColorStop(0.4, colorA(ZT_COL.mid, 0.6 * sk)); gg.addColorStop(1, colorA(ZT_COL.edge, 0));
+      c.fillStyle = gg; c.fillRect(sx - s * 1.3, sy - s * 1.3, s * 2.6, s * 2.6); c.globalCompositeOperation = 'source-over';
+    }
+    // 3) 때린 공: 궤적을 따라 번개 + 머리 쪽 섬광
+    if (t >= z.hitT && t < z.endT + 200 && st.ball.vis && st.ball.kind === 'spike') {
+      n = 0;
+      for (i = 0; i <= 10; i++) { b = R.ballAt(t - i * 14); if (!b.vis || b.kind !== 'spike') break; zp.x[n] = this.X(b.x); zp.y[n] = this.Y(b.y) - s * 0.2; n++; }
+      if (n >= 2) {
+        for (var q = 0; q < 3; q++) {
+          c.globalAlpha = q < 2 ? 0.55 : 1; c.strokeStyle = q === 0 ? ZT_COL.edge : q === 1 ? ZT_COL.mid : '#FFFFFF'; c.lineWidth = q === 0 ? 6 : q === 1 ? 3 : 1.2;
+          bolt(c, zp.x[0], zp.y[0], zp.x[n - 1], zp.y[n - 1], fl * 3 + q * 11, s * (q === 2 ? 0.22 : 0.3), 8);
+        }
+        c.globalAlpha = 0.9; c.strokeStyle = '#FFFFFF'; c.lineWidth = 1.2;
+        for (i = 0; i < 3; i++) { var an = rnd(fl * 5 + i) * 6.283, rr = s * (0.4 + 0.5 * rnd(fl + i * 3)); bolt(c, zp.x[0] + Math.cos(an) * s * 0.25, zp.y[0] + Math.sin(an) * s * 0.25, zp.x[0] + Math.cos(an) * rr, zp.y[0] + Math.sin(an) * rr, fl + i, s * 0.06, 3); }
+      }
+    }
+    c.restore();
+  };
+
+  // 스카이 스파이크 잔상(선수 몸이 남기는 금·보라 실루엣). 서브 스파이크 잔상과 같은 방식
+  Renderer.prototype.drawSkyGhosts = function (p, st) {
+    if (typeof document === 'undefined') return;
+    var R = this.replay, main = this.ctx, cv = this.canvas, g = this._gh || (this._gh = document.createElement('canvas')), d = st.sk.sky.d;
+    if (g.width !== cv.width || g.height !== cv.height) { g.width = cv.width; g.height = cv.height; }
+    var gc = g.getContext('2d'), tf = main.getTransform(), env = d < -330 ? (d + 430) / 100 : d > 260 ? (380 - d) / 120 : 1, cols = ['#FFE28A', '#B07CFF', '#6D3DFF'];
+    for (var i = 3; i >= 1; i--) {
+      var s2 = R.stateAt(st.t - i * 55), q = s2.players[p.id]; if (!q) continue;
+      gc.setTransform(1, 0, 0, 1, 0, 0); gc.globalCompositeOperation = 'source-over'; gc.clearRect(0, 0, g.width, g.height); gc.setTransform(tf);
+      this.ctx = gc; this._ghosting = true; try { this.drawPlayer(q, s2); } catch (e) {} this._ghosting = false; this.ctx = main;
+      gc.setTransform(1, 0, 0, 1, 0, 0); gc.globalAlpha = 1; gc.globalCompositeOperation = 'source-atop'; gc.fillStyle = cols[i - 1]; gc.fillRect(0, 0, g.width, g.height);
+      main.save(); main.setTransform(1, 0, 0, 1, 0, 0); main.globalCompositeOperation = 'lighter'; main.globalAlpha = clamp(env, 0, 1) * (0.62 - 0.14 * i); main.drawImage(g, 0, 0); main.restore();
+    }
+  };
+  // 스카이 스파이크 본체: 도약 기류, 화면 위로 사라진 토스 공 표시, 타격 섬광, 공 잔상, 착지 대형 충격파
+  var SKY_COL = { core: '#FFFFFF', gold: '#FFD25A', mid: '#B07CFF', edge: '#6D3DFF' };
+  Renderer.prototype.drawSky = function (st) {
+    var c = this.ctx, s = this.s, t = st.t, sk = st.sk.sky, a = sk.a, d = sk.d, p = st.players[a.p], R = this.replay, i;
+    if (p) {
+      var x = this.X(p.x), feet = this.ground - p.jump * s;
+      c.save();
+      if (d > -520 && d < 280) { // 도약: 몸 아래로 흐르는 상승 기류 + 발밑에서 번지는 고리
+        var u = clamp((d + 520) / 520, 0, 1), fa = d < 0 ? 1 : 1 - d / 280;
+        c.lineCap = 'round'; c.strokeStyle = SKY_COL.gold; c.lineWidth = Math.max(1.5, s * 0.05);
+        for (i = 0; i < 7; i++) { var ox = (i - 3) * s * 0.17, ln = s * (0.8 + 2.4 * rnd(i + 3)) * u; c.globalAlpha = 0.55 * fa * (0.4 + 0.6 * rnd(i)); c.beginPath(); c.moveTo(x + ox, feet + s * 0.1); c.lineTo(x + ox, feet + s * 0.1 + ln); c.stroke(); }
+        c.globalAlpha = 0.6 * fa * (1 - u * 0.6); c.strokeStyle = SKY_COL.mid; c.lineWidth = 2;
+        c.beginPath(); c.ellipse(x, this.ground + 1, s * (0.5 + 1.8 * u), s * (0.08 + 0.12 * u), 0, 0, 6.3); c.stroke();
+      }
+      c.restore();
+      if (d >= 0 && d < 160) { // 타격 순간: 손에서 터지는 섬광 + 화면 전체 번쩍
+        var hd = this.handAt(st, a.p), fk = 1 - d / 160;
+        c.save(); c.globalCompositeOperation = 'lighter';
+        if (hd) { var gg = c.createRadialGradient(hd.x, hd.y, 0, hd.x, hd.y, s * 2.6); gg.addColorStop(0, colorA('#FFFFFF', fk)); gg.addColorStop(0.3, colorA(SKY_COL.gold, 0.7 * fk)); gg.addColorStop(1, colorA(SKY_COL.mid, 0)); c.fillStyle = gg; c.fillRect(hd.x - s * 2.6, hd.y - s * 2.6, s * 5.2, s * 5.2); }
+        c.globalAlpha = 0.22 * fk; c.fillStyle = '#FFF4D0'; c.fillRect(-this.w, -this.h, this.w * 3, this.h * 3);
+        c.restore();
+      }
+    }
+    // 화면 위로 올라간 토스 공 표시(최고 7m대라 화면 윗선을 넘어요)
+    var b = st.ball;
+    if (d < 0 && b.vis && b.kind === 'set' && b.y > VIEW_TOP - 0.15) {
+      var mx = clamp(this.X(b.x), 16, this.w - 16);
+      c.save(); c.fillStyle = SKY_COL.gold; c.shadowColor = SKY_COL.gold; c.shadowBlur = 10;
+      c.beginPath(); c.moveTo(mx, 6); c.lineTo(mx - 7, 18); c.lineTo(mx + 7, 18); c.closePath(); c.fill(); c.shadowBlur = 0;
+      pill(c, mx, 32, a.h + ' m', { fs: Math.max(9, Math.min(12, s * 0.3)), color: SKY_COL.gold, dot: SKY_COL.gold, glow: 0.6 });
+      c.restore();
+    }
+    // 때린 공: 길게 남는 금·보라 잔상(동그란 흔적 + 굵은 줄기)
+    if (d >= 0 && b.vis && b.kind === 'spike') {
+      var n = 0, tx = 0, ty = 0;
+      c.save(); c.lineCap = 'round';
+      for (i = 1; i <= 9; i++) {
+        var pb = R.ballAt(t - i * 16); if (!pb.vis || pb.kind !== 'spike') break;
+        var px = this.X(pb.x), py = this.Y(pb.y) - s * 0.2; n = i; tx = px; ty = py;
+        c.globalAlpha = 0.55 * (1 - i / 10); c.fillStyle = i % 2 ? SKY_COL.gold : SKY_COL.mid; c.beginPath(); c.arc(px, py, s * 0.34 * (1 - i / 14), 0, 6.3); c.fill();
+      }
+      if (n > 0) {
+        var bx = this.X(b.x), by = this.Y(b.y) - s * 0.2, lg = c.createLinearGradient(bx, by, tx, ty);
+        lg.addColorStop(0, colorA(SKY_COL.core, 0.8)); lg.addColorStop(0.4, colorA(SKY_COL.gold, 0.5)); lg.addColorStop(1, colorA(SKY_COL.edge, 0));
+        c.globalAlpha = 1; c.strokeStyle = lg; c.lineWidth = s * 0.55; c.beginPath(); c.moveTo(bx, by); c.lineTo(tx, ty); c.stroke();
+      }
+      c.restore();
+    }
+    // 착지: 큰 충격파 세 겹 + 빛기둥 + 바닥 균열 + 파편(일반 충격파보다 훨씬 크게)
+    var ld = t - a.landT;
+    if (a.ground && a.landX != null && ld >= 0 && ld < 950) {
+      var lx = this.X(a.landX), ly = this.ground, f = ld / 950, cols = [SKY_COL.core, SKY_COL.gold, SKY_COL.mid];
+      c.save();
+      for (i = 0; i < 3; i++) {
+        var ff = clamp(f * 1.5 - i * 0.14, 0, 1); if (ff <= 0) continue;
+        c.globalAlpha = (1 - ff) * 0.95; c.strokeStyle = cols[i]; c.lineWidth = 1 + 4.5 * (1 - ff); c.shadowColor = cols[i]; c.shadowBlur = 12;
+        c.beginPath(); c.ellipse(lx, ly, s * (0.6 + (4.2 + i * 1.3) * ff), s * (0.12 + 0.5 * ff), 0, 0, 6.3); c.stroke();
+      }
+      c.shadowBlur = 0;
+      if (ld < 260) { var pg = c.createLinearGradient(lx, ly, lx, ly - s * 6); pg.addColorStop(0, colorA('#FFFFFF', 1)); pg.addColorStop(0.4, colorA(SKY_COL.gold, 0.6)); pg.addColorStop(1, colorA(SKY_COL.mid, 0)); c.globalAlpha = (1 - ld / 260); c.fillStyle = pg; c.fillRect(lx - s * 0.5, ly - s * 6, s, s * 6); }
+      c.lineCap = 'round'; c.strokeStyle = SKY_COL.gold; c.lineWidth = 2;
+      var ck = smooth(ld / 200);
+      for (i = 0; i < 8; i++) { var sd = i % 2 ? 1 : -1; c.globalAlpha = (1 - f) * 0.9; bolt(c, lx, ly, lx + sd * s * (1.2 + 3.2 * rnd(i)) * ck, ly + s * (0.05 + 0.2 * rnd(i + 4)), i, s * 0.09, 4); }
+      c.fillStyle = SKY_COL.gold; var tt = ld / 1000;
+      for (i = 0; i < 16; i++) {
+        var vx = (rnd(i + 20) - 0.5) * s * 11, vy = -s * (4 + 7 * rnd(i + 31)), qx = lx + vx * tt, qy = ly + vy * tt + 0.5 * 9.8 * s * tt * tt;
+        if (qy > ly) continue; c.globalAlpha = 1 - f; c.fillRect(qx, qy, s * 0.09, s * 0.09);
+      }
+      c.restore();
+    }
+  };
+
+  // 절대 방어: 리베로를 감싸는 반구 방벽(육각 무늬·테두리 빛) + 공이 닿는 자리의 파문 + '절대 방어' 알약
+  Renderer.prototype.drawGuard = function (st) {
+    var c = this.ctx, s = this.s, t = st.t, gd = st.sk.guard, g = gd.g, d = gd.d, p = st.players[g.p]; if (!p) return;
+    var x = this.X(p.x), face = p.team === 0 ? 1 : -1, ground = this.ground, i;
+    var env = d < -120 ? smooth((d + 350) / 230) : d > 760 ? 1 - smooth((d - 760) / 340) : 1;
+    if (env <= 0) return;
+    var R = s * 1.75 * (0.82 + 0.18 * env), RY = R * 1.12, pulse = 0.5 + 0.5 * Math.sin(t / 130);
+    c.save(); c.globalAlpha = env;
+    var gr = c.createRadialGradient(x, ground - s * 0.7, s * 0.2, x, ground - s * 0.7, R * 1.15);
+    gr.addColorStop(0, 'rgba(120,230,255,0.04)'); gr.addColorStop(0.7, 'rgba(120,230,255,' + (0.14 + 0.06 * pulse) + ')'); gr.addColorStop(1, 'rgba(255,224,138,0.5)');
+    c.fillStyle = gr; c.beginPath(); c.ellipse(x, ground, R, RY, 0, Math.PI, 2 * Math.PI); c.closePath(); c.fill();
+    c.strokeStyle = '#FFE08A'; c.lineWidth = 2.5; c.shadowColor = '#5BE3FF'; c.shadowBlur = 14;
+    c.beginPath(); c.ellipse(x, ground, R, RY, 0, Math.PI, 2 * Math.PI); c.stroke(); c.shadowBlur = 0;
+    // 육각 방벽 느낌의 안쪽 호와 방사선
+    c.lineWidth = 1; c.globalAlpha = env * 0.35; c.strokeStyle = '#BFF3FF';
+    c.beginPath(); c.ellipse(x, ground, R * 0.66, RY * 0.66, 0, Math.PI, 2 * Math.PI); c.stroke();
+    c.beginPath();
+    for (i = 1; i < 6; i++) { var an = Math.PI + i * Math.PI / 6; c.moveTo(x + Math.cos(an) * R * 0.66, ground + Math.sin(an) * RY * 0.66); c.lineTo(x + Math.cos(an) * R, ground + Math.sin(an) * RY); }
+    c.stroke();
+    // 테두리를 훑고 지나가는 빛
+    var sw = Math.PI + ((t / 650) % 1) * Math.PI;
+    c.globalAlpha = env * 0.9; c.strokeStyle = '#FFFFFF'; c.lineWidth = 3; c.lineCap = 'round';
+    c.beginPath(); c.ellipse(x, ground, R, RY, 0, Math.max(Math.PI, sw - 0.25), Math.min(2 * Math.PI, sw + 0.05)); c.stroke();
+    // 공이 닿는 순간: 닿는 자리에 파문 + 섬광
+    if (d >= 0 && d < 520) {
+      var k = d / 520, hx = x + face * R * 0.82, hy = ground - RY * 0.55;
+      c.globalAlpha = (1 - k); c.strokeStyle = '#FFFFFF'; c.lineWidth = 2;
+      for (i = 0; i < 2; i++) { var kk = clamp(k * 1.3 - i * 0.2, 0, 1); c.globalAlpha = (1 - kk) * 0.9; c.beginPath(); c.arc(hx, hy, s * (0.2 + 1.1 * kk), 0, 6.3); c.stroke(); }
+      if (d < 150) { c.globalCompositeOperation = 'lighter'; var fg = c.createRadialGradient(hx, hy, 0, hx, hy, s * 1.1); fg.addColorStop(0, colorA('#FFFFFF', 1 - d / 150)); fg.addColorStop(1, colorA('#FFE08A', 0)); c.globalAlpha = 1; c.fillStyle = fg; c.fillRect(hx - s * 1.1, hy - s * 1.1, s * 2.2, s * 2.2); }
+    }
+    c.restore();
+    if (d >= 0 && d < 1100) { // 알약: 선수 뒤쪽(방벽·리시브 배지와 겹치지 않게)
+      var pa = d < 800 ? 1 : 1 - (d - 800) / 300, pop = d < 120 ? 0.7 + 0.3 * (d / 120) : 1;
+      c.save(); c.globalAlpha = Math.max(0, pa); c.translate(this.X(p.x - face * 1.7), this.Y(2.6 + Math.min(d, 800) / 2000)); c.scale(pop, pop);
+      pill(c, 0, 0, g.label || '절대 방어', { fs: Math.max(9, Math.min(13, s * 0.32)), color: '#FFE08A', solid: true, ink: '#0B1220', glow: 0.9 });
+      c.restore();
+    }
+  };
+
+  // 헌터: 목표 선수 머리 위 붉은 조준 표시. 점점 조여 들며 돌다가 'LOCK ON'. 공이 떨어질 때까지 유지
+  Renderer.prototype.drawHunt = function (st, hh) {
+    var p = st.players[hh.h.target]; if (!p) return;
+    var c = this.ctx, s = this.s, age = hh.age, a = smooth(age / 160) * Math.min(1, (hh.h.t1 - st.t) / 250);
+    if (a <= 0.01) return;
+    var lock = smooth(age / 480), R = s * (0.42 + 0.9 * (1 - lock)), rot = (1 - lock) * 2.4, pulse = lock >= 1 ? 0.5 + 0.5 * Math.sin(st.t / 90) : 0;
+    var cx = this.X(p.x), cy = this.ground - p.jump * s - s * 3.15, i;
+    c.save(); c.globalAlpha = a; c.translate(cx, cy);
+    c.strokeStyle = '#FF3B4E'; c.fillStyle = '#FF3B4E'; c.shadowColor = '#FF3B4E'; c.shadowBlur = 10 + 8 * pulse; c.lineWidth = Math.max(1.5, s * 0.06); c.lineCap = 'round';
+    c.beginPath(); c.arc(0, 0, R, 0, 6.283); c.stroke();
+    c.rotate(rot); c.beginPath();
+    for (i = 0; i < 4; i++) { var an = i * Math.PI / 2; c.moveTo(Math.cos(an) * R * 0.5, Math.sin(an) * R * 0.5); c.lineTo(Math.cos(an) * R * 1.4, Math.sin(an) * R * 1.4); }
+    c.stroke(); c.rotate(-rot);
+    c.beginPath(); c.arc(0, 0, s * (0.07 + 0.03 * pulse), 0, 6.283); c.fill();
+    c.beginPath(); c.moveTo(-s * 0.22, R * 1.75); c.lineTo(0, R * 1.75 + s * 0.3); c.lineTo(s * 0.22, R * 1.75); c.stroke(); // 아래(선수 쪽)를 가리키는 화살표
+    c.shadowBlur = 0;
+    if (age > 480) pill(c, 0, -R * 1.5 - s * 0.35, 'LOCK ON', { fs: Math.max(9, Math.min(12, s * 0.3)), color: '#FF3B4E', dot: '#FF3B4E', glow: 0.6 + 0.3 * pulse });
+    c.restore();
   };
 
   // 긴장감(화면 가장자리): 세트·매치 포인트 랠리엔 그 팀 색이 심장 박동처럼 두 번씩 뛰고,

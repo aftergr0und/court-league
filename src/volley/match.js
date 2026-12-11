@@ -25,6 +25,7 @@ function resetSet(ctx) {
     p.x = depthX(cfg, p.team, cfg.depths[p.pos]);
     p.freeAtMs = ctx.t;
     p.regen = { lastMs: ctx.t, lockUntilMs: 0, lockPending: false };
+    if (p.skill) p.skill.until = 0; // 세트가 바뀌면 최후의 저항 버프는 끝나요(쿨타임은 이어짐)
   }
 }
 
@@ -51,7 +52,7 @@ function simulateMatch({ seed, rosters, cfg: override, tactics, traits, styles }
     tactics: ctx.tacticKeys.map((k) => ({ key: k, label: (cfg.teamTactics && cfg.teamTactics[k] && cfg.teamTactics[k].label) || k })),
     teams: ctx.teams.map((tm) => ({
       label: tm.label,
-      players: tm.list.map((p) => ({ id: p.id, pos: p.pos, x: Math.round(p.x * 100) / 100, hpMax: Math.round(p.hpMax * 10) / 10, stats: p.stats, trait: p.trait ? { key: p.trait, label: cfg.traits[p.trait].label } : null, style: p.style ? { key: p.style, label: cfg.wsStyles[p.style].label } : null })),
+      players: tm.list.map((p) => ({ id: p.id, pos: p.pos, x: Math.round(p.x * 100) / 100, hpMax: Math.round(p.hpMax * 10) / 10, stats: p.stats, trait: p.trait ? { key: p.trait, label: cfg.traits[p.trait].label, step: cfg.traits[p.trait].step, kind: cfg.traits[p.trait].kind } : null, style: p.style ? { key: p.style, label: cfg.wsStyles[p.style].label } : null })),
     })),
   });
   ctx.t = 1500;
@@ -87,6 +88,8 @@ function simulateMatch({ seed, rosters, cfg: override, tactics, traits, styles }
   }
 
   const durationMs = Math.round(ctx.t + 1500);
+  // 최후의 저항의 끝(off) 이벤트는 발동 때 미리 남겨 둬서, 경기가 먼저 끝났으면 경기 종료 시각으로 당겨요.
+  for (const e of ctx.events) if (e.type === 'skill' && e.t > durationMs) e.t = durationMs;
   const mvp = pickMvp(ctx, winner);
   const highlights = pickHighlights(ctx);
   ctx.emit({ type: 'match_end', t: durationMs, winner, sets: ctx.setsWon.slice(), setScores: sets.map((s) => s.score), mvp, highlights });

@@ -66,6 +66,17 @@ module.exports = {
     priceMax: 1000000,
     defaultLevel: 1,
   },
+  // 개인 상점(v15): 30분마다 사람마다 따로 초기화. 가격 = gradeBase × 능력치 보정(0.85~1.15) + 특성 스텝 가산.
+  SHOP: {
+    periodMs: 30 * 60 * 1000,
+    slots: 6, // 0~2번은 S/L/WS 고정, 3~5번은 랜덤 포지션
+    odds: { C: 0.5, B: 0.32, A: 0.15, S: 0.03 }, // D급은 팔지 않아요
+    basePrice: { D: 150, C: 400, B: 1000, A: 2200, S: 5000 }, // D는 상점에 안 나오고 방출 환급 계산에만 써요
+    stepBonus: { 0: 0, 1: 100, 2: 300, 3: 700, 4: 1500 },
+    rerollBase: 100, // n번째 새로고침 비용 = rerollBase × n
+    releaseRate: 0.3, // 방출하면 gradeBase × releaseRate 환급
+    priceMax: 1000000, // S급 캐릭터 직접 가격 상한
+  },
   TRAINING: {
     // 선수 1명을 대상으로 재화를 내고 즉시 경험치를 지급하는 훈련 등급.
     basic: { cost: 50, exp: 30 },

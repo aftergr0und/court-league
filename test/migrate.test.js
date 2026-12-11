@@ -135,3 +135,124 @@ test('마이그레이션 v4→v5: 30을 넘는 선수·매물은 30으로, 최�
   assert.deepEqual(out.athletes.map((a) => [a.level, a.exp]), [[30, 0], [12, 7]]);
   assert.deepEqual(out.market.map((l) => l.level), [30, 5]);
 });
+
+// ── v15 개편(데이터 v6): 등급·특성 명시값·S급 캐릭터 풀 ──
+function v5Athlete(over) {
+  return Object.assign({ id: 'ath_x', ownerId: 'p1', name: '선수', story: '', position: 'S', level: 10, exp: 0, createdAt: 1, potentialStats: volley.defaultRoster().S }, over);
+}
+// 예전(15종) 규칙: 포지션으로 거른 옛 목록을 ID(또는 traitSeed) FNV 해시로 골랐어요. 테스트에서 따로 계산해 맞춰 봐요.
+const OLD15 = ['clutch', 'iron', 'quickstep', 'wall', 'playmaker', 'trickster', 'digger', 'server', 'cannon', 'precision', 'stamina', 'anchor', 'blaster', 'sniper', 'safehands'];
+function oldTraitOf(seed, position) {
+  const keys = OLD15.filter((k) => volley.balance.traits[k].pos.includes(position));
+  let h = 2166136261;
+  for (const ch of String(seed)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  return keys[h % keys.length];
+}
+
+test('마이그레이션 v5→v6: 기본 선수는 C급 + 그 포지션 1스텝 특성(선수 ID 해시), 리베로 민첩성 100도 기본으로 본다', () => {
+  const { migrateV5toV6 } = require('../src/migrate');
+  const athletesLib = require('../src/athletes');
+  const d = volley.defaultRoster();
+  const input = { version: 5, players: [], athletes: [
+    v5Athlete({ id: 'ath_s1', position: 'S', potentialStats: d.S }),
+    v5Athlete({ id: 'ath_l1', position: 'L', potentialStats: Object.assign({}, d.L) }),
+    v5Athlete({ id: 'ath_l2', position: 'L', potentialStats: (({ agility, ...rest }) => rest)(d.L) }), // 민첩성이 없던 옛 리베로
+    v5Athlete({ id: 'ath_w1', position: 'WS', potentialStats: d.WS }),
+  ] };
+  const snapshot = JSON.stringify(input);
+  const out = migrateV5toV6(input);
+  assert.equal(JSON.stringify(input), snapshot, '입력 데이터는 바뀌지 않음');
+  assert.equal(out.version, 6);
+  for (const a of out.athletes) {
+    assert.equal(a.grade, 'C', a.id);
+    assert.equal(a.traitKey, athletesLib.starterTraitKey(a.id, a.position));
+    const t = volley.balance.traits[a.traitKey];
+    assert.equal(t.step, 1); assert.equal(t.kind, 'stat'); assert.ok(t.pos.includes(a.position));
+  }
+});
+
+test('마이그레이션 v5→v6: 예전 시장에서 산 선수는 A 이상 등급이고, 예전 15종 순서로 계산한 그 특성을 그대로 지킨다', () => {
+  const { migrateV5toV6, legacyTraitKeyOf } = require('../src/migrate');
+  const athletesLib = require('../src/athletes');
+  // 새 카탈로그(30종)로 해시하면 다른 특성이 나오는 매물 씨앗을 찾아요(옛 순서를 지켜야 한다는 증거).
+  const seeds = [];
+  for (let i = 0; seeds.length < 8 && i < 500; i++) {
+    const seed = 'mk_' + i.toString(16).padStart(6, '0');
+    if (oldTraitOf(seed, 'WS') !== athletesLib.traitKeyOf({ id: 'x', traitSeed: seed, position: 'WS' })) seeds.push(seed);
+  }
+  assert.ok(seeds.length >= 8);
+  const stats = { defense: 100, speed: 100, attack: 150, penetration: 2 }; // 능력치만 보면 B~C 수준
+  const input = { version: 5, athletes: seeds.map((seed, i) => v5Athlete({ id: 'ath_b' + i, position: 'WS', traitSeed: seed, potentialStats: stats })) };
+  const out = migrateV5toV6(input);
+  out.athletes.forEach((a, i) => {
+    assert.equal(a.traitKey, oldTraitOf(seeds[i], 'WS'), '예전에 화면에서 보던 특성');
+    assert.equal(volley.balance.traits[a.traitKey].step, 3);
+    assert.ok(athletesLib.gradeRank(a.grade) >= athletesLib.gradeRank('A'), '돈 주고 산 선수는 최소 A급');
+    assert.equal(legacyTraitKeyOf(input.athletes[i]), a.traitKey);
+  });
+  // 관리자가 매물에서 고른 특성(traitKey 저장값)은 그대로, 능력치가 S급이면 S등급
+  const picked = migrateV5toV6({ version: 5, athletes: [
+    v5Athlete({ id: 'ath_p1', position: 'S', traitSeed: 'mk_p', traitKey: 'wall', potentialStats: { defense: 130, speed: 190, attack: 140, penetration: 0 } }),
+    v5Athlete({ id: 'ath_p2', position: 'L', traitSeed: 'mk_q', traitKey: 'iron', potentialStats: { defense: 60, speed: 60, attack: 60, penetration: 0, agility: 60 } }),
+  ] }).athletes;
+  assert.deepEqual(picked.map((a) => [a.grade, a.traitKey]), [['S', 'wall'], ['A', 'iron']]);
+});
+
+test('마이그레이션 v5→v6: 능력치를 바꾼 기본 선수는 능력치로 등급을 판정하고, A 이상이면 예전 해시 특성을 지키며, D/C/B는 등급 규칙을 따른다', () => {
+  const { migrateV5toV6 } = require('../src/migrate');
+  const athletesLib = require('../src/athletes');
+  const mk = (id, position, ps) => v5Athlete({ id, position, potentialStats: ps });
+  const input = { version: 5, athletes: [
+    mk('ath_d', 'S', { defense: 50, speed: 50, attack: 50, penetration: 0 }), // D
+    mk('ath_b', 'S', { defense: 100, speed: 130, attack: 100, penetration: 0 }), // B
+    mk('ath_a', 'WS', { defense: 110, speed: 120, attack: 170, penetration: 2 }), // A (점수 150)
+    mk('ath_s', 'WS', { defense: 100, speed: 120, attack: 200, penetration: 2 }), // S
+    mk('ath_c', 'WS', { defense: 80, speed: 80, attack: 130, penetration: 1 }), // C
+  ] };
+  const out = Object.fromEntries(migrateV5toV6(input).athletes.map((a) => [a.id, a]));
+  assert.deepEqual(['ath_d', 'ath_b', 'ath_a', 'ath_s', 'ath_c'].map((k) => out[k].grade), ['D', 'B', 'A', 'S', 'C']);
+  assert.equal(out.ath_d.traitKey, null, 'D급은 특성 없음');
+  assert.equal(out.ath_a.traitKey, oldTraitOf('ath_a', 'WS'), 'A급은 예전 3스텝 해시 특성 그대로');
+  assert.equal(out.ath_s.traitKey, oldTraitOf('ath_s', 'WS'));
+  const T = volley.balance.traits;
+  assert.ok([1, 2].includes(T[out.ath_b.traitKey].step), 'B급은 1·2스텝(ID로 결정)');
+  assert.ok(out.ath_c.traitKey === null || T[out.ath_c.traitKey].step === 1);
+  // 같은 데이터를 다시 옮기면 같은 결과(결정적)
+  assert.deepEqual(migrateV5toV6(input).athletes, Object.values(out));
+  // 모든 선수에 명시값이 있어서 ID 해시 대신 저장값을 써요(특성 없음도 null로 명시)
+  for (const a of Object.values(out)) { assert.ok(a.traitKey === null || typeof a.traitKey === 'string'); assert.equal(athletesLib.traitKeyOf(a), a.traitKey); }
+});
+
+test('마이그레이션 v5→v6: legends가 없으면 예시 3명(포지션별 4스텝 특성)으로 채우고, 있으면 그대로 두며, market은 건드리지 않는다', () => {
+  const { migrateV5toV6 } = require('../src/migrate');
+  const market = [{ id: 'mk_1', status: 'sold', name: '예전 매물' }];
+  const out = migrateV5toV6({ version: 5, athletes: [], market });
+  assert.equal(out.legends.length, 3);
+  assert.deepEqual(out.legends.map((l) => [l.position, l.traitKey, l.active]), [['S', 'zero_tempo', true], ['L', 'absolute_guard', true], ['WS', 'sky_spike', true]]);
+  assert.ok(out.legends.every((l) => l.name.endsWith('(예시)') && /^lg_/.test(l.id)));
+  const athletesLib = require('../src/athletes');
+  for (const l of out.legends) assert.equal(athletesLib.gradeOfStats(l.position, l.potentialStats), 'S');
+  assert.deepEqual(out.legends[0].potentialStats, { defense: 135, speed: 190, attack: 140, penetration: 0 });
+  assert.equal(out.legends[1].potentialStats.agility, 185);
+  assert.equal(out.legends[2].potentialStats.penetration, 3);
+  assert.deepEqual(out.market, market);
+  const mine = [{ id: 'lg_mine', name: '내 캐릭터' }];
+  assert.deepEqual(migrateV5toV6({ version: 5, athletes: [], legends: mine }).legends, mine);
+});
+
+test('Store: 버전 5 파일을 열면 v6으로 옮기고 예시 S급 캐릭터가 들어가며, 새 파일은 legends가 빈 배열이다', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'court-mig6-'));
+  const file = path.join(dir, 'league.json');
+  const v5 = { version: 5, players: [{ id: 'p1', name: '에이', active: true, createdAt: 1 }], matches: [], sessions: {}, athletes: [v5Athlete({ id: 'ath_1', ownerId: 'p1' })], transactions: [], market: [] };
+  fs.writeFileSync(file, JSON.stringify(v5));
+  const store = new Store(file);
+  assert.equal(store.data.version, 6);
+  assert.equal(store.data.legends.length, 3, 'Store 기본값 [] 때문에 시드가 막히지 않음');
+  assert.equal(store.data.athletes[0].grade, 'C');
+  assert.ok(fs.readdirSync(dir).some((f) => f.includes('premigrate-v5')));
+  const again = new Store(file);
+  assert.equal(again.data.legends.length, 3);
+  const fresh = new Store(path.join(dir, 'new.json'));
+  assert.deepEqual(fresh.data.legends, []);
+  assert.equal(fresh.data.version, CURRENT_VERSION);
+});

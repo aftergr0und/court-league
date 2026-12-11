@@ -9,6 +9,8 @@ const volley = require('./volley');
 const athletes = require('./athletes');
 const progression = require('./progression');
 const cfg = require('./config');
+const shop = require('./shop');
+const { Rng } = require('./volley/rng');
 
 const newAthleteId = () => 'ath_' + crypto.randomBytes(6).toString('hex');
 
@@ -89,8 +91,64 @@ function migrateV4toV5(data) {
   return out;
 }
 
-const MIGRATIONS = { 1: migrateV1toV2, 2: migrateV2toV3, 3: migrateV3toV4, 4: migrateV4toV5 };
-const CURRENT_VERSION = 5;
+// 버전 5 → 6 (v15 개편): 모든 선수에 등급(grade)과 특성(traitKey, 명시값)을 채우고, S급 캐릭터 풀(legends)을 마련합니다.
+// - 기본 선수(traitSeed 없음 + 능력치가 defaultRoster와 같음): 'C', 그 포지션 1스텝 특성 중 선수 ID 해시로 하나
+// - 예전 시장에서 산 선수(traitSeed 있음): max(능력치 판정 등급, 'A'), 예전에 보이던 특성 그대로
+// - 그 밖(관리자가 능력치를 바꾼 기본 선수 등): 능력치 판정 등급, 등급 규칙에 따라 선수 ID로 특성 결정
+//   (예전 ID 해시 특성은 3스텝이라, 등급이 A 이상이면 그대로 지켜요)
+// 시장(db.market)은 그대로 둡니다. 계정의 상점 상태(player.shop)는 첫 접속 때 생겨요.
+
+// v14까지 쓰던 15종 특성의 순서. 예전 ID 해시는 이 순서(포지션으로 거른 목록)로 정해졌으니, 새 카탈로그(30종)로
+// 계산하면 선수가 보던 특성이 바뀌어요. 그래서 옛 순서를 여기에 고정해 둡니다.
+const LEGACY_TRAIT_ORDER = ['clutch', 'iron', 'quickstep', 'wall', 'playmaker', 'trickster', 'digger', 'server', 'cannon', 'precision', 'stamina', 'anchor', 'blaster', 'sniper', 'safehands'];
+
+function legacyTraitKeyOf(a) {
+  const T = volley.balance.traits || {};
+  const keys = LEGACY_TRAIT_ORDER.filter((k) => T[k] && T[k].pos.includes(a.position));
+  if (!keys.length) return null;
+  if (a.traitKey && keys.includes(a.traitKey)) return a.traitKey; // 관리자가 골라 둔 특성(v12)
+  if (!a.id) return null;
+  let h = 2166136261;
+  for (const ch of String(a.traitSeed || a.id)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  return keys[h % keys.length];
+}
+
+// 능력치(레벨 아닌 잠재능력치)가 계정을 만들 때 받는 기본 로스터와 같은지(리베로 민첩성 기본 100 포함)
+function isDefaultStats(a) {
+  const d = volley.defaultRoster()[a.position];
+  const p = a.potentialStats || {};
+  if (!d) return false;
+  for (const k of ['defense', 'speed', 'attack', 'penetration']) if (Number(p[k]) !== d[k]) return false;
+  if (volley.hasAgility(a.position)) return Number(p.agility == null ? volley.balance.stats.agilityDefault : p.agility) === d.agility;
+  return true;
+}
+
+function migrateV5toV6(data, opts = {}) {
+  const now = opts.now || Date.now;
+  const rank = athletes.gradeRank;
+  const out = (data.athletes || []).map((a) => {
+    let grade, traitKey;
+    if (a.traitSeed) {
+      const g = athletes.gradeOfStats(a.position, a.potentialStats);
+      grade = rank(g) >= rank('A') ? g : 'A';
+      traitKey = legacyTraitKeyOf(a);
+    } else if (isDefaultStats(a)) {
+      grade = 'C';
+      traitKey = athletes.starterTraitKey(a.id, a.position);
+    } else {
+      grade = athletes.gradeOfStats(a.position, a.potentialStats);
+      const legacy = legacyTraitKeyOf(a);
+      if (rank(grade) >= rank('A')) traitKey = legacy;
+      else traitKey = shop.rollTraitKey(new Rng(shop.fnv(a.id + '|trait')), grade, a.position);
+    }
+    return Object.assign({}, a, { grade, traitKey: traitKey || null });
+  });
+  const legends = Array.isArray(data.legends) && data.legends.length ? data.legends : shop.exampleLegends(now());
+  return Object.assign({}, data, { version: 6, athletes: out, legends });
+}
+
+const MIGRATIONS = { 1: migrateV1toV2, 2: migrateV2toV3, 3: migrateV3toV4, 4: migrateV4toV5, 5: migrateV5toV6 };
+const CURRENT_VERSION = 6;
 
 // 데이터 버전이 최신이 될 때까지 순서대로 적용합니다(지금은 1→2 하나뿐).
 function migrateToCurrent(data) {
@@ -105,4 +163,4 @@ function migrateToCurrent(data) {
   return cur;
 }
 
-module.exports = { migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateToCurrent, CURRENT_VERSION };
+module.exports = { migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, legacyTraitKeyOf, migrateToCurrent, CURRENT_VERSION };

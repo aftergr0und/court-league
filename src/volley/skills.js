@@ -17,12 +17,6 @@ function defOf(ctx, p) {
   return p && p.trait && ctx.cfg.traits ? ctx.cfg.traits[p.trait] || null : null;
 }
 
-// 선수 상태 만들기(쿨타임이 있는 특성이면). ctx.js에서 선수를 만들 때 불러요.
-function initSkill(cfg, p) {
-  const T = p.trait && cfg.traits ? cfg.traits[p.trait] : null;
-  if (T && T.cdMs != null) p.skill = { readyAt: T.firstMs || 0, until: 0, since: 0, uses: 0 };
-}
-
 // 이 선수가 key 액티브를 t 시각에 쓸 수 있나(그 특성이고, 쿨타임이 끝났고, 첫 사용 시각이 지남)
 function canUse(ctx, p, key, t) {
   const T = defOf(ctx, p);
@@ -65,4 +59,4 @@ function checkLastStand(ctx, p, hpBefore, tMs) {
   ctx.emit(Object.assign({ t: p.skill.until, phase: 'off' }, base));
 }
 
-module.exports = { eul, defOf, initSkill, canUse, use, buff, checkLastStand };
+module.exports = { eul, defOf, canUse, use, buff, checkLastStand };

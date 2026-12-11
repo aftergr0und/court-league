@@ -61,7 +61,8 @@
     confirm: null, confirmTimer: null,
     pinDraft: {}, openSig: '', autoWatched: {}, watch: null, clockOffset: 0,
     picker: { step: 'list', player: null, err: '', force: false },
-    market: null, marketErr: null, marketPos: '', buyConfirm: null, adminMarket: null,
+    shop: null, shopErr: null, shopOffset: 0, shopLoadedAt: 0, shopLoading: false, buyConfirm: null, rerollConfirm: false,
+    adminMarket: null, legends: null, legendEdit: null, traits: null,
     trainConfirm: null, trainOpen: null, adminDetail: {},
     tick: 0
   };
@@ -131,11 +132,12 @@
   function parseHash() {
     var h = location.hash.replace(/^#/, ''), i = h.indexOf('=');
     var name = i >= 0 ? h.slice(0, i) : h, id = i >= 0 ? decodeURIComponent(h.slice(i + 1)) : '';
-    if (['ranking', 'match', 'market', 'team', 'player', 'admin', 'watch'].indexOf(name) < 0) name = 'ranking';
+    if (name === 'market') name = 'shop'; // 예전 주소
+    if (['ranking', 'match', 'shop', 'team', 'player', 'admin', 'watch'].indexOf(name) < 0) name = 'ranking';
     return { name: name, id: id };
   }
   function updateTabs(name) {
-    ['ranking', 'match', 'market', 'team', 'player'].forEach(function (n) {
+    ['ranking', 'match', 'shop', 'team', 'player'].forEach(function (n) {
       var a = $('#tab-' + n);
       if (n === name || (n === 'match' && name === 'watch')) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
@@ -163,7 +165,7 @@
       return;
     }
     if (v.name === 'match') return renderMatch();
-    if (v.name === 'market') return renderMarket();
+    if (v.name === 'shop') return renderShop();
     if (v.name === 'team') return renderTeam();
     if (v.name === 'player') return renderPlayer(v);
     renderRanking();
@@ -314,7 +316,7 @@
       '<div class="kv"><div><small>재화</small><b>' + me.currency + '</b></div><div><small>보유 선수</small><b>' + (info.athletes || []).length + '명</b></div><div><small>전적</small><b>' + me.w + '-' + me.l + '</b></div></div>' +
       '<div class="me-lineup">' + ['S', 'L', 'WS'].map(function (pos) {
         var id = me.lineup && me.lineup[pos], a = (info.athletes || []).filter(function (x) { return x.id === id; })[0];
-        return '<span><small>' + pos + '</small>' + (a ? esc(a.name) + ' <em>Lv ' + a.level + '</em>' : '-') + '</span>';
+        return '<span><small>' + pos + '</small>' + (a ? gradeBadge(a.grade) + esc(a.name) + ' <em>Lv ' + a.level + '</em>' : '-') + '</span>';
       }).join('') + '<a class="rp" href="#team">선수단 바꾸기</a></div>';
     var last = info.lastResult;
     // 상대가 경기를 시작하면 중계 화면으로 자동 이동(경기마다 한 번만)
@@ -418,25 +420,53 @@
       ? '<section class="card"><h2>선수단 능력치 (3인)</h2><div class="tbl"><table class="stat-tbl"><thead><tr><th>포지션</th><th>체력</th><th>방어</th><th>스피드</th><th>공격</th><th>관통</th><th>민첩</th></tr></thead><tbody>' +
         ['S', 'L', 'WS'].filter(function (k) { return p.roster[k]; }).map(function (k) {
           var r = p.roster[k];
-          return '<tr><td>' + POS[k] + '</td><td>' + r.hpMax + '</td><td>' + r.defense + '</td><td>' + r.speed + '</td><td>' + r.attack + '</td><td>' + r.penetration + '단계</td><td>' + (r.agility != null ? r.agility : '-') + '</td></tr>';
-        }).join('') + '</tbody></table></div><p class="muted" style="font-size:.8rem">지금 출전 선수단의 현재 능력치예요. 시장 영입·훈련·경기 경험치로 바뀌어요.</p></section>'
+          return '<tr><td>' + POS[k] + (r.name ? '<div class="rs-who">' + (r.grade ? gradeBadge(r.grade) + ' ' : '') + esc(r.name) + (r.level ? ' <small>Lv ' + r.level + '</small>' : '') + (r.trait ? ' <small>' + stepBadge(r.trait) + esc(r.trait.label) + '</small>' : '') + '</div>' : '') + '</td><td>' + r.hpMax + '</td><td>' + r.defense + '</td><td>' + r.speed + '</td><td>' + r.attack + '</td><td>' + r.penetration + '단계</td><td>' + (r.agility != null ? r.agility : '-') + '</td></tr>';
+        }).join('') + '</tbody></table></div><p class="muted" style="font-size:.8rem">지금 출전 선수단의 현재 능력치예요. 상점 영입·훈련·경기 경험치로 바뀌어요. 특성 보너스도 포함돼요.</p></section>'
       : '';
     return head + roster + chart + matches + h2h;
   }
 
-  /* ---------- 선수 시장 ---------- */
-  // 현재 능력치(레벨 반영)와 잠재 능력치(레벨 50)를 두 줄로 나눠 보여 줍니다.
-  function statCompare(cur, pot) {
-    // 리베로는 민첩성(리베로 전용) 칸이 더 있어요. 민첩성이 생기기 전에 등록된 리베로의 잠재값은 기본 100.
-    var ag = cur.agility != null;
-    function row(label, s, cls) {
-      return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + label + '</td><td>' + s.defense + '</td><td>' + s.speed + '</td><td>' + s.attack + '</td><td>' + s.penetration + '단계</td>' +
-        (ag ? '<td>' + (s.agility != null ? s.agility : 100) + '</td>' : '') + '</tr>';
+/* ---------- 상점 ---------- */
+  var GRADE_ORD = { D: 0, C: 1, B: 2, A: 3, S: 4 };
+  var STEP_CH = ['', '①', '②', '③', '④'];
+  var KIND_LABEL = { stat: '능력치', passive: '패시브', active: '액티브' };
+  function gradeBadge(g) { g = GRADE_ORD[g] != null ? g : 'D'; return '<span class="grade g-' + g + '" title="' + g + '급">' + g + '</span>'; }
+  // 보너스(특성 능력치 보너스)를 더한 값. 상한 200(관통은 4)
+  function withBonus(pot, bon) {
+    var o = {};
+    Object.keys(pot || {}).forEach(function (k) { o[k] = Math.min(k === 'penetration' ? 4 : 200, (Number(pot[k]) || 0) + (Number((bon || {})[k]) || 0)); });
+    return o;
+  }
+  // 현재 능력치(보너스 포함)와 잠재 능력치(레벨 최고)를 두 줄로. 특성 보너스는 다른 색의 +N으로 보여 줘요.
+  function statCompare(cur, pot, bonus) {
+    var ag = cur.agility != null, bon = bonus || {};
+    function cell(k, s, withB) {
+      var v = s[k]; if (k === 'agility' && v == null) v = 100;
+      var d = Number(bon[k]) || 0, shown = withB ? v : Math.max(0, v - d);
+      return '<td>' + shown + (d > 0 ? '<em class="bn">+' + d + '</em>' : '') + (k === 'penetration' ? '단계' : '') + '</td>';
+    }
+    function row(label, s, cls, withB) {
+      return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + label + '</td>' + ['defense', 'speed', 'attack', 'penetration'].concat(ag ? ['agility'] : []).map(function (k) { return cell(k, s, withB); }).join('') + '</tr>';
     }
     return '<table class="mk-tbl"><thead><tr><th></th><th>방어</th><th>스피드</th><th>공격</th><th>관통</th>' + (ag ? '<th>민첩</th>' : '') + '</tr></thead><tbody>' +
-      row('현재', cur) + row('잠재', pot, 'pot') + '</tbody></table>';
+      row('현재', cur, '', false) + row('잠재', withBonus(pot, bon), 'pot', false) + '</tbody></table>';
   }
-  // 시장 매물을 지금 그 포지션에 출전 중인 내 선수와 비교해 차이를 보여 줘요(현재 능력치 기준).
+  // 막대 능력치: 기본 부분 + 특성 보너스 부분(다른 색)
+  function statBars(a) {
+    var cur = a.currentStats || {}, bon = a.statBonus || {}, base = a.baseStats || {};
+    var rows = [['defense', '방어'], ['speed', '스피드'], ['attack', '공격']];
+    if (a.position === 'L') rows.push(['agility', '민첩']);
+    var h = rows.map(function (r) {
+      var k = r[0], c = cur[k] != null ? Number(cur[k]) : 100, d = Number(bon[k]) || 0, b = base[k] != null ? Number(base[k]) : c - d;
+      var pb = Math.max(0, Math.min(100, b / 2)), pd = Math.max(0, Math.min(100 - pb, d / 2));
+      return '<span class="sb-l">' + r[1] + '</span><span class="sb-bar"><i class="b" style="width:' + pb + '%"></i><i class="d" style="width:' + pd + '%"></i></span><span class="sb-v">' + b + (d > 0 ? '<em class="bn">+' + d + '</em>' : '') + '</span>';
+    }).join('');
+    var pen = cur.penetration || 0, pd2 = Number(bon.penetration) || 0, pips = '';
+    for (var k = 1; k <= 4; k++) pips += '<i class="' + (k <= pen ? 'on' : '') + '"></i>';
+    h += '<span class="sb-l">관통</span><span class="st-pips">' + pips + '</span><span class="sb-v">' + pen + '단계' + (pd2 > 0 ? '<em class="bn">+' + pd2 + '</em>' : '') + '</span>';
+    return '<div class="sbars">' + h + '</div>';
+  }
+  // 상점 선수를 지금 그 포지션에 출전 중인 내 선수와 비교해 차이를 보여 줘요(보너스 포함 능력치 기준).
   function starterOf(pos) {
     var info = state.meInfo; if (!info || !info.me || !info.me.lineup) return null;
     var id = info.me.lineup[pos];
@@ -458,49 +488,67 @@
       }).join('');
     }
     return '<p class="vs-line"><small>내 주전 ' + esc(s.name) + ' (Lv ' + s.level + ') 대비 · 지금</small>' + diff(l.currentStats || {}) + '</p>' +
-      '<p class="vs-line"><small>Lv 30(최고 레벨)까지 키우면</small>' + diff(l.potentialStats || {}) + '</p>';
+      '<p class="vs-line"><small>Lv 30(최고 레벨)까지 키우면</small>' + diff(withBonus(l.potentialStats, l.statBonus)) + '</p>';
   }
   function posChip(pos) { return '<span class="chip">' + esc(pos) + ' · ' + esc(POS_NAME[pos] || pos) + '</span>'; }
   function myCurrency() { return state.meInfo && state.meInfo.me ? state.meInfo.me.currency : null; }
 
-  function loadMarket() {
-    return api('/api/market').then(function (r) { state.market = r.listings; state.marketErr = null; })
-      .catch(function (e) { state.marketErr = e.message; });
+  function setShop(s) {
+    state.shop = s; state.shopErr = null; state.shopOffset = (s.now || Date.now()) - Date.now();
+    state.buyConfirm = null; state.rerollConfirm = false; state.shopLoadedAt = Date.now();
   }
-
-  function renderMarket() {
-    if (state.me && !state.meInfo) loadMe().then(function () { if (parseHash().name === 'market') drawMarket(); });
-    drawMarket();
-    loadMarket().then(function () { if (parseHash().name === 'market') drawMarket(); });
+  function loadShop() {
+    if (!state.me) return Promise.resolve();
+    return api('/api/shop').then(setShop).catch(function (e) {
+      if (e && e.code === 'no_session') return handleErr(e);
+      state.shopErr = e.message;
+    });
   }
+  function shopRemainingMs() { return state.shop ? Math.max(0, state.shop.endsAt - (Date.now() + (state.shopOffset || 0))) : 0; }
+  function fmtCd(ms) { var s = Math.ceil(ms / 1000), m = Math.floor(s / 60); s = s % 60; return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s; }
 
-  function drawMarket() {
-    var cur = myCurrency();
-    var top = '<section class="card"><div class="arow"><h2 class="grow">선수 시장</h2>' +
-      (state.me ? (cur != null ? '<span class="muted" style="font-size:.85rem">보유 재화</span><span class="money">' + cur + '</span>' : '') : '') + '</div>' +
-      (state.me ? '<p class="muted" style="font-size:.85rem">사고 싶은 선수를 골라 구매하세요. 산 선수는 <a href="#team">선수단</a>에서 포지션에 배치할 수 있어요.</p>'
-        : '<p class="muted" style="font-size:.85rem">구매하려면 먼저 <button type="button" class="btn small" data-act="open-picker">내 이름 선택</button>으로 로그인하세요.</p>') +
-      '<div class="mk-filter">' + [['', '전체'], ['S', 'S 세터'], ['L', 'L 리베로'], ['WS', 'WS 윙스파이커']].map(function (f) {
-        return '<button type="button" class="btn small' + (state.marketPos === f[0] ? ' on' : '') + '" data-act="mk-filter" data-pos="' + f[0] + '">' + f[1] + '</button>';
-      }).join('') + '</div></section>';
-    if (state.marketErr && !state.market) { view.innerHTML = top + '<div class="empty"><span>' + esc(state.marketErr) + '</span></div>'; return; }
-    if (!state.market) { view.innerHTML = top + '<p class="empty">불러오는 중…</p>'; return; }
-    var list = state.market.filter(function (l) { return !state.marketPos || l.position === state.marketPos; });
-    if (!list.length) {
-      view.innerHTML = top + '<div class="empty"><span>' + (state.market.length ? '이 포지션에는 판매 중인 선수가 없어요.' : '지금 판매 중인 선수가 없어요. 관리자가 선수를 등록하면 여기에 나와요.') + '</span></div>';
+  function renderShop() {
+    if (!state.me) {
+      view.innerHTML = '<div class="empty"><span>상점을 보려면 먼저 내 이름을 선택하세요.</span><button type="button" class="btn primary" data-act="open-picker">내 이름 선택</button></div>';
       return;
     }
-    view.innerHTML = top + list.map(function (l) {
-      var arm = state.buyConfirm === l.id, poor = cur != null && cur < l.price, btn;
-      if (!state.me) btn = '';
-      else if (poor) btn = '<button type="button" class="btn small" disabled>재화 부족</button>';
-      else btn = '<button type="button" class="btn small' + (arm ? ' danger' : ' primary') + '" data-act="mk-buy" data-id="' + esc(l.id) + '">' + (arm ? l.price + ' 재화로 구매 확정' : '구매') + '</button>';
-      return '<article class="card mk-card"><div class="mk-head"><span class="nm">' + esc(l.name) + '</span>' + posChip(l.position) + '<span class="chip">Lv ' + l.level + '</span><span class="mk-price">' + l.price + '</span></div>' +
-        traitHtml(l.trait, l.style) + (l.story ? '<p class="mk-story">' + esc(l.story) + '</p>' : '') +
-        statCompare(l.currentStats, l.potentialStats) + vsStarterHtml(l) +
-        '<div class="arow"><span class="muted grow" style="font-size:.78rem">현재 체력 ' + l.hpMax + ' · 레벨이 오를수록 잠재 능력치에 가까워져요</span>' + btn + '</div></article>';
-    }).join('');
+    if (state.me && !state.meInfo) loadMe().then(function () { if (parseHash().name === 'shop') drawShop(); });
+    drawShop();
+    loadShop().then(function () { if (parseHash().name === 'shop') drawShop(); });
   }
+
+  function shopCardHtml(s, cur) {
+    var a = s.athlete, arm = state.buyConfirm === s.slot, poor = cur != null && cur < s.price, btn;
+    if (s.bought) btn = '<button type="button" class="btn small" disabled>구매 완료</button>';
+    else if (poor) btn = '<button type="button" class="btn small" disabled>재화 부족</button>';
+    else btn = '<button type="button" class="btn small' + (arm ? ' danger' : ' primary') + '" data-act="shop-buy" data-slot="' + s.slot + '">' + (arm ? s.price + ' 재화로 구매 확정' : '구매') + '</button>';
+    return '<article class="card mk-card shop-card g-' + esc(s.grade) + (s.bought ? ' bought' : '') + '"><div class="mk-head">' + gradeBadge(s.grade) + '<span class="nm">' + esc(a.name) + '</span>' + posChip(a.position) + '<span class="chip">Lv ' + a.level + '</span><span class="mk-price">' + s.price + '</span></div>' +
+      (a.trait ? traitHtml(a.trait, a.style) : '<p class="mk-trait muted">특성 없음</p>' + traitHtml(null, a.style)) + (a.story ? '<p class="mk-story">' + esc(a.story) + '</p>' : '') +
+      statBars(a) + vsStarterHtml(a) +
+      '<div class="arow"><span class="muted grow" style="font-size:.78rem">체력 ' + a.hpMax + ' · 레벨이 오를수록 잠재 능력치에 가까워져요</span>' + (state.me ? btn : '') + '</div></article>';
+  }
+
+  function drawShop() {
+    if (!state.me) return renderShop();
+    var cur = myCurrency(), sh = state.shop;
+    if (!sh) { view.innerHTML = '<section class="card"><h2>상점</h2></section>' + (state.shopErr ? '<div class="empty"><span>' + esc(state.shopErr) + '</span></div>' : '<p class="empty">불러오는 중…</p>'); return; }
+    var armR = state.rerollConfirm, poorR = cur != null && cur < sh.rerollCost;
+    var top = '<section class="card"><div class="arow"><h2 class="grow">상점</h2>' + (cur != null ? '<span class="muted" style="font-size:.85rem">보유 재화</span><span class="money">' + cur + '</span>' : '') + '</div>' +
+      '<div class="arow shop-bar"><span class="grow">다음 초기화까지 <b class="cd" id="shop-cd">' + fmtCd(shopRemainingMs()) + '</b></span>' +
+      '<button type="button" class="btn small' + (armR ? ' danger' : '') + '" data-act="shop-reroll"' + (poorR ? ' disabled' : '') + '>' + (armR ? '한 번 더 눌러 새로고침 (' + sh.rerollCost + ' 재화)' : '새로고침 (' + sh.rerollCost + ' 재화)') + '</button></div>' +
+      '<p class="muted" style="font-size:.85rem">30분마다 목록이 바뀌어요. 산 선수는 <a href="#team">선수단</a>에서 포지션에 배치할 수 있어요.</p></section>';
+    view.innerHTML = top + '<div class="shop-grid">' + sh.slots.map(function (s) { return shopCardHtml(s, cur); }).join('') + '</div>';
+  }
+  // 카운트다운(1초마다 숫자만 바꾸고, 0이 되면 상점을 다시 불러와요)
+  setInterval(function () {
+    if (parseHash().name !== 'shop' || !state.shop || !state.me) return;
+    var left = shopRemainingMs(), el = $('#shop-cd');
+    if (el) el.textContent = fmtCd(left);
+    if (left <= 0 && !state.shopLoading && Date.now() - (state.shopLoadedAt || 0) > 2500) {
+      state.shopLoading = true;
+      loadShop().then(function () { state.shopLoading = false; if (parseHash().name === 'shop') { toast('상점이 새로 바뀌었어요.'); drawShop(); } });
+    }
+  }, 1000);
 
   /* ---------- 선수단 (덱 편집 방식) ---------- */
   // 위: 출전 덱 3칸(S·L·WS). 아래: 보유 선수 컬렉션(작은 카드 격자, 포지션 필터·정렬).
@@ -519,11 +567,11 @@
     return '<span class="pen-pips" aria-label="관통 ' + n + '단계">' + h + '</span>';
   }
   function miniStats(a) {
-    var s = a.currentStats || {};
-    var rows = [['방', s.defense], ['스', s.speed], ['공', s.attack]];
-    if (a.position === 'L') rows.push(['민', s.agility != null ? s.agility : 100]);
+    var s = a.currentStats || {}, bon = a.statBonus || {};
+    var rows = [['방', s.defense, bon.defense], ['스', s.speed, bon.speed], ['공', s.attack, bon.attack]];
+    if (a.position === 'L') rows.push(['민', s.agility != null ? s.agility : 100, bon.agility]);
     return '<span class="dk-stats">' + rows.map(function (r) {
-      return '<span><small>' + r[0] + '</small><b>' + r[1] + '</b></span>';
+      return '<span><small>' + r[0] + '</small><b' + (r[2] > 0 ? ' class="bonus" title="특성 보너스 +' + r[2] + '"' : '') + '>' + r[1] + '</b></span>';
     }).join('') + '<span><small>관</small>' + penPips(s.penetration || 0) + '</span></span>';
   }
   function lineupMap() { var lu = (state.meInfo && state.meInfo.me && state.meInfo.me.lineup) || {}, m = {}; ['S', 'L', 'WS'].forEach(function (p) { if (lu[p]) m[lu[p]] = p; }); return m; }
@@ -547,8 +595,8 @@
         '<span class="dk-pos">' + pos + '</span><span class="dk-empty">+<small>' + POS_NAME[pos] + ' 넣기</small></span></button>';
     }
     return '<button type="button" class="dk-slot p-' + pos + (on ? ' on' : '') + '" data-act="team-slot" data-pos="' + pos + '" aria-label="' + POS_NAME[pos] + ' ' + esc(a.name) + ', 눌러서 교체">' +
-      '<span class="dk-pos">' + pos + '</span><span class="dk-ovr">' + ovrOf(a) + '</span>' +
-      '<span class="dk-nm">' + esc(a.name) + '</span><span class="dk-lv">Lv ' + a.level + (a.trait ? ' · ' + esc(a.trait.label) : '') + '</span>' +
+      '<span class="dk-pos">' + pos + '</span><span class="dk-ovr">' + gradeBadge(a.grade) + ovrOf(a) + '</span>' +
+      '<span class="dk-nm">' + esc(a.name) + '</span><span class="dk-lv">Lv ' + a.level + (a.trait ? ' · ' + (STEP_CH[a.trait.step] || '') + esc(a.trait.label) : '') + '</span>' +
       '<span class="dk-swap">' + (on ? '교체할 선수를 고르세요' : '눌러서 교체') + '</span></button>';
   }
 
@@ -561,10 +609,10 @@
     }
     return '<div class="dk-card p-' + a.position + (isOn ? ' is-on' : '') + '">' +
       '<button type="button" class="dk-open" data-act="ath-open" data-id="' + esc(a.id) + '">' +
-      '<span class="dk-top"><span class="dk-pos">' + a.position + '</span><span class="dk-ovr">' + ovrOf(a) + diff + '</span></span>' +
+      '<span class="dk-top"><span class="dk-pos">' + a.position + '</span><span class="dk-ovr">' + gradeBadge(a.grade) + ovrOf(a) + diff + '</span></span>' +
       '<span class="dk-nm">' + esc(a.name) + '</span>' +
       '<span class="dk-lv">Lv ' + a.level + (isOn ? ' · <b>출전 중</b>' : '') + '</span>' +
-      (a.trait ? '<span class="dk-trait">' + esc(a.trait.label) + '</span>' : '') +
+      (a.trait ? '<span class="dk-trait">' + stepBadge(a.trait) + esc(a.trait.label) + '</span>' : '') +
       (a.style ? '<span class="dk-trait">' + esc(a.style.label) + '</span>' : '') +
       miniStats(a) + '</button>' +
       (swap ? '<button type="button" class="btn small primary dk-put" data-act="set-starter" data-id="' + esc(a.id) + '" data-pos="' + esc(a.position) + '">넣기</button>' : '') +
@@ -594,8 +642,9 @@
       '<p class="muted" style="font-size:.8rem;margin:0">' + (filled.length < 3 ? '빈 칸을 눌러 선수를 넣어 주세요. 세 칸이 다 차야 경기에 나갈 수 있어요.'
         : '칸을 누르면 그 포지션 선수만 보여요. "넣기"로 바로 교체돼요. 경기는 시작하는 순간의 덱으로 치러져요.') + '</p></section>';
 
-    var pos = state.teamPos || '', sort = state.teamSort || 'ovr';
+    var pos = state.teamPos || '', sort = state.teamSort || 'grade';
     var shown = list.filter(function (a) { return !pos || a.position === pos; }).sort(function (a, b) {
+      if (sort === 'grade') return ((GRADE_ORD[b.grade] || 0) - (GRADE_ORD[a.grade] || 0)) || (ovrOf(b) - ovrOf(a)) || (b.level - a.level);
       if (sort === 'name') return a.name.localeCompare(b.name, 'ko');
       if (sort === 'level') return (b.level - a.level) || (ovrOf(b) - ovrOf(a));
       if (sort === 'pos') return (POS_ORDER[a.position] - POS_ORDER[b.position]) || (ovrOf(b) - ovrOf(a));
@@ -605,14 +654,14 @@
     var tools = '<div class="dk-tools"><div class="mk-filter" role="tablist" aria-label="포지션">' + [['', '전체'], ['S', 'S'], ['L', 'L'], ['WS', 'WS']].map(function (f) {
         return '<button type="button" class="btn small' + (pos === f[0] ? ' on' : '') + '" data-act="team-filter" data-pos="' + f[0] + '">' + f[1] + ' <small>' + counts[f[0]] + '</small></button>';
       }).join('') + '</div>' +
-      '<label class="dk-sort"><span class="sr">정렬</span><select data-team-sort>' + [['ovr', '종합순'], ['level', '레벨순'], ['pos', '포지션순'], ['name', '이름순']].map(function (o) {
+      '<label class="dk-sort"><span class="sr">정렬</span><select data-team-sort>' + [['grade', '등급순'], ['ovr', '종합순'], ['level', '레벨순'], ['pos', '포지션순'], ['name', '이름순']].map(function (o) {
         return '<option value="' + o[0] + '"' + (sort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
       }).join('') + '</select></label></div>';
     var swapNote = pos && state.teamSwap ? '<p class="dk-note">' + POS_NAME[pos] + ' 교체 중 · 넣을 선수의 "넣기"를 누르세요 <button type="button" class="btn small" data-act="team-filter" data-pos="">그만두기</button></p>' : '';
     var starterForPos = pos ? byId[lineup[pos]] : null;
-    var coll = '<section class="card"><div class="arow"><h2 class="grow">보유 선수 ' + list.length + '명</h2><a class="btn small" href="#market">시장</a></div>' + tools + swapNote +
+    var coll = '<section class="card"><div class="arow"><h2 class="grow">보유 선수 ' + list.length + '명</h2><a class="btn small" href="#shop">상점</a></div>' + tools + swapNote +
       (shown.length ? '<div class="dk-grid">' + shown.map(function (a) { return collCardHtml(a, on[a.id], starterForPos); }).join('') + '</div>'
-        : '<div class="empty"><span>' + (list.length ? '이 포지션 선수가 없어요. 시장에서 영입해 보세요.' : '아직 보유한 선수가 없어요.') + '</span></div>') + '</section>';
+        : '<div class="empty"><span>' + (list.length ? '이 포지션 선수가 없어요. 상점에서 영입해 보세요.' : '아직 보유한 선수가 없어요.') + '</span></div>') + '</section>';
 
     view.innerHTML = deck + coll + tacticHtml(info);
     renderAthSheet();
@@ -641,14 +690,16 @@
     var starter = !on ? starterOf(a.position) : null;
     var cmp = starter ? '<p class="vs-line"><small>지금 주전 ' + esc(starter.name) + ' (종합 ' + ovrOf(starter) + ')보다</small><span class="' + (ovrOf(a) >= ovrOf(starter) ? 'up' : 'down') + '">종합 ' + signed(ovrOf(a) - ovrOf(starter)) + '</span></p>' : '';
     el.querySelector('.sheet-card').innerHTML =
-      '<div class="arow"><span class="dk-pos big p-' + a.position + '">' + a.position + '</span><h2 class="grow" style="margin:0">' + esc(a.name) + '</h2><span class="dk-ovr big">' + ovrOf(a) + '</span></div>' +
+      '<div class="arow"><span class="dk-pos big p-' + a.position + '">' + a.position + '</span>' + gradeBadge(a.grade) + '<h2 class="grow" style="margin:0">' + esc(a.name) + '</h2><span class="dk-ovr big">' + ovrOf(a) + '</span></div>' +
       '<div class="xp-row"><strong style="color:var(--fg)">Lv ' + a.level + '</strong><div class="bar" style="--f:' + f + '" role="img" aria-label="경험치 ' + a.exp + ' / ' + a.expToNext + '"></div><span>' + (a.maxLevel ? '최고 레벨' : a.exp + ' / ' + a.expToNext) + '</span></div>' +
       traitHtml(a.trait, a.style) + (a.story ? '<p class="mk-story">' + esc(a.story) + '</p>' : '') +
-      statCompare(a.currentStats, a.potentialStats) + cmp +
+      statBars(a) + statCompare(a.currentStats, a.potentialStats, a.statBonus) + cmp +
       '<div class="acts">' + (on ? '<span class="chip" style="background:var(--accent);color:var(--on-accent);line-height:2.2">' + POS_NAME[on] + ' 주전으로 출전 중</span>'
         : '<button type="button" class="btn primary" data-act="set-starter" data-id="' + esc(a.id) + '" data-pos="' + esc(a.position) + '">' + POS_NAME[a.position] + ' 주전으로 넣기</button>') +
       '<button type="button" class="btn" data-act="ath-close">닫기</button></div>' +
-      trainHtml(a, info.me.currency);
+      trainHtml(a, info.me.currency) +
+      '<div class="dk-release"><button type="button" class="btn danger-o" data-act="ath-release" data-id="' + esc(a.id) + '"' + (on ? ' disabled' : '') + '>방출 (+' + (a.releasePrice || 0) + ' 재화)</button>' +
+      '<small class="muted">' + (on ? '출전 덱에 들어 있는 선수는 방출할 수 없어요. 덱에서 먼저 빼 주세요.' : '방출하면 재화를 돌려받고 선수는 사라져요. 되돌릴 수 없어요.') + '</small></div>';
     el.hidden = false;
   }
 
@@ -715,10 +766,15 @@
   // 팀 전술 고르기(누르면 바로 저장, 다음 경기부터 적용)
   // 선수 특성(v8): 선수마다 하나씩 붙는 고유 특성. 이름과 효과 설명을 한 줄로 보여 줘요.
   // 윙스파이커 성격(v11)도 같은 모양으로 한 줄 더 보여 줘요.
-  function traitHtml(t, s) {
-    var line = function (kind, x) { return '<p class="mk-trait"><span class="chip" style="background:var(--accent);color:var(--on-accent)">' + kind + ' · ' + esc(x.label) + '</span> <span class="muted">' + esc(x.desc) + '</span></p>'; };
-    return (t ? line('특성', t) : '') + (s ? line('성격', s) : '');
+function traitHtml(t, s) {
+    var out = '';
+    if (t) {
+      out += '<p class="mk-trait">' + stepBadge(t) + '<span class="chip tr-name">' + esc(t.label) + '</span>' + (t.kind ? '<small class="tr-kind">' + esc(KIND_LABEL[t.kind] || t.kind) + '</small>' : '') + ' <span class="muted">' + esc(t.desc) + '</span></p>';
+    }
+    if (s) out += '<p class="mk-trait"><span class="chip">성격 · ' + esc(s.label) + '</span> <span class="muted">' + esc(s.desc) + '</span></p>';
+    return out;
   }
+  function stepBadge(t) { return t && t.step ? '<span class="step s' + t.step + '" title="' + t.step + '스텝">' + (STEP_CH[t.step] || t.step) + '</span>' : ''; }
 
   function tacticHtml(info) {
     var list = info.tactics || [], cur = (info.me && info.me.tactic) || 'balanced';
@@ -732,76 +788,85 @@
   }
 
   /* ---------- 관리자 ---------- */
-  function adminMarketHtml() {
-    var F = [['defense', '잠재 방어', 200], ['speed', '잠재 스피드', 200], ['attack', '잠재 공격', 200]];
-    var form = '<form class="mk-form" data-form="mk-add">' +
-      '<div class="two"><label class="field"><span>선수 이름</span><input type="text" name="name" maxlength="20" autocomplete="off"></label>' +
-      '<label class="field"><span>포지션</span><select name="position"><option value="S">S 세터</option><option value="L">L 리베로</option><option value="WS">WS 윙스파이커</option></select></label>' +
-      '<label class="field"><span>판매 가격</span><input type="number" name="price" min="0" step="1" value="300"></label></div>' +
-      '<label class="field"><span>선수 스토리 (2~3줄)</span><textarea name="story" maxlength="200"></textarea></label>' +
-      '<div class="two">' + F.map(function (f) { return '<label class="field"><span>' + f[1] + ' (0~200)</span><input type="number" name="' + f[0] + '" min="0" max="200" step="1" value="100"></label>'; }).join('') + '</div>' +
-      '<div class="two"><label class="field"><span>관통력 (0~4단계)</span><input type="number" name="penetration" min="0" max="4" step="1" value="0"></label>' +
-      '<label class="field"><span>시작 레벨 (1~30)</span><input type="number" name="level" min="1" max="30" step="1" value="1"></label></div>' +
-      '<div class="two"><label class="field"><span>잠재 민첩 (리베로 전용, 0~200 · 높을수록 반응이 빨라 빠른 스파이크도 받아요)</span><input type="number" name="agility" min="0" max="200" step="1" value="100"></label>' +
-      '<label class="field"><span>성격 (윙스파이커 전용)</span>' + styleSelect('wsStyle', '') + '</label></div>' +
-      '<div class="two"><label class="field"><span>특성 (포지션에 맞는 것만 고를 수 있어요)</span>' + traitSelect('traitKey', '', null) + '</label></div>' +
-      '<div><button type="submit" class="btn primary">시장에 등록</button></div></form>';
-    var ls = state.adminMarket;
-    var list = !ls ? '<p class="muted">불러오는 중…</p>' : !ls.length ? '<p class="muted">등록된 매물이 없어요.</p>' : '<ul class="alist">' + ls.map(function (l) {
-      var ps = l.potentialStats;
-      // 판매 완료: 구매자 표시 + 기록 삭제. 판매 중/중지: 전체 수정, 판매 상태, (중지일 때) 매물 삭제.
-      var editing = state.mkEdit === l.id;
-      var tail = l.status === 'sold'
-        ? '<span class="muted grow" style="font-size:.82rem">구매자: ' + esc(l.soldToName || '-') + (l.soldAt ? ' · ' + fmtTime(l.soldAt) : '') + '</span>' + mkCbtn('mk-del', l.id, '기록 삭제')
-        : '<button type="button" class="btn small' + (editing ? ' primary' : '') + '" data-act="mk-edit" data-id="' + esc(l.id) + '">' + (editing ? '수정 닫기' : '정보 수정') + '</button>' +
-          '<button type="button" class="btn small" data-act="mk-status" data-id="' + esc(l.id) + '" data-to="' + (l.status === 'on_sale' ? 'paused' : 'on_sale') + '">' + (l.status === 'on_sale' ? '판매 중지' : '판매 재개') + '</button>' +
-          (l.status === 'paused' ? mkCbtn('mk-del', l.id, '매물 삭제') : '');
-      if (editing) tail += mkEditForm(l);
-      return '<li class="' + (l.status === 'on_sale' ? '' : 'off') + '"><div class="arow"><strong class="grow">' + esc(l.name) + ' ' + posChip(l.position) + ' <span class="chip">Lv ' + l.level + '</span> <span class="chip">' + esc(l.statusLabel) + '</span></strong><span class="money" style="font-size:.95rem">' + l.price + '</span></div>' +
-        '<div class="muted" style="font-size:.78rem">잠재 방어 ' + ps.defense + ' · 스피드 ' + ps.speed + ' · 공격 ' + ps.attack + ' · 관통 ' + ps.penetration + '단계' + (l.trait ? ' · 특성 ' + esc(l.trait.label) : '') + (l.style ? ' · 성격 ' + esc(l.style.label) : '') + (l.position === 'L' ? ' · 민첩 ' + (ps.agility != null ? ps.agility : 100) : '') + '</div>' +
-        '<div class="arow">' + tail + '</div></li>';
-    }).join('') + '</ul>';
-    var soldN = (ls || []).filter(function (l) { return l.status === 'sold'; }).length;
-    var head = '<div class="arow"><h2 class="grow">시장 매물 · 판매 현황</h2>' + (soldN ? mkCbtn('mk-clear-sold', 'all', '판매 완료 기록 ' + soldN + '개 모두 삭제') : '') + '</div>' +
-      '<p class="muted" style="font-size:.8rem">판매 완료 기록을 지워도 구매자가 산 선수는 그대로 남아요. 판매 중인 매물은 판매를 중지해야 지울 수 있어요.</p>';
-    return '<section class="card"><h2>선수 시장 등록</h2>' + form + '</section><section class="card">' + head + list + '</section>';
+function loadTraits() {
+    if (state.traits) return Promise.resolve();
+    return api('/api/traits').then(function (r) { state.traits = r.traits || []; }).catch(function () { state.traits = state.traits || []; });
   }
-  // 두 번 눌러 확정하는 버튼(매물 삭제용)
+  // S급 캐릭터는 포지션에 맞는 3~4스텝 특성만 가질 수 있어요.
+  function legendTraitOpts(pos, cur) {
+    var list = (state.traits || []).filter(function (t) { return (t.step === 3 || t.step === 4) && (t.pos || []).indexOf(pos) >= 0; });
+    return '<option value="">특성을 고르세요</option>' + list.map(function (t) {
+      return '<option value="' + esc(t.key) + '"' + (t.key === cur ? ' selected' : '') + '>' + STEP_CH[t.step] + ' ' + esc(t.label) + ' · ' + esc(KIND_LABEL[t.kind] || t.kind) + '</option>';
+    }).join('');
+  }
+  function syncLegendForm(f) {
+    var pos = f.querySelector('[name="position"]').value, ts = f.querySelector('[name="traitKey"]');
+    var cur = ts.value; ts.innerHTML = legendTraitOpts(pos, cur);
+    f.querySelector('[name="agility"]').disabled = pos !== 'L';
+    f.querySelector('[name="wsStyle"]').disabled = pos !== 'WS';
+  }
+  function legendBody(f) {
+    var val = function (n) { return f.querySelector('[name="' + n + '"]').value; };
+    var num = function (n) { var x = val(n); return x === '' ? null : Number(x); };
+    var pos = val('position');
+    var ps = { defense: num('defense'), speed: num('speed'), attack: num('attack'), penetration: num('penetration') };
+    if (pos === 'L') ps.agility = num('agility');
+    return { name: val('name'), story: val('story'), position: pos, potentialStats: ps, traitKey: val('traitKey'), wsStyle: pos === 'WS' ? (val('wsStyle') || null) : null, price: val('price') === '' ? null : Number(val('price')) };
+  }
+  function legendForm(kind, l) {
+    var ps = (l && l.potentialStats) || {}, pos = l ? l.position : 'S';
+    var nf = function (name, label, v, min, max, dis) { return '<label class="field"><span>' + label + ' (' + min + '~' + max + ')</span><input type="number" name="' + name + '" min="' + min + '" max="' + max + '" step="1" value="' + (v != null ? v : '') + '"' + (dis ? ' disabled' : '') + '></label>'; };
+    return '<form class="mk-form' + (l ? ' mk-edit' : '') + '" data-form="' + kind + '" data-legend="1"' + (l ? ' data-id="' + esc(l.id) + '"' : '') + '>' +
+      '<div class="two"><label class="field"><span>캐릭터 이름</span><input type="text" name="name" maxlength="20" autocomplete="off" value="' + esc(l ? l.name : '') + '"></label>' +
+      '<label class="field"><span>포지션</span><select name="position">' + [['S', 'S 세터'], ['L', 'L 리베로'], ['WS', 'WS 윙스파이커']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === pos ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field"><span>가격 (비우면 자동)</span><input type="number" name="price" min="0" step="1" placeholder="자동" value="' + (l && l.price != null ? l.price : '') + '"></label></div>' +
+      '<label class="field"><span>스토리 (2~3줄)</span><textarea name="story" maxlength="200">' + esc(l ? l.story || '' : '') + '</textarea></label>' +
+      '<div class="two">' + nf('defense', '잠재 방어', ps.defense != null ? ps.defense : 150, 0, 200) + nf('speed', '잠재 스피드', ps.speed != null ? ps.speed : 150, 0, 200) + nf('attack', '잠재 공격', ps.attack != null ? ps.attack : 150, 0, 200) + '</div>' +
+      '<div class="two">' + nf('penetration', '관통력', ps.penetration != null ? ps.penetration : 2, 0, 4) + nf('agility', '잠재 민첩 (리베로)', ps.agility != null ? ps.agility : 150, 0, 200, pos !== 'L') +
+      '<label class="field"><span>성격 (윙스파이커)</span>' + styleSelect('wsStyle', l && l.wsStyle ? l.wsStyle : '').replace('<select', '<select' + (pos !== 'WS' ? ' disabled' : '')) + '</label></div>' +
+      '<label class="field"><span>특성 (3·4스텝, 포지션에 맞는 것만)</span><select name="traitKey">' + legendTraitOpts(pos, l ? l.traitKey : '') + '</select></label>' +
+      '<div class="arow"><button type="submit" class="btn primary small">' + (l ? '수정 저장' : 'S급 풀에 등록') + '</button>' + (l ? '<button type="button" class="btn small" data-act="lg-edit" data-id="' + esc(l.id) + '">취소</button>' : '') + '</div></form>';
+  }
+  function adminLegendsHtml() {
+    var ls = state.legends;
+    var list = !ls ? '<p class="muted">불러오는 중…</p>' : !ls.length ? '<p class="muted">등록된 캐릭터가 없어요.</p>' : '<ul class="alist">' + ls.map(function (l) {
+      var ps = l.potentialStats || {}, editing = state.legendEdit === l.id;
+      return '<li class="' + (l.active ? '' : 'off') + '"><div class="arow"><strong class="grow">' + gradeBadge(l.grade || 'S') + ' ' + esc(l.name) + ' ' + posChip(l.position) + (l.active ? '' : ' <span class="chip">비활성</span>') + '</strong>' +
+        '<span class="money" style="font-size:.95rem">' + (l.price != null ? l.price : '자동') + '</span></div>' +
+        '<div class="muted" style="font-size:.78rem">잠재 방어 ' + ps.defense + ' · 스피드 ' + ps.speed + ' · 공격 ' + ps.attack + ' · 관통 ' + ps.penetration + '단계' + (l.position === 'L' ? ' · 민첩 ' + (ps.agility != null ? ps.agility : 100) : '') + (l.wsStyle ? ' · 성격 ' + esc(l.wsStyle) : '') + '</div>' +
+        (l.trait ? traitHtml(l.trait) : '<p class="muted" style="font-size:.78rem;margin:0">특성: ' + esc(l.traitKey || '-') + '</p>') +
+        (l.warning ? '<p class="lg-warn">' + esc(l.warning) + '</p>' : '') +
+        '<div class="arow"><button type="button" class="btn small' + (editing ? ' primary' : '') + '" data-act="lg-edit" data-id="' + esc(l.id) + '">' + (editing ? '수정 닫기' : '수정') + '</button>' +
+        '<button type="button" class="btn small" data-act="lg-toggle" data-id="' + esc(l.id) + '" data-to="' + (l.active ? '0' : '1') + '">' + (l.active ? '비활성화' : '활성화') + '</button>' +
+        mkCbtn('lg-del', l.id, '삭제') + '</div>' + (editing ? legendForm('lg-edit', l) : '') + '</li>';
+    }).join('') + '</ul>';
+    var legacy = state.adminMarket;
+    var legacyHtml = '<details class="fold"><summary>예전 시장 매물 ' + (legacy ? legacy.length + '개 ' : '') + '(읽기 전용)</summary>' +
+      (!legacy ? '<p class="muted">불러오는 중…</p>' : !legacy.length ? '<p class="muted">남은 매물이 없어요.</p>' : '<ul class="alist">' + legacy.map(function (l) {
+        var ps = l.potentialStats || {};
+        return '<li><div class="arow"><strong class="grow">' + esc(l.name) + ' ' + posChip(l.position) + ' <span class="chip">Lv ' + l.level + '</span> <span class="chip">' + esc(l.statusLabel || l.status) + '</span></strong><span class="money" style="font-size:.95rem">' + l.price + '</span></div>' +
+          '<div class="muted" style="font-size:.78rem">잠재 방어 ' + ps.defense + ' · 스피드 ' + ps.speed + ' · 공격 ' + ps.attack + ' · 관통 ' + ps.penetration + '단계' + (l.soldToName ? ' · 구매자 ' + esc(l.soldToName) : '') + '</div></li>';
+      }).join('') + '</ul>') + '</details>';
+    return '<section class="card"><h2>S급 캐릭터 풀</h2><p class="muted" style="font-size:.8rem">상점에서 S급 슬롯이 나올 때 이 목록에서 뽑혀요. 활성 상태인 캐릭터만 나와요.</p>' + list + '</section>' +
+      '<section class="card"><h2>S급 캐릭터 추가</h2>' + legendForm('lg-add', null) + '</section>' +
+      '<section class="card">' + legacyHtml + '</section>';
+  }
+  // 두 번 눌러 확정하는 버튼(삭제용)
   function mkCbtn(act, id, label) {
     var on = isConfirmed(act, id);
     return '<button type="button" class="btn small' + (on ? ' danger' : '') + '" data-act="' + act + '" data-id="' + esc(id) + '">' + (on ? '한 번 더 눌러 확정' : label) + '</button>';
   }
-  // 매물 전체 수정 폼(이름·포지션·가격·레벨·스토리·잠재 능력치·관통·민첩·성격·특성)
-  function mkEditForm(l) {
-    var ps = l.potentialStats || {};
-    var nf = function (name, label, v, min, max) { return '<label class="field"><span>' + label + ' (' + min + '~' + max + ')</span><input type="number" name="' + name + '" min="' + min + '" max="' + max + '" step="1" value="' + (v != null ? v : '') + '"></label>'; };
-    return '<form class="mk-form mk-edit" data-form="mk-edit" data-id="' + esc(l.id) + '" style="flex-basis:100%;width:100%;margin-top:8px;padding:10px;border:1px solid var(--line, rgba(127,127,127,.3));border-radius:10px">' +
-      '<div class="two"><label class="field"><span>선수 이름</span><input type="text" name="name" maxlength="20" value="' + esc(l.name) + '"></label>' +
-      '<label class="field"><span>포지션</span><select name="position">' + [['S', 'S 세터'], ['L', 'L 리베로'], ['WS', 'WS 윙스파이커']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === l.position ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
-      nf('price', '판매 가격', l.price, 0, 99999) + nf('level', '레벨', l.level, 1, 30) + '</div>' +
-      '<label class="field"><span>선수 스토리</span><textarea name="story" maxlength="200">' + esc(l.story || '') + '</textarea></label>' +
-      '<div class="two">' + nf('defense', '잠재 방어', ps.defense, 0, 200) + nf('speed', '잠재 스피드', ps.speed, 0, 200) + nf('attack', '잠재 공격', ps.attack, 0, 200) +
-      nf('penetration', '관통력', ps.penetration, 0, 4) + nf('agility', '잠재 민첩(리베로 전용)', ps.agility != null ? ps.agility : 100, 0, 200) + '</div>' +
-      '<div class="two"><label class="field"><span>성격 (윙스파이커 전용)</span>' + styleSelect('wsStyle', l.wsStyle || '') + '</label>' +
-      '<label class="field"><span>특성 (포지션에 맞아야 해요)</span>' + traitSelect('traitKey', l.traitKey || '', null) + '</label></div>' +
-      '<div class="arow"><button type="submit" class="btn primary small">수정 저장</button><button type="button" class="btn small" data-act="mk-edit" data-id="' + esc(l.id) + '">취소</button></div></form>';
-  }
-  // 윙스파이커 성격 고르기(v11). id가 있으면 매물 목록에서 바로 바꾸는 select예요.
+  // 윙스파이커 성격 고르기(v11)
   var WS_STYLES = [['', '자동 (선수마다 정해짐)'], ['power', '파워 히터 · 오픈 90 / 속공 10'], ['allround', '올라운더 · 오픈 60 / 속공 40'], ['tempo', '템포 스트라이커 · 오픈 30 / 속공 70']];
-  function styleSelect(name, cur, id) {
-    return '<select' + (name ? ' name="' + name + '"' : '') + (id ? ' data-act="mk-style" data-id="' + esc(id) + '" aria-label="윙스파이커 성격"' : '') + '>' +
+  function styleSelect(name, cur) {
+    return '<select' + (name ? ' name="' + name + '"' : '') + '>' +
       WS_STYLES.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>';
   }
-  // 선수 특성 고르기(v12, 서버 balance.traits와 같은 목록). l(매물)이 있으면 그 포지션에 맞는 특성만, 목록에서 바로 바꾸는 select예요.
-  var TRAITS = [['clutch', '클러치', 'L/WS'], ['iron', '강철 체력', 'L'], ['quickstep', '순발력', 'L'], ['wall', '철벽', 'S'], ['playmaker', '플레이메이커', 'S'], ['trickster', '트릭스터', 'S'], ['digger', '디그 장인', 'L'], ['server', '서브 마스터', 'WS'], ['cannon', '캐논 스파이크', 'WS'], ['precision', '정밀 토스', 'S'], ['stamina', '지구력', 'L'], ['anchor', '회복의 달인', 'L'], ['blaster', '파괴자', 'WS'], ['sniper', '스나이퍼', 'WS'], ['safehands', '안정감', 'L']];
-  function traitSelect(name, cur, l) {
-    var opts = TRAITS.filter(function (t) { return !l || t[2].split('/').indexOf(l.position) >= 0; });
-    return '<select' + (name ? ' name="' + name + '"' : '') + (l ? ' data-act="mk-trait" data-id="' + esc(l.id) + '" aria-label="선수 특성"' : '') + '>' +
-      '<option value="">' + (l ? '특성 자동' : '자동 (선수마다 정해짐)') + '</option>' +
-      opts.map(function (t) { return '<option value="' + t[0] + '"' + (t[0] === cur ? ' selected' : '') + '>' + t[1] + (l ? '' : ' (' + t[2] + ')') + '</option>'; }).join('') + '</select>';
-  }
   function loadAdminMarket() {
-    return api('/api/admin/market', { admin: true }).then(function (r) { state.adminMarket = r.listings; if (parseHash().name === 'admin' && state.overview) renderAdmin(); }).catch(handleErr);
+    return api('/api/admin/market', { admin: true }).then(function (r) { state.adminMarket = r.listings; if (parseHash().name === 'admin' && state.overview) renderAdmin(); }).catch(function () { state.adminMarket = []; });
+  }
+  function loadLegends() {
+    return api('/api/admin/legends', { admin: true }).then(function (r) { state.legends = r.legends; if (parseHash().name === 'admin' && state.overview) renderAdmin(); }).catch(handleErr);
   }
   function pinPanel() {
     if (!state.issuedPins || !state.issuedPins.length) return '';
@@ -881,11 +946,12 @@
       '<section class="card"><div class="arow"><h2 class="grow">선수 등록</h2><button type="button" class="btn small" data-act="admin-logout">로그아웃</button></div>' +
       '<form class="row-form" data-form="add-player"><input type="text" id="new-name" maxlength="12" placeholder="이름 (12자까지)" aria-label="새 선수 이름" autocomplete="off"><button type="submit" class="btn primary">등록</button></form></section>' +
       '<section class="card"><div class="arow"><h2 class="grow">선수 관리 (' + o.players.length + '명)</h2>' + cbtn('issue-pins-all', 'all', '선수 전원 임시 PIN 일괄 발급') + '</div>' + players + '</section>' +
-      adminMarketHtml() +
+      adminLegendsHtml() +
       '<section class="card"><h2>진행 중인 경기</h2>' + open + '</section>' +
       '<section class="card"><h2>최근 끝난 경기 (정정)</h2>' + done + '</section>';
   }
   function loadOverview() {
+    loadTraits().then(function () { return loadLegends(); });
     loadAdminMarket();
     return api('/api/admin/overview', { admin: true }).then(function (o) { state.overview = o; if (parseHash().name === 'admin') renderAdmin(); }).catch(handleErr);
   }
@@ -936,8 +1002,8 @@
       var pen = s.penetration || 0, pips = '';
       for (var k = 1; k <= 4; k++) pips += '<i class="' + (k <= pen ? 'on' : '') + '"></i>';
       bars += '<span class="st-l">관통</span><span class="st-pips">' + pips + '</span><span class="st-v">' + pen + '단계</span>';
-      return '<span class="ath-tip" role="tooltip"><b>' + esc(info && info.name ? info.name : POS_FULL[p.pos] || p.pos) + '</b>' +
-        '<span class="muted">' + esc(POS_FULL[p.pos] || p.pos) + (info && info.level ? ' · Lv ' + info.level : '') + (p.trait ? ' · ' + esc(p.trait.label) : '') + (p.style ? ' · ' + esc(p.style.label) : '') + '</span>' +
+      return '<span class="ath-tip" role="tooltip"><b>' + (info && info.grade ? gradeBadge(info.grade) + ' ' : '') + esc(info && info.name ? info.name : POS_FULL[p.pos] || p.pos) + '</b>' +
+        '<span class="muted">' + esc(POS_FULL[p.pos] || p.pos) + (info && info.level ? ' · Lv ' + info.level : '') + (p.trait ? ' · ' + (STEP_CH[p.trait.step] || '') + esc(p.trait.label) : '') + (p.style ? ' · ' + esc(p.style.label) : '') + '</span>' +
         '<span class="ath-stats">' + bars + '</span></span>';
     }
     function hudTeam(ti) {
@@ -1253,22 +1319,39 @@
     if (act === 'picker-back') { state.picker = { step: 'list', player: null, err: '', force: false }; renderPicker(); return; }
     if (act === 'open-change-pin') { state.picker = { step: 'changepin', player: null, err: '', force: false }; renderPicker(); return; }
     if (act === 'retry') { loadState().then(render); return; }
-    if (act === 'mk-filter') { state.marketPos = b.dataset.pos || ''; state.buyConfirm = null; drawMarket(); return; }
-    if (act === 'mk-buy') {
-      // 두 번 눌러 구매(실수 방지). 4초 안에 다시 누르지 않으면 원래대로.
-      if (state.buyConfirm !== id) {
-        state.buyConfirm = id; drawMarket();
+if (act === 'shop-buy' || act === 'shop-reroll') {
+      var isBuy = act === 'shop-buy', slotN = Number(b.dataset.slot);
+      if (!state.shop) return;
+      // 두 번 눌러 실행(실수 방지). 4초 안에 다시 누르지 않으면 원래대로.
+      if (isBuy ? state.buyConfirm !== slotN : !state.rerollConfirm) {
+        if (isBuy) { state.buyConfirm = slotN; state.rerollConfirm = false; } else { state.rerollConfirm = true; state.buyConfirm = null; }
+        drawShop();
         clearTimeout(state.confirmTimer);
-        state.confirmTimer = setTimeout(function () { state.buyConfirm = null; if (parseHash().name === 'market') drawMarket(); }, 4000);
+        state.confirmTimer = setTimeout(function () { state.buyConfirm = null; state.rerollConfirm = false; if (parseHash().name === 'shop') drawShop(); }, 4000);
         return;
       }
-      state.buyConfirm = null; b.disabled = true;
-      api('/api/market/' + encodeURIComponent(id) + '/buy', { method: 'POST' }).then(function (r) {
-        toast(r.athlete.name + ' 선수를 영입했어요! 선수단에서 배치하세요.');
-        if (state.meInfo) state.meInfo.me.currency = r.currency;
-        state.meInfo = null;
-        return Promise.all([loadMe(), loadMarket()]);
-      }).catch(function (err) { handleErr(err); return loadMarket(); }).then(function () { if (parseHash().name === 'market') drawMarket(); });
+      state.buyConfirm = null; state.rerollConfirm = false; b.disabled = true;
+      var sbody = isBuy ? { slot: slotN, window: state.shop.window, rerolls: state.shop.rerolls } : { window: state.shop.window, rerolls: state.shop.rerolls };
+      api(isBuy ? '/api/shop/buy' : '/api/shop/reroll', { method: 'POST', body: sbody }).then(function (r) {
+        toast(isBuy ? r.athlete.name + ' 선수를 영입했어요! 선수단에서 배치하세요.' : '상점을 새로 고쳤어요.');
+        if (state.meInfo && state.meInfo.me && typeof r.currency === 'number') state.meInfo.me.currency = r.currency;
+        setShop(r.shop);
+        if (isBuy) { state.meInfo = null; return loadMe(); }
+      }).catch(function (err) {
+        if (err && err.code === 'shop_changed') toast('상점이 바뀌었어요. 새로 불러왔어요.'); else handleErr(err);
+        return loadShop();
+      }).then(function () { if (parseHash().name === 'shop') drawShop(); });
+      return;
+    }
+    if (act === 'ath-release') {
+      var ra = ((state.meInfo && state.meInfo.athletes) || []).filter(function (x) { return x.id === id; })[0];
+      if (!ra) return;
+      if (!window.confirm(ra.name + ' 선수를 방출할까요?\n' + ra.releasePrice + ' 재화를 돌려받고, 선수는 사라져요. 되돌릴 수 없어요.')) return;
+      b.disabled = true;
+      api('/api/me/athletes/' + encodeURIComponent(id) + '/release', { method: 'POST' }).then(function (r) {
+        toast(ra.name + ' 선수를 방출했어요. +' + r.refund + ' 재화');
+        state.teamDetail = null; state.meInfo = null; return loadMe();
+      }).catch(handleErr).then(function () { if (parseHash().name === 'team') renderTeam(); });
       return;
     }
     if (act === 'train') {
@@ -1326,20 +1409,16 @@
       }).catch(handleErr);
       return;
     }
-    if (act === 'mk-edit') { state.mkEdit = state.mkEdit === id ? null : id; renderAdmin(); return; }
-    if (act === 'mk-del' || act === 'mk-clear-sold') {
-      // 두 번 눌러 삭제(실수 방지)
+if (act === 'lg-edit') { state.legendEdit = state.legendEdit === id ? null : id; renderAdmin(); return; }
+    if (act === 'lg-del') {
       if (!isConfirmed(act, id)) return armConfirm(act, id);
       state.confirm = null;
-      (act === 'mk-del'
-        ? api('/api/admin/market/' + encodeURIComponent(id), { method: 'DELETE', admin: true }).then(function () { toast('매물 정보를 지웠어요.'); })
-        : api('/api/admin/market/clear-sold', { method: 'POST', admin: true, body: {} }).then(function (r) { toast('판매 완료 기록 ' + r.removed + '개를 지웠어요.'); })
-      ).then(function () { return loadAdminMarket(); }).catch(handleErr);
+      api('/api/admin/legends/' + encodeURIComponent(id), { method: 'DELETE', admin: true }).then(function () { toast('캐릭터를 지웠어요. 이미 판매된 선수는 그대로 남아요.'); return loadLegends(); }).catch(handleErr);
       return;
     }
-    if (act === 'mk-status') {
-      api('/api/admin/market/' + encodeURIComponent(id), { method: 'PATCH', admin: true, body: { status: b.dataset.to } }).then(function () {
-        toast(b.dataset.to === 'paused' ? '판매를 중지했어요.' : '판매를 다시 시작했어요.'); return loadAdminMarket();
+    if (act === 'lg-toggle') {
+      api('/api/admin/legends/' + encodeURIComponent(id), { method: 'PATCH', admin: true, body: { active: b.dataset.to === '1' } }).then(function () {
+        toast(b.dataset.to === '1' ? '상점 후보에 다시 넣었어요.' : '상점 후보에서 뺐어요.'); return loadLegends();
       }).catch(handleErr);
       return;
     }
@@ -1500,18 +1579,11 @@
       api('/api/admin/players/' + encodeURIComponent(f.dataset.id), { method: 'PATCH', admin: true, body: { roster: roster } }).then(function () {
         toast('능력치를 저장했어요. 다음 경기부터 적용돼요.'); state.overview = null; return loadOverview();
       }).catch(handleErr);
-    } else if (kind === 'mk-add') {
-      var val = function (n) { return f.querySelector('[name="' + n + '"]').value; };
-      var num = function (n) { var x = val(n); return x === '' ? null : Number(x); };
-      api('/api/admin/market', { method: 'POST', admin: true, body: {
-        name: val('name'), story: val('story'), position: val('position'), price: num('price'), level: num('level'),
-        potentialStats: { defense: num('defense'), speed: num('speed'), attack: num('attack'), penetration: num('penetration'), agility: val('position') === 'L' ? num('agility') : null },
-        wsStyle: val('position') === 'WS' ? val('wsStyle') : undefined,
-        traitKey: val('traitKey') || undefined
-      } }).then(function (r) {
-        toast(r.listing.name + ' 선수를 시장에 등록했어요.');
+} else if (kind === 'lg-add') {
+      api('/api/admin/legends', { method: 'POST', admin: true, body: legendBody(f) }).then(function (r) {
+        toast(r.warning ? '등록했어요. ' + r.warning : (r.legend.name + ' 캐릭터를 S급 풀에 등록했어요.'));
         f.querySelector('[name="name"]').value = ''; f.querySelector('[name="story"]').value = '';
-        return loadAdminMarket();
+        return loadLegends();
       }).catch(handleErr);
     } else if (kind === 'currency') {
       var ins = f.querySelectorAll('input'), amt = ins[0].value === '' ? NaN : Number(ins[0].value);
@@ -1523,22 +1595,9 @@
         det.open = true;
         return api('/api/admin/players/' + encodeURIComponent(pid) + '/transactions', { admin: true }).then(function (t) { det.txs = t.transactions; });
       }).then(function () { return loadOverview(); }).catch(handleErr);
-    } else if (kind === 'mk-edit') {
-      var ev = function (n) { return f.querySelector('[name="' + n + '"]').value; };
-      var en = function (n) { var x = ev(n); return x === '' ? null : Number(x); };
-      var epos = ev('position');
-      api('/api/admin/market/' + encodeURIComponent(f.dataset.id), { method: 'PATCH', admin: true, body: {
-        name: ev('name'), story: ev('story'), position: epos, price: en('price'), level: en('level'),
-        potentialStats: { defense: en('defense'), speed: en('speed'), attack: en('attack'), penetration: en('penetration'), agility: epos === 'L' ? en('agility') : null },
-        wsStyle: epos === 'WS' ? (ev('wsStyle') || 'auto') : 'auto',
-        traitKey: ev('traitKey') || 'auto'
-      } }).then(function (r) {
-        toast(r.listing.name + ' 선수 정보를 수정했어요.'); state.mkEdit = null; return loadAdminMarket();
-      }).catch(handleErr);
-    } else if (kind === 'mk-price') {
-      var pv = f.querySelector('input').value;
-      api('/api/admin/market/' + encodeURIComponent(f.dataset.id), { method: 'PATCH', admin: true, body: { price: pv === '' ? null : Number(pv) } }).then(function () {
-        toast('가격을 바꿨어요.'); return loadAdminMarket();
+} else if (kind === 'lg-edit') {
+      api('/api/admin/legends/' + encodeURIComponent(f.dataset.id), { method: 'PATCH', admin: true, body: legendBody(f) }).then(function (r) {
+        toast(r.warning ? '수정했어요. ' + r.warning : (r.legend.name + ' 정보를 수정했어요.')); state.legendEdit = null; return loadLegends();
       }).catch(handleErr);
     } else if (kind === 'rename') {
       var nm = f.querySelector('input').value;
@@ -1569,18 +1628,8 @@
     if (e.target.id === 'psel') location.hash = e.target.value ? '#player=' + encodeURIComponent(e.target.value) : '#player';
     if (e.target.dataset && e.target.dataset.lineup) saveLineup(lineupFromSelects(), e.target.dataset.lineup);
     if (e.target.hasAttribute && e.target.hasAttribute('data-team-sort')) { state.teamSort = e.target.value; renderTeam(); }
-    // 관리자: 매물 윙스파이커 성격 바꾸기(v11)
-    // 관리자: 매물 특성 바꾸기(v12)
-    if (e.target.dataset && e.target.dataset.act === 'mk-trait') {
-      api('/api/admin/market/' + encodeURIComponent(e.target.dataset.id), { method: 'PATCH', admin: true, body: { traitKey: e.target.value || 'auto' } }).then(function () {
-        toast('특성을 바꿨어요.'); return loadAdminMarket();
-      }).catch(handleErr);
-    }
-    if (e.target.dataset && e.target.dataset.act === 'mk-style') {
-      api('/api/admin/market/' + encodeURIComponent(e.target.dataset.id), { method: 'PATCH', admin: true, body: { wsStyle: e.target.value || 'auto' } }).then(function () {
-        toast('성격을 바꿨어요.'); return loadAdminMarket();
-      }).catch(handleErr);
-    }
+    // 관리자: S급 캐릭터 폼에서 포지션을 바꾸면 그 포지션에 맞는 특성·민첩·성격 칸만 켜요.
+    if (e.target.name === 'position' && e.target.closest && e.target.closest('form[data-legend]')) syncLegendForm(e.target.closest('form'));
   });
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && !$('#picker').hidden && !pickerLocked()) $('#picker').hidden = true;
@@ -1620,6 +1669,7 @@
 
   /* ---------- 시작 ---------- */
   render();
+  loadTraits();
   loadState().then(function () {
     render();
     if (state.me) loadMe().then(function () { if (parseHash().name === 'match') render(); });

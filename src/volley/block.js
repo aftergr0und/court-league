@@ -17,6 +17,7 @@ function lerp(a, b, f) { return a + (b - a) * f; }
 function tryBlock(ctx, defTeam, shot) {
   const cfg = ctx.cfg, B = cfg.block, g = cfg.gravity;
   if (!B || shot.kind !== 'spike' || shot.fault) return null;
+  if (shot.blockMul === 0) return null; // 제로 템포: 블로킹 시도 자체를 못 해요
   const blocker = findRole(ctx, defTeam, B.role || 'canSet');
   if (!blocker) return null;
   const netX = cfg.court.netX, seg = shot.seg;
@@ -34,6 +35,7 @@ function tryBlock(ctx, defTeam, shot) {
   if (shot.quick) chance *= B.quickMul; // 속공은 따라 뛰기 어려워요
   if (shot.typeKey === 'spike_strong') chance *= B.strongMul;
   chance *= traitOf(ctx, blocker, 'blockMul') || 1; // 특성: 철벽
+  if (shot.blockMul != null) chance *= shot.blockMul; // 스카이 스파이크 등 이번 공만 블로킹이 어려워져요
   if (!ctx.rng.chance(chance)) return null;
   // 손에 닿았을 때 결과
   const stuff = lerp(B.stuff[0], B.stuff[1], fs('defense'));
@@ -70,6 +72,7 @@ function applyBlock(ctx, defTeam, attTeam, shot, blk) {
     shot: Object.assign({}, shot, {
       kind: 'block', typeKey: 'free', seg, tMs: seg.t0, fault: null, flightMs: flight.tauMs, landingX: flight.landingX,
       launchSpeed: Math.hypot(seg.vx, seg.vy), dmg, dmgBonus: 0, penetration: 0, quick: false, float: false, blocked: true,
+      skill: null, skillBy: null, blockMul: null, oppReceivePenalty: 0,
     }),
   };
 }

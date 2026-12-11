@@ -7,6 +7,7 @@ const phys = require('./physics');
 const penetration = require('./penetration');
 const stamina = require('./stamina');
 const { DIR, depthX, findRole, findAll, whoGa, who, traitOf, isClutch } = require('./ctx');
+const skills = require('./skills');
 const { planMove, commitMove } = require('./movement');
 
 function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
@@ -20,8 +21,8 @@ function agilityF(ctx, p) {
   return a == null ? null : clamp(a / ctx.cfg.stats.max, 0, 1);
 }
 // 반응 시간(ms): 역할 기본값 × 민첩성 배율(민첩성 100이면 1배)
-function reactionOf(ctx, p) {
-  const base = ctx.cfg.roles[p.pos].reactionMs * (traitOf(ctx, p, 'reactMul') || 1), f = agilityF(ctx, p), A = ctx.cfg.agility; // 특성: 순발력
+function reactionOf(ctx, p, t) {
+  const base = ctx.cfg.roles[p.pos].reactionMs * (traitOf(ctx, p, 'reactMul') || 1) * (skills.buff(ctx, p, 'buffReactMul', t) || 1), f = agilityF(ctx, p), A = ctx.cfg.agility; // 특성: 순발력, 최후의 저항(버프 중)
   return f == null || !A ? base : base * lerp(A.reactMul[0], A.reactMul[1], f);
 }
 // 빠른 공 감점 배율: 민첩할수록 빠른 스파이크에도 덜 흔들립니다(민첩성 100이면 1배).
@@ -35,7 +36,7 @@ function chooseReceiver(ctx, defTeam, contactX, fromMs, contactMs) {
   let best = null;
   for (const p of findAll(ctx, defTeam, 'canReceive')) {
     const role = ctx.cfg.roles[p.pos];
-    const plan = planMove(p, contactX, fromMs, reactionOf(ctx, p));
+    const plan = planMove(p, contactX, fromMs, reactionOf(ctx, p, fromMs));
     if (plan.arriveMs > contactMs) continue; // 도달 불가
     const score = plan.arriveMs - role.receive.priorityMs;
     if (!best || score < best.score) best = { p, plan, score };
@@ -78,6 +79,7 @@ function probabilities(ctx, p, margin, speedNorm, fatigue, opts = {}) {
   if (isClutch(ctx, p)) FP.success -= traitOf(ctx, p, 'receiveBonus') || 0;
   FP.perfect -= traitOf(ctx, p, 'perfectBonus') || 0;
   FP.success -= traitOf(ctx, p, 'receiveAll') || 0; // 특성: 안정감
+  FP.success -= skills.buff(ctx, p, 'buffReceiveBonus', opts.t) || 0; // 특성: 최후의 저항(버프 중)
   FP.success += opts.atkPenalty || 0; // 특성: 스나이퍼·정밀 토스·플레이메이커(공격하는 팀)
   const tb = ctx.tactics && ctx.tactics[p.team] && typeof ctx.tactics[p.team].receiveBonus === 'number' ? ctx.tactics[p.team].receiveBonus : 0; // 팀 전술(수비형)
   return {
@@ -90,7 +92,8 @@ function probabilities(ctx, p, margin, speedNorm, fatigue, opts = {}) {
 function attackPenalty(ctx, shot) {
   if (shot.kind !== 'spike' || !shot.by) return 0;
   const setter = findRole(ctx, shot.team, 'canSet');
-  return (traitOf(ctx, setter, 'teamOppReceivePenalty') || 0) + (shot.quick ? traitOf(ctx, setter, 'quickOppPenalty') || 0 : 0);
+  // 액티브 스킬(스카이 스파이크·제로 템포)은 이번 공만 상대 리시브 성공 확률을 깎아요(shot.oppReceivePenalty).
+  return (traitOf(ctx, setter, 'teamOppReceivePenalty') || 0) + (shot.quick ? traitOf(ctx, setter, 'quickOppPenalty') || 0 : 0) + (shot.oppReceivePenalty || 0);
 }
 
 // 슬라이딩(리베로 전용, 가끔): 걸어서는 닿지 못하는 공을 몸을 던져 낮은 높이(slide.height)에서 받을 수 있는지.
@@ -108,7 +111,7 @@ function trySlide(ctx, defTeam, seg, fromMs, excludeId) {
   // 자기 코트 쪽(엔드라인 뒤 1.5m까지)으로 떨어지는 공만 쫓아갑니다.
   const depth = (cfg.court.netX - x) * DIR[defTeam];
   if (!(depth > 0.3) || depth > cfg.court.netX + 1.5) return null;
-  const plan = planMove(L, x, fromMs, reactionOf(ctx, L));
+  const plan = planMove(L, x, fromMs, reactionOf(ctx, L, fromMs));
   if (plan.beginMs >= contactMs || plan.dist < (S.minDist || 0)) return null;
   const covered = ((contactMs - plan.beginMs) / 1000) * L.speedMps;
   const gap = plan.dist - covered;
@@ -145,7 +148,7 @@ function slideSave(ctx, defTeam, seg, failedRec) {
   const speedNorm = clamp((speed - cfg.reception.speedRef.min) / (cfg.reception.speedRef.max - cfg.reception.speedRef.min), 0, 1);
   const touchEv = { type: 'touch', t: sl.contactMs, p: p.id, action: 'receive', slide: true, save: true, dmg: 0, hp: r1(p.hp), hpMax: r1(p.hpMax), speed: r1(speed) };
   ctx.emit(touchEv);
-  const prob = probabilities(ctx, p, 0, speedNorm, fatigue, { slide: true });
+  const prob = probabilities(ctx, p, 0, speedNorm, fatigue, { slide: true, t: sl.contactMs });
   const base = { p, contactMs: sl.contactMs, contactX: sl.contactX, contactY: cfg.slide.height, incoming, speed, slide: true, save: true };
   if (!ctx.rng.chance(prob.success)) {
     touchEv.grade = 'bad';
@@ -170,8 +173,26 @@ function resolve(ctx, defTeam, shot) {
   let contactX = phys.posAt(seg, tau, g).x;
   const windowMs = Math.max(1, contactMs - seg.t0);
 
+  // 0) 특성: 절대 방어(액티브) - 강타·스파이크 서브·스카이 스파이크가 날아오고, 리베로가 닿을 수 있으면(몸을 던져서라도) 발동.
+  //    리베로가 직접 받으러 가서 데미지 0, 관통 무시, 리시브 성공·완벽한 품질로 받아 내요.
+  let guard = null;
+  if ((shot.kind === 'spike' || shot.kind === 'serve') && (shot.skill === 'sky_spike' || (cfg.penetration.strongKinds || []).includes(shot.typeKey))) {
+    const lb = findAll(ctx, defTeam, 'canReceive').find((q) => q.pos === 'L');
+    const tUse = Math.max(seg.t0, contactMs - 300);
+    if (lb && skills.canUse(ctx, lb, 'absolute_guard', tUse)) {
+      const gp = planMove(lb, contactX, seg.t0, reactionOf(ctx, lb, seg.t0));
+      let ok = gp.arriveMs <= contactMs;
+      if (!ok && gp.beginMs < contactMs && cfg.slide) {
+        const gap = gp.dist - ((contactMs - gp.beginMs) / 1000) * lb.speedMps;
+        ok = gap <= cfg.slide.reach[1];
+        if (ok) gp.arriveMs = contactMs; // 몸을 던져 접촉 순간에 도착
+      }
+      if (ok) guard = { p: lb, plan: gp, tUse };
+    }
+  }
+
   // 1) 리시브할 선수 선정과 이동. 아무도 닿지 못하면 리베로가 가끔 슬라이딩으로 몸을 던집니다.
-  let pick = chooseReceiver(ctx, defTeam, contactX, seg.t0, contactMs);
+  let pick = guard ? { p: guard.p, plan: guard.plan, score: 0 } : chooseReceiver(ctx, defTeam, contactX, seg.t0, contactMs);
   let slide = null;
   if (!pick) {
     slide = shot.kind === 'spike' ? trySlide(ctx, defTeam, seg, seg.t0, null) : null; // 슬라이딩은 스파이크에만
@@ -182,7 +203,8 @@ function resolve(ctx, defTeam, shot) {
   const recvH = slide ? cfg.slide.height : cfg.heights.receive;
   const p = pick.p;
   commitMove(ctx, p, pick.plan);
-  const margin = slide ? 0 : clamp((contactMs - pick.plan.arriveMs) / windowMs, 0, 1);
+  const margin = guard ? 1 : slide ? 0 : clamp((contactMs - pick.plan.arriveMs) / windowMs, 0, 1);
+  if (guard) skills.use(ctx, p, guard.tUse, { target: shot.by ? shot.by.id : null });
 
   // 2) 판정에 쓸 값(데미지를 받기 전 체력 상태)
   stamina.sync(ctx, p, contactMs);
@@ -193,22 +215,24 @@ function resolve(ctx, defTeam, shot) {
 
   // 3) 체력 감소
   // 슬라이딩으로 받으면 무리한 자세라 체력이 더 깎여요(balance.slide.damageMul).
-  const hit = stamina.applyDamage(ctx, p, slide ? shot.dmg * (cfg.slide.damageMul || 1) : shot.dmg, contactMs);
+  const hit = stamina.applyDamage(ctx, p, guard ? 0 : slide ? shot.dmg * (cfg.slide.damageMul || 1) : shot.dmg, contactMs);
   // grade(정확도 등급)는 아래 판정이 끝난 뒤 채웁니다(같은 이벤트 객체).
   const touchEv = {
     type: 'touch', t: contactMs, p: p.id, action: 'receive',
     dmg: r1(hit.dmg), hp: r1(hit.hpAfter), hpMax: r1(p.hpMax), speed: r1(speed),
   };
   if (slide) touchEv.slide = true;
+  if (guard) touchEv.skill = 'absolute_guard';
   ctx.emit(touchEv);
-  ctx.log(contactMs, slide ? `${whoGa(ctx, p)} 슬라이딩으로 몸을 던져 공을 받았습니다!` : `${whoGa(ctx, p)} 공을 리시브했습니다.`, 'receive');
+  if (guard) ctx.log(contactMs, `${whoGa(ctx, p)} 몸을 던져 ${who(ctx, shot.by)}의 공을 데미지 없이 완벽하게 받아 냈습니다!`, 'trait');
+  else ctx.log(contactMs, slide ? `${whoGa(ctx, p)} 슬라이딩으로 몸을 던져 공을 받았습니다!` : `${whoGa(ctx, p)} 공을 리시브했습니다.`, 'receive');
   if (hit.justDepleted) ctx.log(contactMs, `${who(ctx, p)}의 체력이 고갈되었습니다.`, 'stamina');
 
   const base = { p, contactMs, contactX, contactY: recvH, incoming, speed, hit, margin, slide: !!slide };
 
   // 관통력 너프(v10): 낮은 단계는 강타가 아니면 받아 낼 수 있고, 높은 단계는 극적인 세이브가 가능해요.
   const PC = cfg.penetration;
-  let penStage = shot.penetration || 0, penForce = null;
+  let penStage = guard ? 0 : shot.penetration || 0, penForce = null; // 절대 방어: 관통력 무시
   if (hit.depleted && penStage > 0 && penStage <= (PC.weakUpTo || 0) && !(PC.strongKinds || []).includes(shot.typeKey)) {
     ctx.log(contactMs, `관통력 ${penStage}단계였지만 강타가 아니라서 ${who(ctx, p)}이(가) 버텨 냈습니다.`, 'penetration');
     penStage = 0; penForce = 'unstable';
@@ -233,7 +257,7 @@ function resolve(ctx, defTeam, shot) {
 
   // 4.5) 특성: 스나이퍼(리워크) - 스나이퍼의 스파이크를 팀에서 체력이 가장 낮은 선수가 받으면 ignoreChance 확률로 리시브가 무시돼요(득점).
   //      이벤트: effect { kind: 'sniper', p: 받은 선수, by: 스나이퍼 } + 이 리시브 touch에 sniper: true
-  const snipeN = shot.kind === 'spike' && shot.by ? traitOf(ctx, shot.by, 'ignoreChance') : null;
+  const snipeN = !guard && shot.kind === 'spike' && shot.by ? traitOf(ctx, shot.by, 'ignoreChance') : null;
   if (snipeN) {
     const rs = findAll(ctx, defTeam, 'canReceive');
     for (const q of rs) if (q !== p) stamina.sync(ctx, q, contactMs);
@@ -247,11 +271,12 @@ function resolve(ctx, defTeam, shot) {
   }
 
   // 5) 리시브 성공 판정
-  const prob = probabilities(ctx, p, margin, speedNorm, fatigue, { slide: !!slide, float: !!shot.float, quick: !!shot.quick, spikeServe: shot.typeKey === 'serve_spike', atkPenalty: attackPenalty(ctx, shot) });
-  if (!ctx.rng.chance(prob.success)) { touchEv.grade = 'bad'; return Object.assign({ status: 'failed', prob }, base); }
+  const prob = probabilities(ctx, p, margin, speedNorm, fatigue, { slide: !!slide, float: !!shot.float, quick: !!shot.quick, spikeServe: shot.typeKey === 'serve_spike', atkPenalty: attackPenalty(ctx, shot), t: contactMs });
+  if (guard) { prob.success = 1; prob.perfect = 1; } // 절대 방어는 판정 없이 성공·완벽
+  else if (!ctx.rng.chance(prob.success)) { touchEv.grade = 'bad'; return Object.assign({ status: 'failed', prob }, base); }
 
   // 6) 리시브 품질
-  let quality = penForce || (ctx.rng.chance(prob.perfect) ? 'perfect' : 'unstable');
+  let quality = guard ? 'perfect' : penForce || (ctx.rng.chance(prob.perfect) ? 'perfect' : 'unstable');
 
   // 7) 관통력(체력 0일 때만): 공의 반동 벡터를 바꿈
   const from = { x: contactX, y: recvH };
@@ -277,7 +302,7 @@ function resolve(ctx, defTeam, shot) {
   touchEv.grade = receiveGrade(cfg, quality, pen.applied, passErr);
   const passSeg = { t0: Math.round(contactMs), x0: contactX, y0: recvH, vx: vec.vx, vy: vec.vy };
 
-  return Object.assign({ status: 'ok', quality, prob, pen, pass: { seg: passSeg, quality, penetration: pen.applied ? pen.stage : 0 } }, base);
+  return Object.assign({ status: 'ok', quality, prob, pen, pass: { seg: passSeg, quality, penetration: pen.applied ? pen.stage : 0 }, guard: !!guard }, base);
 }
 
 module.exports = { chooseReceiver, probabilities, resolve, findRole, receiveGrade, trySlide, slideSave, reactionOf, speedPenaltyMul };

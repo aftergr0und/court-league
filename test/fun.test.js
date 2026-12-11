@@ -362,10 +362,15 @@ test('팀 종합 능력치: 선수는 방어·스피드·공격(리베로는 민
   assert.deepEqual(o, { S: 90, L: 100, WS: 50, team: 80 });
 });
 
-test('특성 v13: 15종 모두 포지션이 있고, 새 특성이 경기에 영향을 준다', () => {
+test('특성 v13·v15: 모든 특성에 포지션·스텝·종류가 있고, 3스텝 17종(기존 15 + 새 2), 새 특성이 경기에 영향을 준다', () => {
   const T = volley.balance.traits;
-  assert.equal(Object.keys(T).length, 15);
-  for (const k of Object.keys(T)) assert.ok(T[k].label && T[k].pos.length, k);
+  assert.equal(Object.keys(T).length, 30);
+  assert.equal(Object.values(T).filter((t) => t.step === 3).length, 17);
+  assert.equal(Object.values(T).filter((t) => t.step === 4).length, 3);
+  for (const k of Object.keys(T)) {
+    assert.ok(T[k].label && T[k].pos.length, k);
+    assert.ok([1, 2, 3, 4].includes(T[k].step) && ['stat', 'passive', 'active'].includes(T[k].kind), k);
+  }
   const R = volley.defaultRoster();
   const a = volley.simulateMatch({ seed: 5, rosters: [R, R] });
   const b = volley.simulateMatch({ seed: 5, rosters: [R, R], traits: [{ WS: 'blaster', L: 'stamina', S: 'precision' }, {}] });

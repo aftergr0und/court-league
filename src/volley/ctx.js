@@ -75,6 +75,8 @@ function createCtx({ seed, rosters, cfg, tactics, traits, styles }) {
       // 선수 특성(v8): 이 포지션에 나올 수 있는 특성만 받아요.
       const tk = traits && traits[team] ? traits[team][pos] : null;
       if (tk && cfg.traits && cfg.traits[tk] && cfg.traits[tk].pos.includes(pos)) p.trait = tk;
+      // v15: 쿨타임이 있는 특성(액티브·최후의 저항)은 skill 상태를 가져요. readyAt = 처음 쓸 수 있는 시각(firstMs). 스텝 1·2 능력치 특성은 엔진이 몰라요.
+      if (p.trait && cfg.traits[p.trait].cdMs != null) p.skill = { readyAt: cfg.traits[p.trait].firstMs || 0, until: 0, since: 0, uses: 0 };
       if (p.trait && cfg.traits[p.trait].hpMul) { p.hpMax *= cfg.traits[p.trait].hpMul; p.hp = p.hpMax; } // 특성: 지구력
       // 윙스파이커 성격(v11): styles[team]이 알려진 키면 윙스파이커에게만 붙어요.
       if (pos === 'WS' && styles && styles[team] && cfg.wsStyles && cfg.wsStyles[styles[team]]) p.style = styles[team];

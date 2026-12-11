@@ -1,5 +1,6 @@
 'use strict';
 
+// (v15: 이 모듈은 예전 공용 시장의 읽기 전용 보관용이에요. 새 선수 판매는 src/shop.js의 개인 상점이 맡아요.)
 // 선수 시장(5단계): 관리자가 등록한 "판매 매물(listing)"과, 그것을 산 사용자가 갖게 되는 "선수(athlete)"는
 // 서로 다른 데이터입니다. 구매하는 순간 매물의 이름·스토리·포지션·잠재능력치를 복사해 새 선수를 만들기 때문에,
 // 관리자가 나중에 매물 정보를 고쳐도 이미 팔린 선수에게는 영향이 없어요.
@@ -179,7 +180,7 @@ function athleteFromListing(listing, { id, ownerId, createdAt }) {
     createdAt,
     // 매물에서 본 성격 그대로(저장값이 없으면 매물 ID로 정해진 성격을 고정해 둬요)
     wsStyle: athletes.styleKeyOf(listing),
-    traitKey: listing.traitKey || null,
+    traitKey: listing.traitKey || undefined, // 없으면 필드를 만들지 않고 매물 ID 해시(traitSeed)로 정해요
   });
   // 매물에서 본 특성이 산 뒤에도 그대로 이어지도록 매물 ID를 특성 씨앗으로 남겨요(v8).
   if (made.athlete) made.athlete.traitSeed = listing.id;

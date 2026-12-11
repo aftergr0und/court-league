@@ -18,7 +18,7 @@ class Store {
   }
 
   load() {
-    const fresh = { version: CURRENT_VERSION, players: [], matches: [], sessions: {}, athletes: [], transactions: [], market: [] };
+    const fresh = { version: CURRENT_VERSION, players: [], matches: [], sessions: {}, athletes: [], transactions: [], market: [], legends: [] };
     // market(선수 시장 매물)은 예전 파일에 없으면 빈 배열로 시작합니다. 기존 데이터를 바꾸는 변환이 아니라
     // 빈 목록을 하나 더하는 것뿐이라 데이터 버전은 올리지 않아요.
     let raw;

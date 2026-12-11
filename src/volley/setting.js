@@ -7,6 +7,7 @@
 const phys = require('./physics');
 const { depthX, findRole, findAll, whoGa, who, tacticOf, traitOf } = require('./ctx');
 const { launch, settleDefense } = require('./attack');
+const skills = require('./skills');
 const { planMove, commitMove } = require('./movement');
 
 function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
@@ -59,7 +60,22 @@ function resolve(ctx, team, pass, opts = {}) {
   if (dump) return { status: 'dump', setter, quality, margin, setMs, shot: dump };
 
   // 속공(v7): 윙스파이커가 토스 전에 먼저 뛰어들고, 세터는 낮고 빠른 토스를 바로 올려 줘요.
-  const quick = tryQuick(ctx, team, seg.t0, setMs, quality);
+  let quick = tryQuick(ctx, team, seg.t0, setMs, quality);
+
+  // 특성: 제로 템포(액티브) - 자연스러운 속공이 아니고 윙스파이커가 빠른 토스에 맞춰 뛰어들 수 있으면 발동해서
+  // 이번 공격을 속공으로 강제해요(성격·자리 무시). 블로킹 불가, 상대 리시브 감점은 attack.spike가 shot에 실어요.
+  let zero = false;
+  if (!quick && skills.canUse(ctx, setter, 'zero_tempo', setMs) && cfg.timing.tossFlightMs.quick != null) {
+    const wsp = findRole(ctx, team, 'canAttack');
+    if (wsp) {
+      const zp = planMove(wsp, depthX(cfg, team, cfg.depths.attack), seg.t0, cfg.roles[wsp.pos].reactionMs);
+      if (zp.arriveMs <= setMs + cfg.timing.tossFlightMs.quick - cfg.timing.spikeApproachMs - 20) {
+        zero = true;
+        quick = true;
+        skills.use(ctx, setter, setMs);
+      }
+    }
+  }
 
   // 토스: 윙스파이커가 서는 위치로 올립니다. 품질이 낮으면 위치가 흔들려요(속공 토스는 짧아서 덜 흔들려요).
   const spotNoise = ctx.rng.normal(0, cfg.reception.tossSigma[quality] * (quick ? 0.6 : 1) * (traitOf(ctx, setter, 'tossSigmaMul') || 1)); // 특성: 정밀 토스
@@ -75,11 +91,12 @@ function resolve(ctx, team, pass, opts = {}) {
 
   const setEv = { type: 'touch', t: setMs, p: setter.id, action: 'set', quality };
   if (quick) setEv.quick = true;
+  if (zero) setEv.skill = 'zero_tempo';
   ctx.emit(setEv);
   ctx.log(setMs, quick ? `${whoGa(ctx, setter)} 빠른 토스를 올렸습니다. 속공!` : `${whoGa(ctx, setter)} ${quality === 'perfect' ? '안정적으로 토스했습니다' : '불안정하게 토스했습니다'}.`, 'set');
 
   return {
-    status: 'ok', setter, quality, margin, quick,
+    status: 'ok', setter, quality, margin, quick, skill: zero ? 'zero_tempo' : null,
     setMs, tossSeg, spotX,
     contactMs: setMs + flightMs,
     landMs: tossSeg.t0 + phys.landingTime(tossSeg, g) * 1000,

@@ -4,6 +4,7 @@
 // 상시 회복은 실제 경기 시뮬레이션 시간(ms)을 기준으로 필요할 때 한꺼번에 계산합니다.
 
 const { who } = require('./ctx');
+const skills = require('./skills');
 
 function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
 function lerp(a, b, f) { return a + (b - a) * f; }
@@ -78,8 +79,11 @@ function applyDamage(ctx, p, dmg, tMs) {
   sync(ctx, p, tMs);
   const T = p.trait && ctx.cfg.traits ? ctx.cfg.traits[p.trait] : null;
   if (T && T.damageTakenMul) dmg *= T.damageTakenMul; // 특성: 강철 체력
+  const lsMul = skills.buff(ctx, p, 'buffDamageTakenMul', tMs); // 특성: 최후의 저항(버프 중)
+  if (lsMul != null) dmg *= lsMul;
   const hpBefore = p.hp;
   p.hp = Math.max(0, p.hp - dmg);
+  skills.checkLastStand(ctx, p, hpBefore, tMs);
   const justDepleted = hpBefore > 0 && p.hp === 0;
   if (justDepleted && ctx.cfg.roles[p.pos].regen) {
     p.regen.lockUntilMs = tMs + ctx.cfg.regen.lockMs;

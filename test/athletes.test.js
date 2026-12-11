@@ -104,3 +104,92 @@ test('rosterFromLineup: 빈 포지션은 기본 로스터로 대신한다', () =
   assert.deepEqual(roster.S, POT);
   assert.ok(roster.L && roster.WS, '빈 자리도 기본 로스터로 채워짐');
 });
+
+// ── v15: 등급 · 특성 스텝 · 실효 능력치 ──
+const mkA = (over) => {
+  const r = athletes.makeAthlete(Object.assign({ id: 'a1', ownerId: 'u1', name: '선수', position: 'WS', potentialStats: { defense: 100, speed: 100, attack: 150, penetration: 2 }, level: 30, createdAt: 0 }, over));
+  assert.ok(!r.error, r.error);
+  return r.athlete;
+};
+
+test('선수 생성: grade는 D/C/B/A/S만 허용하고, 비우면 능력치로 판정한다', () => {
+  assert.equal(mkA({ grade: 'S' }).grade, 'S');
+  assert.equal(mkA({}).grade, 'B', '비우면 gradeOfStats(WS 점수 130)');
+  assert.ok(athletes.makeAthlete({ id: 'x', ownerId: 'u', name: '가', position: 'S', potentialStats: POT, grade: 'Z', createdAt: 0 }).error);
+  assert.deepEqual(athletes.GRADES, ['D', 'C', 'B', 'A', 'S']);
+});
+
+test('선수 생성: traitKey는 명시값(문자열/null)이면 그대로 저장하고, 필드가 없으면(undefined) 만들지 않는다', () => {
+  assert.equal('traitKey' in mkA({}), false);
+  assert.equal(mkA({ traitKey: null }).traitKey, null);
+  assert.equal(mkA({ traitKey: 's1_power' }).traitKey, 's1_power');
+  assert.equal('traitKey' in mkA({ traitKey: 'auto' }), false, "'auto'는 예전처럼 필드 없음(해시)");
+  assert.ok(athletes.makeAthlete({ id: 'x', ownerId: 'u', name: '가', position: 'S', potentialStats: POT, traitKey: 'cannon', createdAt: 0 }).error, '그 포지션이 못 가지는 특성');
+  assert.ok(athletes.makeAthlete({ id: 'x', ownerId: 'u', name: '가', position: 'S', potentialStats: POT, traitKey: 'nope', createdAt: 0 }).error);
+});
+
+test('traitOf: step·kind를 함께 주고, 특성 없음(null)이면 null이며, 필드가 없는 객체만 ID 해시로 정해진다', () => {
+  const t = athletes.traitOf(mkA({ traitKey: 's2_slugger' }));
+  assert.equal(t.key, 's2_slugger'); assert.equal(t.step, 2); assert.equal(t.kind, 'stat');
+  assert.ok(t.label && t.desc);
+  assert.equal(athletes.traitOf(mkA({ traitKey: 'sky_spike' })).kind, 'active');
+  assert.equal(athletes.traitOf(mkA({ traitKey: null })), null);
+  assert.equal(athletes.traitKeyOf(mkA({ traitKey: null })), null, '명시한 "없음"은 해시로 채우지 않음');
+  const legacy = { id: 'ath_old', position: 'WS' }; // traitKey 필드 자체가 없음
+  assert.ok(athletes.traitKeyOf(legacy), '필드가 없으면 예전처럼 ID 해시');
+  assert.equal(athletes.traitKeyOf(legacy), athletes.traitKeyOf({ id: 'ath_old', position: 'WS' }));
+  assert.equal(athletes.traitKeyOf({ id: 'z', position: 'S', traitKey: 'cannon' }), null, '포지션에 안 맞는 저장값은 무시');
+});
+
+test('effectiveStats: 능력치 특성 보너스를 더하고 200을 넘지 않으며, 민첩성 보너스는 리베로만 받는다', () => {
+  const B = require('../src/volley').balance.traits; // (보너스 수치는 balance에서 읽어요: 밸런스 조정에 따라 바뀔 수 있음)
+  const cur = athletes.currentStats(mkA({ traitKey: null }));
+  assert.deepEqual(athletes.effectiveStats(mkA({ traitKey: null })), cur, '특성 없음 → 그대로');
+  assert.deepEqual(athletes.effectiveStats(mkA({ traitKey: 'cannon' })), cur, '패시브는 능력치에 영향 없음');
+  for (const key of ['s1_power', 's1_guard', 's1_dash', 's2_slugger', 's2_allround', 's2_runner']) {
+    const eff = athletes.effectiveStats(mkA({ traitKey: key })); // WS
+    for (const k of ['defense', 'speed', 'attack']) assert.equal(eff[k], Math.min(200, cur[k] + (B[key].statBonus[k] || 0)), `${key} ${k}`);
+    assert.equal(eff.penetration, cur.penetration, '관통력은 그대로');
+  }
+  // 상한 200
+  const capped = athletes.effectiveStats(mkA({ traitKey: 's2_slugger', potentialStats: { defense: 100, speed: 100, attack: 195, penetration: 2 } }));
+  assert.equal(capped.attack, 200);
+  // 리베로 민첩성
+  const L = (traitKey) => mkA({ position: 'L', traitKey, potentialStats: { defense: 120, speed: 110, attack: 60, penetration: 0, agility: 130 } });
+  assert.equal(athletes.effectiveStats(L('s1_agile')).agility, 130 + B.s1_agile.statBonus.agility);
+  assert.equal(athletes.effectiveStats(L('s2_acrobat')).agility, 130 + B.s2_acrobat.statBonus.agility);
+  assert.equal(athletes.effectiveStats(L('s2_acrobat')).defense, 120 + B.s2_acrobat.statBonus.defense);
+  assert.equal(athletes.effectiveStats(L(null)).agility, 130);
+  // 리베로가 아니면 민첩성 보너스는 무시: 보너스에 agility가 있는 특성을 억지로 달아도 민첩성 필드가 생기지 않음
+  const fake = Object.assign(mkA({ traitKey: null }), { traitKey: 's1_agile' }); // WS는 못 갖는 특성이라 traitKeyOf가 걸러내요
+  assert.equal(athletes.effectiveStats(fake).agility, undefined);
+  assert.deepEqual(athletes.statBonusOf(fake), {});
+  // 현재 능력치 계산 자체는 바뀌지 않음
+  assert.deepEqual(athletes.currentStats(mkA({ traitKey: 's1_power' })), cur);
+});
+
+test('rosterFromLineup·종합 능력치: 엔진·OVR에는 실효 능력치가 들어가고, 특성은 엔진용 키로 그대로 넘어간다', () => {
+  const B = require('../src/volley').balance.traits;
+  const s = mkA({ id: 's', position: 'S', traitKey: 's2_tempo', potentialStats: { defense: 100, speed: 100, attack: 100, penetration: 0 } });
+  const l = mkA({ id: 'l', position: 'L', traitKey: 'iron', potentialStats: { defense: 100, speed: 100, attack: 60, penetration: 0, agility: 100 } });
+  const ws = mkA({ id: 'w', position: 'WS', traitKey: null });
+  const roster = athletes.rosterFromLineup({ S: s, L: l, WS: ws });
+  assert.equal(roster.S.speed, 100 + (B.s2_tempo.statBonus.speed || 0));
+  assert.equal(roster.S.attack, 100 + (B.s2_tempo.statBonus.attack || 0));
+  assert.deepEqual(roster.L, athletes.currentStats(l));
+  assert.deepEqual(athletes.traitsFromLineup({ S: s, L: l, WS: ws }), { S: 's2_tempo', L: 'iron', WS: null });
+  assert.equal(athletes.teamOvr(roster).S, athletes.ovrOfStats(roster.S, 'S'));
+});
+
+test('기본 선수 특성: starterTraitKey는 그 포지션의 1스텝 능력치 특성 중에서만 ID 해시로 고른다', () => {
+  const seen = { S: new Set(), L: new Set(), WS: new Set() };
+  for (let i = 0; i < 300; i++) for (const pos of ['S', 'L', 'WS']) {
+    const k = athletes.starterTraitKey('ath_' + i, pos);
+    const t = require('../src/volley').balance.traits[k];
+    assert.equal(t.step, 1); assert.ok(t.pos.includes(pos));
+    seen[pos].add(k);
+  }
+  assert.equal(seen.L.has('s1_agile'), true);
+  assert.equal(seen.S.has('s1_agile'), false);
+  assert.equal(athletes.starterTraitKey('ath_1', 'S'), athletes.starterTraitKey('ath_1', 'S'));
+});

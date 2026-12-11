@@ -12,7 +12,8 @@ const athletesLib = require('./athletes');
 const auth = require('./auth');
 const economyLib = require('./economy');
 const progression = require('./progression');
-const marketLib = require('./market');
+const marketLib = require('./market'); // 예전 공용 시장(읽기 전용 보관)
+const shopLib = require('./shop');
 
 class HttpError extends Error {
   constructor(status, message, code) {
@@ -73,7 +74,8 @@ function createApp(opts = {}) {
   const kindOf = (m) => m.kind || 'manual'; // kind가 없는 예전 경기는 직접 입력 방식
   const findAthlete = (id) => db.athletes.find((a) => a.id === id);
   if (!Array.isArray(db.market)) db.market = [];
-  const findListing = (id) => db.market.find((l) => l.id === id);
+  if (!Array.isArray(db.legends)) db.legends = [];
+  const findLegend = (id) => db.legends.find((l) => l.id === id);
 
   // 사용자의 S/L/WS 선수단을 엔진이 바로 쓰는 로스터({defense,speed,attack,penetration})로 바꿉니다.
   // 선수단이 아직 없거나(비정상 상태) 선수를 못 찾으면 기본 능력치로 대신합니다.
@@ -116,9 +118,11 @@ function createApp(opts = {}) {
     const ids = {};
     for (const pos of athletesLib.POSITIONS) {
       const id = newId('ath');
+      // v15: 기본 선수는 C급이고 1스텝 능력치 특성 하나(선수 ID 해시)를 가져요.
       const made = athletesLib.makeAthlete({
         id, ownerId, name: STARTER_NAMES[pos] || pos, position: pos,
         potentialStats: roster[pos], level: progression.START_LEVEL, exp: 0, createdAt: now(),
+        grade: 'C', traitKey: athletesLib.starterTraitKey(id, pos),
       });
       if (made.error) return { error: made.error };
       db.athletes.push(made.athlete);
@@ -131,7 +135,7 @@ function createApp(opts = {}) {
     const out = {};
     for (const pos of athletesLib.POSITIONS) {
       const a = lineup && lineup[pos] ? findAthlete(lineup[pos]) : null;
-      out[pos] = a ? { name: a.name, level: a.level, trait: athletesLib.traitOf(a), style: athletesLib.styleOf(a) } : null;
+      out[pos] = a ? { name: a.name, level: a.level, grade: a.grade || null, trait: athletesLib.traitOf(a), style: athletesLib.styleOf(a) } : null;
     }
     return out;
   }
@@ -295,11 +299,16 @@ function createApp(opts = {}) {
   }
 
   // 선수 1명의 성장 상태를 포함한 전체 정보. 소유자 본인에게만 보여 줍니다.
+  // currentStats는 실효 능력치(레벨 능력치 + 능력치 특성 보너스, 최대 200), baseStats는 보너스를 뺀 레벨 능력치, statBonus는 실제로 얹힌 보너스예요.
   function athleteView(a) {
+    const eff = athletesLib.effectiveStats(a);
     return {
       id: a.id, ownerId: a.ownerId, name: a.name, story: a.story, position: a.position,
+      grade: a.grade || null, releasePrice: shopLib.releasePrice(a.grade),
       level: a.level, exp: a.exp, expToNext: progression.expToNext(a.level), maxLevel: a.level >= progression.MAX_LEVEL,
-      potentialStats: a.potentialStats, currentStats: athletesLib.currentStats(a), createdAt: a.createdAt, trait: athletesLib.traitOf(a), style: athletesLib.styleOf(a),
+      potentialStats: a.potentialStats, currentStats: eff, baseStats: athletesLib.currentStats(a), statBonus: athletesLib.statBonusOf(a),
+      hpMax: Math.round(volley.hpMax(eff) * 10) / 10,
+      createdAt: a.createdAt, trait: athletesLib.traitOf(a), style: athletesLib.styleOf(a), wsStyle: a.wsStyle || null, legendId: a.legendId || null,
     };
   }
 
@@ -367,11 +376,18 @@ function createApp(opts = {}) {
     const prof = league.playerProfile(lg, db.players, db.matches, params.id);
     if (!prof) throw new HttpError(404, '선수를 찾을 수 없어요.', 'no_player');
     const roster = rosterOf(params.id);
+    const info = lineupInfoOf(findPlayer(params.id) && findPlayer(params.id).lineup);
     return Object.assign({}, prof, {
       ovr: athletesLib.teamOvr(roster), // 팀 종합 능력치 { team, S, L, WS }
-      roster: Object.fromEntries(Object.entries(roster).map(([pos, st]) => [pos, Object.assign({ hpMax: Math.round(volley.hpMax(st) * 10) / 10 }, st)])),
+      // roster[pos] = 실효 능력치 + hpMax + 출전 선수 정보(name, level, grade, trait{step,kind}, style)
+      roster: Object.fromEntries(Object.entries(roster).map(([pos, st]) => [pos, Object.assign({ hpMax: Math.round(volley.hpMax(st) * 10) / 10 }, st, info[pos] || {})])),
     });
   });
+
+  // 특성 카탈로그(화면이 목록을 따로 들고 있지 않도록). 로그인 없이 볼 수 있어요.
+  route('GET', '/api/traits', () => ({
+    traits: Object.entries(volley.balance.traits).map(([key, t]) => ({ key, label: t.label, desc: t.desc, step: t.step, kind: t.kind, pos: t.pos.slice() })),
+  }));
 
   // 이름 선택 + PIN 입력으로 로그인
   route('POST', '/api/login', ({ body }) => {
@@ -490,50 +506,90 @@ function createApp(opts = {}) {
     return { tactic: me.tactic };
   });
 
-  /* ---------------- 선수 시장 ---------------- */
-  // 판매 중인 매물 목록. 로그인하지 않아도 볼 수 있어요(구매는 로그인 필요).
-  route('GET', '/api/market', ({ query }) => {
-    const pos = query.get('position');
-    const list = db.market
-      .filter((l) => l.status === 'on_sale' && (!pos || l.position === pos))
-      .sort((x, y) => y.createdAt - x.createdAt)
-      .map(marketLib.publicView);
-    return { listings: list };
-  });
+  /* ---------------- 개인 상점(v15) ---------------- */
+  // 사용자가 가진 S급 캐릭터 ID들(이미 가진 캐릭터는 상점 S 슬롯에서 빠져요)
+  const ownedLegendIdsOf = (p) => new Set((p.ownedAthleteIds || []).map(findAthlete).filter((a) => a && a.legendId).map((a) => a.legendId));
+  const shopViewOf = (me) => shopLib.shopView({ userId: me.id, t: now(), state: shopLib.stateOf(me, now()), legends: db.legends, ownedLegendIds: ownedLegendIdsOf(me) });
+  // 요청이 말하는 상점(window, rerolls)이 지금 상점과 같은지 확인합니다. 다르면 화면이 다시 불러오도록 409.
+  function requireSameShop(state, body) {
+    if (Number(body.window) !== state.window || Number(body.rerolls) !== state.rerolls) {
+      throw new HttpError(409, '상점이 바뀌었어요. 다시 불러올게요.', 'shop_changed');
+    }
+  }
+  // 저장돼 있는 player.shop을 지금 구간 상태로 맞춰 돌려줍니다(구간이 바뀌었으면 초기화).
+  function currentShopState(me) {
+    const st = shopLib.stateOf(me, now());
+    me.shop = { window: st.window, rerolls: st.rerolls, bought: st.bought, boughtLegends: st.boughtLegends };
+    return me.shop;
+  }
 
-  route('GET', '/api/market/:id', ({ params }) => {
-    const l = findListing(params.id);
-    if (!l || l.status !== 'on_sale') throw new HttpError(404, '시장에 없는 선수예요.', 'no_listing');
-    return { listing: marketLib.publicView(l) };
-  });
+  route('GET', '/api/shop', ({ req }) => shopViewOf(requirePlayer(req)));
 
-  // 구매: 검증 → 재화 차감 + 거래 기록 → 선수 생성(소유권) → 매물 판매 완료를 한 번에 처리합니다.
-  // 이 처리 안에는 await가 없어서 다른 요청이 끼어들 수 없고, 앞 단계에서 실패하면 아무것도 바뀌지 않아요.
-  route('POST', '/api/market/:id/buy', ({ req, params }) => {
+  // 구매: 검증 → 재화 차감 + 거래 기록 → 선수 생성(소유권) → 산 슬롯 표시를 한 번에 처리합니다(await 없음).
+  route('POST', '/api/shop/buy', ({ req, body }) => {
     const me = requirePlayer(req);
-    const l = findListing(params.id);
-    const problem = marketLib.checkPurchasable(l, me);
-    if (problem) throw new HttpError(problem.status, problem.error, problem.code);
-    if ((me.currency || 0) < l.price) throw new HttpError(409, '재화가 부족해요.', 'insufficient_funds');
-    const made = marketLib.athleteFromListing(l, { id: newId('ath'), ownerId: me.id, createdAt: now() });
+    const state = shopLib.stateOf(me, now());
+    requireSameShop(state, body);
+    const slot = Number(body.slot);
+    if (!Number.isInteger(slot) || slot < 0 || slot >= cfg.SHOP.slots) throw bad('없는 슬롯이에요.', 'bad_slot');
+    if (state.bought.includes(slot)) throw new HttpError(409, '이미 구매한 선수예요.', 'already_bought');
+    const spec = shopLib.generateSlots({ userId: me.id, state, legends: db.legends, ownedLegendIds: ownedLegendIdsOf(me) })[slot];
+    // 같은 상점의 다른 슬롯에서 이미 산 S급 캐릭터를 또 사는 것을 막아요.
+    if (spec.legendId && ownedLegendIdsOf(me).has(spec.legendId)) throw new HttpError(409, '이미 가진 캐릭터예요.', 'already_owned');
+    if ((me.currency || 0) < spec.price) throw new HttpError(409, '재화가 부족해요.', 'insufficient_funds');
+    const made = shopLib.athleteFromSpec(spec, { id: newId('ath'), ownerId: me.id, createdAt: now() });
     if (made.error) throw new HttpError(500, '선수를 만들 수 없어요.', 'server');
     let tx;
     try {
-      tx = recordTx(me, { amount: -l.price, kind: 'athlete_purchase', athleteId: made.athlete.id, note: `${l.name} 구매(${l.id})` });
+      tx = recordTx(me, { amount: -spec.price, kind: 'athlete_purchase', athleteId: made.athlete.id, note: `${spec.grade}급 ${spec.name} 구매` });
     } catch (e) {
       if (e.code === 'insufficient_funds') throw new HttpError(409, '재화가 부족해요.', 'insufficient_funds');
       throw e;
     }
-    tx.listingId = l.id;
     db.athletes.push(made.athlete);
     me.ownedAthleteIds = (me.ownedAthleteIds || []).concat(made.athlete.id);
-    l.status = 'sold';
-    l.soldTo = me.id;
-    l.soldAt = now();
-    l.athleteId = made.athlete.id;
-    l.updatedAt = now();
+    const shop = currentShopState(me);
+    shop.bought.push(slot);
+    if (spec.legendId) shop.boughtLegends.push(spec.legendId);
     store.save();
-    return { athlete: athleteView(made.athlete), currency: me.currency || 0, transaction: tx };
+    return { athlete: athleteView(made.athlete), currency: me.currency || 0, transaction: tx, shop: shopViewOf(me) };
+  });
+
+  // 새로고침: 같은 30분 안에서 n번째는 rerollBase × n. 슬롯이 전부 새로 나오고 구매 표시는 초기화돼요.
+  route('POST', '/api/shop/reroll', ({ req, body }) => {
+    const me = requirePlayer(req);
+    const state = shopLib.stateOf(me, now());
+    if (body.window !== undefined || body.rerolls !== undefined) requireSameShop(state, body);
+    const cost = shopLib.rerollCost(state.rerolls);
+    let tx;
+    try {
+      tx = recordTx(me, { amount: -cost, kind: 'shop_reroll', note: `상점 새로고침(${state.rerolls + 1}번째)` });
+    } catch (e) {
+      if (e.code === 'insufficient_funds') throw new HttpError(409, '재화가 부족해요.', 'insufficient_funds');
+      throw e;
+    }
+    const shop = currentShopState(me);
+    shop.rerolls += 1;
+    shop.bought = [];
+    shop.boughtLegends = [];
+    store.save();
+    return { currency: me.currency || 0, transaction: tx, shop: shopViewOf(me) };
+  });
+
+  // 방출(판매): 출전 덱에 있는 선수는 안 돼요. 선수 기록은 지우지 않고 소유자만 비워요(경기 기록·리플레이 보호).
+  route('POST', '/api/me/athletes/:id/release', ({ req, params }) => {
+    const me = requirePlayer(req);
+    const a = findAthlete(params.id);
+    if (!a || a.ownerId !== me.id || !(me.ownedAthleteIds || []).includes(a.id)) throw new HttpError(404, '본인 소유의 선수만 방출할 수 있어요.', 'no_athlete');
+    if (me.lineup && athletesLib.POSITIONS.some((pos) => me.lineup[pos] === a.id)) throw new HttpError(409, '출전 덱에 있는 선수는 방출할 수 없어요. 먼저 덱에서 빼 주세요.', 'in_lineup');
+    const price = shopLib.releasePrice(a.grade);
+    const tx = recordTx(me, { amount: price, kind: 'athlete_release', athleteId: a.id, note: `${a.grade || '-'}급 ${a.name} 방출` });
+    a.releasedFrom = me.id;
+    a.ownerId = null;
+    a.releasedAt = now();
+    me.ownedAthleteIds = (me.ownedAthleteIds || []).filter((id) => id !== a.id);
+    store.save();
+    return { ok: true, athleteId: a.id, refund: price, currency: me.currency || 0, transaction: tx };
   });
 
   // 경기 신청 → PIN 생성
@@ -920,7 +976,8 @@ function createApp(opts = {}) {
     return { athletes: (p.ownedAthleteIds || []).map(findAthlete).filter(Boolean).map(athleteView), lineup: p.lineup || null };
   });
 
-  /* ---------------- 관리자: 선수 시장 ---------------- */
+  /* ---------------- 관리자: 예전 시장(읽기 전용) ---------------- */
+  // v15에서 공용 시장은 내려갔어요. 예전 매물 데이터는 그대로 남아 있고, 관리자 화면에서 읽기만 할 수 있어요.
   function adminListingView(l) {
     return Object.assign(marketLib.publicView(l), { soldTo: l.soldTo, soldToName: l.soldTo ? nameOf(l.soldTo) : null, soldAt: l.soldAt, athleteId: l.athleteId, updatedAt: l.updatedAt });
   }
@@ -930,50 +987,47 @@ function createApp(opts = {}) {
     return { listings: db.market.slice().sort((x, y) => y.createdAt - x.createdAt).map(adminListingView) };
   });
 
-  route('POST', '/api/admin/market', ({ req, body }) => {
+  /* ---------------- 관리자: S급 캐릭터 풀 ---------------- */
+  // 응답의 legend는 저장된 값 + grade(능력치 판정) + trait(특성 정보), 능력치가 S 기준에 못 미치면 legend.warning과 최상위 warning이 붙어요.
+  const legendResponse = (l) => {
+    const view = shopLib.legendView(l);
+    return view.warning ? { legend: view, warning: view.warning } : { legend: view };
+  };
+
+  route('GET', '/api/admin/legends', ({ req }) => {
     requireAdmin(req);
-    const made = marketLib.makeListing({
-      id: newId('mk'), name: body.name, story: body.story, position: body.position,
-      price: body.price, level: body.level, potentialStats: body.potentialStats, createdAt: now(), wsStyle: body.wsStyle, traitKey: body.traitKey,
-    });
-    if (made.error) throw bad(made.error, 'bad_listing');
-    db.market.push(made.listing);
-    store.save();
-    return { listing: adminListingView(made.listing) };
+    return { legends: db.legends.slice().sort((x, y) => x.createdAt - y.createdAt).map(shopLib.legendView) };
   });
 
-  // 가격·정보 수정, 판매 상태(판매 중 ↔ 판매 중지) 변경. 이미 팔린 선수(구매자 소유 선수)에는 반영되지 않아요.
-  route('PATCH', '/api/admin/market/:id', ({ req, params, body }) => {
+  route('POST', '/api/admin/legends', ({ req, body }) => {
     requireAdmin(req);
-    const l = findListing(params.id);
-    if (!l) throw new HttpError(404, '시장에 없는 선수예요.', 'no_listing');
-    const patch = {};
-    for (const k of ['name', 'story', 'position', 'price', 'level', 'potentialStats', 'status', 'wsStyle', 'traitKey']) if (body[k] !== undefined) patch[k] = body[k];
-    const res = marketLib.updateListing(l, patch, now());
-    if (res.error) throw new HttpError(res.code === 'sold_locked' ? 409 : 400, res.error, res.code || 'bad_listing');
-    Object.assign(l, res.listing);
+    const made = shopLib.makeLegend(body, { id: newId('lg'), createdAt: now() });
+    if (made.error) throw bad(made.error, 'bad_legend');
+    db.legends.push(made.legend);
     store.save();
-    return { listing: adminListingView(l) };
+    return legendResponse(made.legend);
   });
 
-  // 매물 정보 삭제: 판매 완료(또는 판매 중지) 매물만 지울 수 있어요. 이미 산 선수는 구매자에게 그대로 남아요.
-  route('DELETE', '/api/admin/market/:id', ({ req, params }) => {
+  route('PATCH', '/api/admin/legends/:id', ({ req, params, body }) => {
     requireAdmin(req);
-    const l = findListing(params.id);
-    if (!l) throw new HttpError(404, '시장에 없는 선수예요.', 'no_listing');
-    if (l.status === 'on_sale') throw new HttpError(409, '판매 중인 매물은 먼저 판매를 중지해야 지울 수 있어요.', 'on_sale');
-    db.market = db.market.filter((x) => x !== l);
+    const l = findLegend(params.id);
+    if (!l) throw new HttpError(404, '없는 캐릭터예요.', 'no_legend');
+    const res = shopLib.updateLegend(l, body, now());
+    if (res.error) throw bad(res.error, 'bad_legend');
+    Object.assign(l, res.legend);
+    for (const k of ['wsStyle', 'price']) if (!(k in res.legend)) delete l[k];
+    store.save();
+    return legendResponse(l);
+  });
+
+  // 삭제해도 이미 산 선수는 그대로예요(선수에 값이 복사돼 있어요).
+  route('DELETE', '/api/admin/legends/:id', ({ req, params }) => {
+    requireAdmin(req);
+    const l = findLegend(params.id);
+    if (!l) throw new HttpError(404, '없는 캐릭터예요.', 'no_legend');
+    db.legends = db.legends.filter((x) => x !== l);
     store.save();
     return { ok: true };
-  });
-
-  // 판매 완료된 매물 기록을 한 번에 지워요.
-  route('POST', '/api/admin/market/clear-sold', ({ req }) => {
-    requireAdmin(req);
-    const before = db.market.length;
-    db.market = db.market.filter((x) => x.status !== 'sold');
-    store.save();
-    return { removed: before - db.market.length };
   });
 
   route('POST', '/api/admin/matches/:id/cancel', ({ req, params }) => {

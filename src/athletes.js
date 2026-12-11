@@ -1,8 +1,8 @@
 'use strict';
 
 // 배구 선수(athlete) 데이터: 사용자 계정(db.players)과 분리된, 소유권이 있는 선수 한 명입니다.
-// 영구 데이터는 { ownerId, name, story, position, level, exp, potentialStats }뿐이고,
-// 실제 경기에 쓰는 "현재 능력치"는 저장하지 않고 잠재능력치 + 레벨로 항상 다시 계산합니다(중복 저장 방지).
+// 영구 데이터는 { ownerId, name, story, position, level, exp, potentialStats, grade, traitKey }(+ wsStyle, legendId)이고,
+// 실제 경기에 쓰는 "현재 능력치"는 저장하지 않고 잠재능력치 + 레벨(+ 능력치 특성 보너스)로 항상 다시 계산합니다(중복 저장 방지).
 
 const volley = require('./volley');
 const progression = require('./progression');
@@ -29,7 +29,7 @@ function cleanText(raw, max) {
  * @param {number} [opts.exp]       보유 경험치(기본 0)
  * @param {number} opts.createdAt
  */
-function makeAthlete({ id, ownerId, name, story, position, potentialStats, level, exp, createdAt, wsStyle, traitKey }) {
+function makeAthlete({ id, ownerId, name, story, position, potentialStats, level, exp, createdAt, wsStyle, traitKey, grade, legendId }) {
   if (!id || !ownerId) return { error: '내부 오류: id/ownerId가 필요해요.' };
   if (!POSITIONS.includes(position)) return { error: `포지션은 ${POSITIONS.join('/')} 중 하나여야 해요.` };
   const cleanName = cleanText(name, NAME_MAX);
@@ -39,9 +39,14 @@ function makeAthlete({ id, ownerId, name, story, position, potentialStats, level
   // 윙스파이커 성격(v11): 비워 두면 선수 ID로 정해져요(styleKeyOf). 윙스파이커가 아니면 무시해요.
   const st = cleanStyle(wsStyle, position);
   if (st.error) return { error: st.error };
-  // 선수 특성(v12): 관리자가 고른 특성(선택). 비우면 선수 ID로 정해져요(traitKeyOf).
-  const tr = cleanTrait(traitKey, position);
-  if (tr.error) return { error: tr.error };
+  // 선수 특성(v12·v15): traitKey가 undefined(또는 'auto')면 필드를 만들지 않아요(예전 방식: 선수 ID 해시).
+  // null/빈 문자열은 "특성 없음"으로 명시 저장하고, 문자열이면 그 포지션이 가질 수 있는 특성인지 검사해요.
+  let tr;
+  if (traitKey === undefined || traitKey === 'auto') tr = { absent: true };
+  else if (traitKey === null || traitKey === '') tr = { none: true };
+  else { tr = cleanTrait(traitKey, position); if (tr.error) return { error: tr.error }; }
+  // 등급(v15): 비우면 잠재능력치로 판정해요. 값이 있으면 D/C/B/A/S 중 하나여야 해요.
+  if (grade != null && !GRADES.includes(grade)) return { error: `등급은 ${GRADES.join('/')} 중 하나여야 해요.` };
   const athlete = {
     id, ownerId,
     name: cleanName,
@@ -52,9 +57,54 @@ function makeAthlete({ id, ownerId, name, story, position, potentialStats, level
     potentialStats: res.stats,
     createdAt,
   };
+  athlete.grade = grade || gradeOfStats(position, res.stats);
   if (st.style) athlete.wsStyle = st.style;
   if (tr.trait) athlete.traitKey = tr.trait;
+  else if (tr.none) athlete.traitKey = null;
+  if (legendId) athlete.legendId = legendId;
   return { athlete };
+}
+
+/* ---------------- 등급(v15) ---------------- */
+const GRADES = ['D', 'C', 'B', 'A', 'S'];
+const gradeRank = (g) => (GRADES.includes(g) ? GRADES.indexOf(g) : 0);
+const GRADE_CUTS = [[90, 'D'], [112, 'C'], [135, 'B'], [160, 'A']]; // 점수가 이 값 미만이면 그 등급, 그 이상이면 S
+
+// 포지션 점수에 쓰는 능력치: main(가중치 0.6) / sub(가중치 0.4). 관통력은 점수에 넣지 않아요.
+const SCORE_KEYS = {
+  S: { main: ['speed'], sub: ['defense', 'attack'] },
+  L: { main: ['defense', 'agility'], sub: ['speed'] },
+  WS: { main: ['attack'], sub: ['defense', 'speed'] },
+};
+const avgOf = (arr) => arr.reduce((s, v) => s + v, 0) / arr.length;
+// 포지션 점수 = 주 능력치 평균 × 0.6 + 나머지 평균 × 0.4 (리베로는 민첩성이 없으면 기본값 100)
+function positionScore(position, stats) {
+  const keys = SCORE_KEYS[position];
+  if (!keys) return 0;
+  const val = (k) => {
+    const v = stats && stats[k];
+    if (v == null) return k === 'agility' ? volley.balance.stats.agilityDefault : 0;
+    return Number(v) || 0;
+  };
+  return avgOf(keys.main.map(val)) * 0.6 + avgOf(keys.sub.map(val)) * 0.4;
+}
+// 그 등급 생성 범위의 점수 하한/상한(상점 가격의 능력치 보정에 씀)
+function gradeScoreRange(position, grade) {
+  const g = volley.balance.grades[grade];
+  const keys = SCORE_KEYS[position];
+  const at = (idx) => {
+    const stats = {};
+    for (const k of keys.main) stats[k] = g.main[idx];
+    for (const k of keys.sub) stats[k] = g.sub[idx];
+    return stats;
+  };
+  return { lo: positionScore(position, at(0)), hi: positionScore(position, at(1)) };
+}
+// 잠재능력치로 등급을 판정합니다(마이그레이션·관리자 참고용): <90 D, <112 C, <135 B, <160 A, 그 이상 S
+function gradeOfStats(position, potentialStats) {
+  const score = positionScore(position, potentialStats);
+  for (const [cut, g] of GRADE_CUTS) if (score < cut) return g;
+  return 'S';
 }
 
 // 현재(레벨 적용) 능력치. 관통력은 레벨 성장과 무관하게 잠재능력치 그대로예요.
@@ -73,14 +123,36 @@ function currentStats(athlete) {
   return out;
 }
 
-// { S: athlete, L: athlete, WS: athlete } → 엔진이 바로 쓰는 로스터 모양.
+// 실효 능력치(v15): 현재 능력치 + 능력치 특성(1·2스텝)의 보너스. 각 능력치는 stats.max를 넘지 않고,
+// 민첩성 보너스는 리베로만 받아요. 엔진·종합 능력치(OVR)·화면 표시는 모두 이 값을 써요.
+function effectiveStats(athlete) {
+  const out = currentStats(athlete);
+  const bonus = statBonusOf(athlete);
+  const max = volley.balance.stats.max;
+  for (const [k, v] of Object.entries(bonus)) out[k] = Math.min(max, (out[k] == null ? 0 : out[k]) + v);
+  return out;
+}
+// 능력치 특성의 보너스(없으면 {}). 리베로가 아니면 민첩성 보너스는 무시해요.
+function statBonusOf(athlete) {
+  const key = traitKeyOf(athlete);
+  const T = key ? volley.balance.traits[key] : null;
+  const out = {};
+  if (!T || T.kind !== 'stat' || !T.statBonus) return out;
+  for (const [k, v] of Object.entries(T.statBonus)) {
+    if (k === 'agility' && !volley.hasAgility(athlete.position)) continue;
+    if (Number.isFinite(v) && v !== 0) out[k] = v;
+  }
+  return out;
+}
+
+// { S: athlete, L: athlete, WS: athlete } → 엔진이 바로 쓰는 로스터 모양(실효 능력치).
 // 비어 있는 포지션은 기본 로스터로 채워 방어적으로 동작합니다.
 function rosterFromLineup(athletesByPos) {
   const fallback = volley.defaultRoster();
   const out = {};
   for (const pos of POSITIONS) {
     const a = athletesByPos[pos];
-    out[pos] = a ? currentStats(a) : fallback[pos];
+    out[pos] = a ? effectiveStats(a) : fallback[pos];
   }
   return out;
 }
@@ -106,12 +178,14 @@ function validateLineup({ lineup, ownedAthleteIds, athletesById }) {
 
 // 선수 특성(v8): 선수 ID로 정해지는 고유 특성 하나. 저장하지 않고 매번 계산하므로 기존 선수도 바로 특성을 가져요.
 // 포지션에 맞는 특성 목록(balance.traits의 pos) 중에서 ID 해시로 고릅니다. 시장에서 산 선수는 매물 ID(traitSeed)를 써요.
+// v15: 선수에 traitKey 필드가 있으면(문자열 또는 null=특성 없음) 그 값이 전부예요. 필드 자체가 없는 객체
+// (예전 데이터·시장 매물·테스트용 객체)에만 위의 ID 해시 규칙을 써요.
 function traitKeyOf(athlete) {
   if (!athlete) return null;
   const T = volley.balance.traits || {};
   const keys = Object.keys(T).filter((k) => T[k].pos.includes(athlete.position));
   if (!keys.length) return null;
-  if (athlete.traitKey && keys.includes(athlete.traitKey)) return athlete.traitKey; // 관리자가 고른 특성(v12)
+  if (athlete.traitKey !== undefined) return athlete.traitKey && keys.includes(athlete.traitKey) ? athlete.traitKey : null;
   if (!athlete.id) return null;
   let h = 2166136261;
   for (const ch of String(athlete.traitSeed || athlete.id)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
@@ -121,7 +195,20 @@ function traitOf(athlete) {
   const k = traitKeyOf(athlete);
   if (!k) return null;
   const T = volley.balance.traits[k];
-  return { key: k, label: T.label, desc: T.desc };
+  return { key: k, label: T.label, desc: T.desc, step: T.step, kind: T.kind };
+}
+// 그 포지션이 가질 수 있는 특정 스텝의 특성 키 목록(카탈로그 순서)
+function traitKeysFor(position, step) {
+  const T = volley.balance.traits || {};
+  return Object.keys(T).filter((k) => T[k].pos.includes(position) && (step == null || T[k].step === step));
+}
+// 선수 ID 해시로 고른 1스텝 특성(기본 선수용)
+function starterTraitKey(id, position) {
+  const keys = traitKeysFor(position, 1);
+  if (!keys.length) return null;
+  let h = 2166136261;
+  for (const ch of String(id)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  return keys[h % keys.length];
 }
 // 관리자가 고른 특성 검사(v12): 'auto'나 빈 값이면 null(자동), 그 포지션에 나올 수 없는 특성이면 오류.
 function cleanTrait(raw, position) {
@@ -179,4 +266,8 @@ function teamOvr(roster) {
   return out;
 }
 
-module.exports = { POSITIONS, NAME_MAX, STORY_MAX, ovrOfStats, teamOvr, makeAthlete, currentStats, rosterFromLineup, validateLineup, traitKeyOf, traitOf, traitsFromLineup, cleanTrait, cleanStyle, styleKeyOf, styleOf };
+module.exports = {
+  POSITIONS, NAME_MAX, STORY_MAX, GRADES, GRADE_CUTS, gradeRank, gradeOfStats, positionScore, gradeScoreRange,
+  ovrOfStats, teamOvr, makeAthlete, currentStats, effectiveStats, statBonusOf, rosterFromLineup, validateLineup,
+  traitKeyOf, traitOf, traitKeysFor, starterTraitKey, traitsFromLineup, cleanTrait, cleanStyle, styleKeyOf, styleOf,
+};

@@ -406,15 +406,27 @@ test('능력치: 관리자만 바꿀 수 있고 범위를 검사하며, 프로�
     assert.equal((await t.call('PATCH', `/api/admin/players/${A.id}`, { admin, body: { roster: strong } })).status, 200);
 
     // 프로필은 현재 능력치(레벨 반영)를 보여 줘요. 기본 선수는 레벨 progression.START_LEVEL로 시작해요.
-    const lvRoster = (r) => { const o = {}; for (const pos of ['S', 'L', 'WS']) o[pos] = require('../src/athletes').currentStats({ position: pos, potentialStats: r[pos], level: require('../src/progression').START_LEVEL }); return o; };
+    // (v15: 기본 선수의 1스텝 능력치 특성 보너스도 실효 능력치에 들어가므로, 그 사람의 실제 선수 특성을 그대로 써서 계산해요.)
+    const athletesLib = require('../src/athletes');
+    const lvRoster = (r, who) => {
+      const o = {};
+      const owner = t.app.store.data.players.find((p) => p.id === who.id);
+      for (const pos of ['S', 'L', 'WS']) {
+        const real = t.app.store.data.athletes.find((x) => x.id === owner.lineup[pos]);
+        o[pos] = athletesLib.effectiveStats(Object.assign({}, real, { potentialStats: r[pos], level: require('../src/progression').START_LEVEL }));
+      }
+      return o;
+    };
     const prof = (await t.call('GET', `/api/players/${A.id}`)).json;
-    assert.equal(prof.roster.WS.attack, lvRoster(strong).WS.attack);
-    assert.equal(prof.roster.L.hpMax, V.hpMax(lvRoster(strong).L));
+    assert.equal(prof.roster.WS.attack, lvRoster(strong, A).WS.attack);
+    assert.equal(prof.roster.L.hpMax, V.hpMax(lvRoster(strong, A).L));
+    assert.equal(prof.roster.WS.grade, 'C', '프로필 로스터에 등급·특성이 함께 실려요');
+    assert.ok(prof.roster.WS.trait && prof.roster.WS.trait.step === 1 && prof.roster.WS.trait.kind === 'stat');
     const other = (await t.call('GET', `/api/players/${B.id}`)).json;
-    assert.equal(other.roster.L.defense, lvRoster(V.defaultRoster()).L.defense, '바꾸지 않았으면 기본 능력치(레벨 반영)');
-    assert.deepEqual(saved.rosters[0], lvRoster(V.defaultRoster()), '시작한 경기는 시작할 때의 능력치로 고정');
+    assert.equal(other.roster.L.defense, lvRoster(V.defaultRoster(), B).L.defense, '바꾸지 않았으면 기본 능력치(레벨 반영)');
+    assert.deepEqual(saved.rosters[0], lvRoster(V.defaultRoster(), A), '시작한 경기는 시작할 때의 능력치로 고정');
     const ov = (await t.call('GET', '/api/admin/overview', { admin })).json;
-    assert.equal(ov.players.find((p) => p.id === A.id).roster.S.attack, lvRoster(strong).S.attack);
+    assert.equal(ov.players.find((p) => p.id === A.id).roster.S.attack, lvRoster(strong, A).S.attack);
   } finally { await t.close(); }
 });
 

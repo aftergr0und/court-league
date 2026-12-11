@@ -107,11 +107,14 @@ test('경기 보상: 경기가 끝나면 승자·패자 모두 재화를 받고,
     const scoreDiff = finalScoreDiffOf(rp.json.events);
     const expectedWin = economy.computeReward({ scoreDiff, avgElo: cfg.START_RATING, won: true });
     const expectedLose = economy.computeReward({ scoreDiff, avgElo: cfg.START_RATING, won: false });
+    // (v15) 기본 선수 1스텝 특성이 계정 ID로 정해져서 약한 팀이 가끔 이겨요. 실제 승자(BLUE=신청자 에이)를 보고 기대값을 정해요.
+    const last = rp.json.events.filter((e) => e.type === 'point').pop().score;
+    const aWon = last[0] > last[1];
 
     const ov = await t.call('GET', '/api/admin/overview', { admin });
     const pa = ov.json.players.find((p) => p.id === A.id), pb = ov.json.players.find((p) => p.id === B.id);
-    assert.equal(pa.currency, cfg.ECONOMY.startCurrency + expectedWin, '승자(에이) 보상이 ELO 스냅샷·점수차 기준 공식과 일치');
-    assert.equal(pb.currency, cfg.ECONOMY.startCurrency + expectedLose, '패자(비)도 기본 보상은 받되 더 적다');
+    assert.equal(pa.currency, cfg.ECONOMY.startCurrency + (aWon ? expectedWin : expectedLose), '에이 보상이 ELO 스냅샷·점수차 기준 공식과 일치');
+    assert.equal(pb.currency, cfg.ECONOMY.startCurrency + (aWon ? expectedLose : expectedWin), '비 보상도 공식과 일치(패자도 기본 보상은 받되 더 적다)');
     assert.ok(expectedWin > expectedLose);
 
     const me = await t.call('GET', '/api/me', { token: ta });
@@ -165,8 +168,9 @@ test('관리자 정정: 경기를 무효 처리하면 지급됐던 보상이 정
 
     const txs = (await t.call('GET', `/api/admin/players/${A.id}/transactions`, { admin })).json.transactions;
     assert.equal(txs.length, 2, '원본 지급 기록은 지우지 않고, 되돌림 기록을 추가함');
-    const original = txs.find((x) => x.kind === 'match_win_reward');
-    const reversal = txs.find((x) => x.kind === 'match_win_reward_reversal');
+    // (승패는 시뮬레이션 결과에 따르므로 이긴 쪽이든 진 쪽이든 되돌림 기록만 확인해요.)
+    const original = txs.find((x) => /^match_(win|loss)_reward$/.test(x.kind));
+    const reversal = txs.find((x) => /^match_(win|loss)_reward_reversal$/.test(x.kind));
     assert.ok(original && reversal);
     assert.equal(original.reversedByTxId, reversal.id);
     assert.equal(reversal.amount, -original.amount);

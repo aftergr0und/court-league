@@ -105,6 +105,18 @@ function updateComeback(ctx, scorer, atMs, deficit) {
   ctx.emit({ type: 'comeback', t: atMs, team: scorer, on: true, trigger: shot.kind === 'dump' ? 'dump' : 'smash', deficit, rallies: C.rallies, dmgMul: C.dmgMul });
   ctx.log(atMs, `역전의 흐름! ${ctx.teams[scorer].label}가 ${shot.kind === 'dump' ? '페인트' : 'SMASH'}로 반격했습니다. (${C.rallies}랠리 동안 공격 데미지 ×${C.dmgMul})`, 'momentum');
 }
+// 액티브 스킬 기여도(+skillPoint): 스킬 공격이 직접 득점(킬·에이스·관통·리시브 실패)으로 이어졌으면 발동한 선수에게,
+// 절대 방어를 쓴 랠리를 그 팀이 득점으로 마무리했으면 리베로에게 줘요. 득점 처리(endRally) 때 한 번 부르고 상태를 비워요.
+const SKILL_DIRECT = ['kill', 'ace', 'penetration', 'reception_fail'];
+function creditSkill(ctx, scorer, reason) {
+  const C = ctx.cfg.contribution;
+  const s = ctx.rallySkillShot, g = ctx.rallyGuard;
+  ctx.rallySkillShot = null;
+  ctx.rallyGuard = null;
+  if (!C || !C.skillPoint) return;
+  if (s && s.skill && s.team === scorer && SKILL_DIRECT.includes(reason)) ctx.addContrib(s.skillBy || s.by, C.skillPoint);
+  if (g && g.team === scorer) ctx.addContrib(g, C.skillPoint);
+}
 function creditReceive(ctx, rec) {
   const C = ctx.cfg.contribution;
   if (!C || rec.status !== 'ok') return;
@@ -153,6 +165,7 @@ function setFormation(ctx, serving) {
 // 득점 처리: 점수, 로그, 양 팀 체력 회복
 function endRally(ctx, scorer, reason, atMs, serveMs) {
   const rallyMs = Math.max(0, atMs - serveMs);
+  creditSkill(ctx, scorer, reason);
   const deficit = ctx.score[1 - scorer] - ctx.score[scorer];
   ctx.score[scorer] += 1;
   ctx.emit({ type: 'point', t: atMs, team: scorer, score: ctx.score.slice(), reason, rallyMs: Math.round(rallyMs) });
@@ -189,6 +202,8 @@ function runRally(ctx, serving) {
   const cfg = ctx.cfg;
   const g = cfg.gravity;
 
+  ctx.rallySkillShot = null;
+  ctx.rallyGuard = null;
   ctx.emit({ type: 'rally_start', t: ctx.t, server: serving, score: ctx.score.slice() });
   const arrive = setFormation(ctx, serving);
   ctx.t = Math.max(ctx.t + cfg.timing.gapMs, arrive + cfg.rallyGapPad);
@@ -202,6 +217,7 @@ function runRally(ctx, serving) {
 
   for (;;) {
     const def = 1 - att;
+    ctx.rallySkillShot = shot.skill ? shot : null; // 이번 공이 액티브 스킬 공격이면 기억(득점 시 기여도)
 
     // 네트에 걸리거나 코트 밖으로 나간 공격
     if (shot.fault) {
@@ -225,11 +241,13 @@ function runRally(ctx, serving) {
         }
         if (C && C.softBlock) ctx.addContrib(blk.blocker, C.softBlock);
         shot = res.shot;
+        ctx.rallySkillShot = null; // 유효 블록으로 힘이 빠진 공은 스킬 공격으로 치지 않아요
       }
     }
 
     // 리시브
     let rec = reception.resolve(ctx, def, shot);
+    if (rec.guard) ctx.rallyGuard = rec.p; // 절대 방어를 쓴 랠리
     if (rec.status === 'unreached') {
       emitBall(ctx, shot.seg, rec.landMs, shot.kind, 'ground');
       ctx.log(rec.landMs, `${teamGa(ctx, def)} 공을 받지 못했습니다.`, 'fault');

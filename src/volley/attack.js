@@ -6,6 +6,7 @@
 const phys = require('./physics');
 const { DIR, depthX, findRole, findAll, whoGa, who, tacticOf, traitOf, isClutch } = require('./ctx');
 const stamina = require('./stamina');
+const skills = require('./skills');
 const { damageOf, spikeDamageOf } = stamina;
 const { planMove, commitMove } = require('./movement');
 
@@ -23,6 +24,7 @@ function chooseTarget(ctx, team, from, L, speedStat, depthRange, aimAt) {
   let best = null;
   let fallback = null;
   let feasible = 0;
+  const maxApex = Math.max(cfg.launch.maxApex, from.y + 0.3); // 스카이 스파이크처럼 아주 높은 타점에서는 타점 높이를 기준으로 봐요
   for (let i = 0; i < cfg.tactics.targetCandidates * 4 && feasible < cfg.tactics.targetCandidates; i++) {
     const range = depthRange || cfg.tactics.targetDepth;
     const depth = ctx.rng.range(range[0], range[1]);
@@ -36,10 +38,10 @@ function chooseTarget(ctx, team, from, L, speedStat, depthRange, aimAt) {
     const vy = (-from.y + 0.5 * g * T * T) / T;
     const apex = vy > 0 ? from.y + (vy * vy) / (2 * g) : from.y;
     if (!fallback || apex < fallback.apex) fallback = { x, apex };
-    if (geo < (L.minSpeed != null ? L.minSpeed : cfg.launch.minSpeed) || apex > cfg.launch.maxApex) continue;
+    if (geo < (L.minSpeed != null ? L.minSpeed : cfg.launch.minSpeed) || apex > maxApex) continue;
     feasible += 1;
     // 특성: 스나이퍼는 체력이 가장 낮은 선수 쪽을 노려요(aimAt). 아니면 가장 받기 어려운 곳.
-    const score = aimAt ? -Math.abs(aimAt.x - x) : minEta;
+    const score = aimAt ? (aimAt.random ? ctx.rng.next() : -Math.abs(aimAt.x - x)) : minEta;
     if (!best || score > best.score) best = { x, score };
   }
   return (best || fallback).x;
@@ -50,7 +52,8 @@ function chooseTarget(ctx, team, from, L, speedStat, depthRange, aimAt) {
  * 구속은 공격력으로 정해지지만 네트를 넘길 수 있는 속도보다 빠르게는 치지 않고,
  * 낙하지점 오차(sigmaX)가 커서 네트에 걸리거나 밖으로 나가는 실수가 생깁니다.
  */
-function launch(ctx, { by, from, tMs, typeKey, kind, sigmaMul = 1, depthRange = null }) {
+// opts.skill(v15 액티브): { key, speedMul, dmgMul, aimAt, blockMul, oppReceivePenalty, by } - 이번 공에만 적용되는 스킬 효과
+function launch(ctx, { by, from, tMs, typeKey, kind, sigmaMul = 1, depthRange = null, skill = null }) {
   const cfg = ctx.cfg;
   let L = cfg.launch[typeKey];
   // 특성: 서브 마스터는 스파이크 서브를 네트에 더 낮게 붙여(clearance) 더 빠르게 꽂아요. 구속 상한이 네트 높이로 정해지기 때문이에요.
@@ -64,10 +67,10 @@ function launch(ctx, { by, from, tMs, typeKey, kind, sigmaMul = 1, depthRange = 
   if (kind === 'serve') sigmaMul *= traitOf(ctx, by, 'serveSigmaMul') || 1; // 특성: 서브 마스터
 
   const minSpeed = L.minSpeed != null ? L.minSpeed : cfg.launch.minSpeed; // 세터 페인트처럼 느린 공은 종류별 하한을 씁니다
-  const speedStat = Math.max(minSpeed, (L.base + L.perAttack * atk) * (kind === 'spike' ? traitOf(ctx, by, 'spikeSpeedMul') || 1 : 1) * (typeKey === 'serve_spike' ? traitOf(ctx, by, 'serveSpeedMul') || 1 : 1)); // 구속(공격력 기반, 특성: 캐논 스파이크·서브 마스터)
-  // 특성: 스나이퍼(리워크) - 스파이크는 상대 중 지금 체력이 가장 낮은 선수를 노려요.
-  let aimAt = null;
-  if (kind === 'spike' && traitOf(ctx, by, 'ignoreChance') && ctx.rng.chance(traitOf(ctx, by, 'aimChance') || 1)) {
+  const speedStat = Math.max(minSpeed, (L.base + L.perAttack * atk) * (kind === 'spike' ? traitOf(ctx, by, 'spikeSpeedMul') || 1 : 1) * (typeKey === 'serve_spike' ? traitOf(ctx, by, 'serveSpeedMul') || 1 : 1) * (skill && skill.speedMul || 1)); // 구속(공격력 기반, 특성: 캐논 스파이크·서브 마스터, 스카이 스파이크)
+  // 특성: 스나이퍼(리워크) - 스파이크는 상대 중 지금 체력이 가장 낮은 선수를 노려요. 헌터는 반드시 그 선수를 노려요(skill.aimAt).
+  let aimAt = skill && skill.aimAt || null;
+  if (!aimAt && kind === 'spike' && traitOf(ctx, by, 'ignoreChance') && ctx.rng.chance(traitOf(ctx, by, 'aimChance') || 1)) {
     for (const q of findAll(ctx, 1 - team, 'canReceive')) { stamina.sync(ctx, q, tMs); if (!aimAt || q.hp < aimAt.hp) aimAt = q; }
   }
   const target = chooseTarget(ctx, team, from, L, speedStat, depthRange || L.depth, aimAt); // L.depth(v10): 종류별 노리는 깊이(예: 스파이크 서브는 깊게)
@@ -86,15 +89,28 @@ function launch(ctx, { by, from, tMs, typeKey, kind, sigmaMul = 1, depthRange = 
     T = Math.max(0.5, ut) / vh;
     const vy0 = (-from.y + 0.5 * g * T * T) / T;
     const apex = vy0 > 0 ? from.y + (vy0 * vy0) / (2 * g) : from.y;
-    if (geo >= minSpeed && apex <= cfg.launch.maxApex) break;
+    if (geo >= minSpeed && apex <= Math.max(cfg.launch.maxApex, from.y + 0.3)) break;
     ut += 0.5;
+  }
+  // 스카이 스파이크: 높은 타점에서는 수평 속도만 정하면 수직 낙하 속도가 너무 커져서(200km/h 이상) 아무도 받을 수 없어요.
+  // 그래서 이 스킬은 "실제 발사 구속(수평+수직)"이 speedStat이 되도록 수평 속도를 줄여요.
+  if (skill && skill.capLaunch) {
+    for (let v = vh; v >= 6; v -= 0.25) {
+      const Tv = Math.max(0.5, ut) / v;
+      if (Math.hypot(v, (-from.y + 0.5 * g * Tv * Tv) / Tv) <= speedStat) { vh = v; T = Tv; break; }
+    }
   }
   const seg = { t0: Math.round(tMs), x0: from.x, y0: from.y, vx: dir * vh, vy: (-from.y + 0.5 * g * T * T) / T };
   const flight = phys.judgeFlight(seg, dir, cfg.court, g);
   const launchSpeed = Math.hypot(seg.vx, seg.vy);
   const baseDmg = damageOf(cfg, atk, typeKey);
   // 윙스파이커 스파이크만 구속이 빠를수록 데미지가 커집니다. 서브·자유공격은 기존 데미지 그대로예요.
-  const sd = kind === 'spike' ? spikeDamageOf(cfg, baseDmg, launchSpeed) : { dmg: baseDmg, bonus: 0 };
+  let sd = kind === 'spike' ? spikeDamageOf(cfg, baseDmg, launchSpeed) : { dmg: baseDmg, bonus: 0 };
+  // 스킬 데미지 배율: 스파이크 구속 상한(maxDamage)도 이번 공만 같은 배율로 커져요.
+  if (kind === 'spike' && skill && skill.dmgMul && skill.dmgMul !== 1) {
+    const S = cfg.damage.spikeSpeed;
+    sd = spikeDamageOf({ damage: { spikeSpeed: S ? Object.assign({}, S, { maxDamage: S.maxDamage * skill.dmgMul }) : S } }, baseDmg * skill.dmgMul, launchSpeed);
+  }
   // 기세(연속 득점, 지금은 배율 1)와 역전의 흐름 중인 팀은 서브·공격 데미지가 커집니다.
   let mo = ctx.momentum && ctx.momentum[team] && cfg.momentum ? cfg.momentum.dmgMul : 1;
   if (ctx.comeback && ctx.comeback[team] > 0 && cfg.comeback) mo *= cfg.comeback.dmgMul;
@@ -104,7 +120,8 @@ function launch(ctx, { by, from, tMs, typeKey, kind, sigmaMul = 1, depthRange = 
   }
   if (mo !== 1) { sd.dmg *= mo; sd.bonus = sd.dmg - baseDmg; }
 
-  return {
+  const skillFields = skill ? { skill: skill.key, skillBy: skill.by || by, blockMul: skill.blockMul != null ? skill.blockMul : null, oppReceivePenalty: skill.oppReceivePenalty || 0 } : {};
+  return Object.assign({
     by, team, kind, typeKey, seg,
     tMs: seg.t0,
     fault: flight.fault,
@@ -118,7 +135,7 @@ function launch(ctx, { by, from, tMs, typeKey, kind, sigmaMul = 1, depthRange = 
     momentum: mo !== 1,
     comeback: !!(ctx.comeback && ctx.comeback[team] > 0),
     penetration: by.stats.penetration,
-  };
+  }, skillFields);
 }
 
 // 공격이 끝난 팀은 다음 수비를 위해 기본 위치로 돌아갑니다.
@@ -159,12 +176,46 @@ function spike(ctx, team, tossInfo, anchorMs) {
     typeKey = (tossInfo.quality === 'perfect' ? ctx.rng.chance(sc) : anyToss != null && ctx.rng.chance(sc * anyToss)) ? 'spike_strong' : 'spike_normal';
   }
 
+  // 스킬(v15, 감독 AI): 스파이크를 제대로 때릴 수 있는 토스(준비 50% 이상, 속공 아님)면 쿨타임이 끝난 액티브를 바로 써요.
+  //   skillEv는 발동 시각을 토스가 올라가는 도중(타점 직전)으로 잡아서 중계 컷인이 먼저 보이게 해요.
+  let skill = null, jumpY = null;
+  if (kind === 'spike' && !tossInfo.quick && readiness >= 0.5) {
+    const lead = tossInfo.setMs != null ? Math.max(tossInfo.setMs, tossInfo.contactMs - 700) : tossInfo.contactMs - 700;
+    if (skills.canUse(ctx, atker, 'sky_spike', lead)) {
+      const T = cfg.traits.sky_spike;
+      typeKey = 'spike_strong';
+      jumpY = cfg.heights.spike * T.jumpMul;
+      skill = { key: 'sky_spike', by: atker, capLaunch: true, aimAt: { random: true }, speedMul: T.speedMul, dmgMul: T.dmgMul, blockMul: T.blockMul, oppReceivePenalty: T.oppReceivePenalty };
+      skills.use(ctx, atker, lead, { jump: jumpY });
+    } else if (skills.canUse(ctx, atker, 'hunter', lead)) {
+      const T = cfg.traits.hunter;
+      let aimAt = null;
+      for (const q of findAll(ctx, 1 - team, 'canReceive')) { stamina.sync(ctx, q, tossInfo.contactMs); if (!aimAt || q.hp < aimAt.hp) aimAt = q; }
+      typeKey = 'spike_strong';
+      skill = { key: 'hunter', by: atker, dmgMul: T.dmgMul, aimAt };
+      skills.use(ctx, atker, lead, { target: aimAt ? aimAt.id : null });
+    }
+  } else if (tossInfo.skill === 'zero_tempo') {
+    const T = cfg.traits.zero_tempo; // 세터가 발동한 속공(setting.js). 활성화한 사람은 세터예요.
+    skill = { key: 'zero_tempo', by: tossInfo.setter, blockMul: T.blockMul, oppReceivePenalty: T.oppReceivePenalty };
+  }
+
   const sigmaMul = (1 + (tossInfo.quick ? 0 : (1 - readiness) * 0.6)) * (tossInfo.quality === 'unstable' ? 1.3 : 1);
-  const shot = launch(ctx, { by: atker, from: { x: tossInfo.spotX, y: cfg.heights.spike }, tMs: tossInfo.contactMs, typeKey, kind, sigmaMul });
+  // 스카이 스파이크: 타점이 jumpMul배 높아져요. 토스도 그 높이까지 올라가도록 다시 그려서 중계 화면이 어긋나지 않게 해요.
+  const fromY = jumpY != null ? jumpY : cfg.heights.spike;
+  if (jumpY != null && tossInfo.tossSeg) {
+    const ts = tossInfo.tossSeg;
+    const v = phys.aim({ x: ts.x0, y: ts.y0 }, { x: tossInfo.spotX, y: jumpY }, (tossInfo.contactMs - ts.t0) / 1000, cfg.gravity);
+    tossInfo.tossSeg = { t0: ts.t0, x0: ts.x0, y0: ts.y0, vx: v.vx, vy: v.vy };
+  }
+  const shot = launch(ctx, { by: atker, from: { x: tossInfo.spotX, y: fromY }, tMs: tossInfo.contactMs, typeKey, kind, sigmaMul, skill });
 
   const text = typeKey === 'spike_quick' ? '속공 스파이크를' : typeKey === 'spike_strong' ? '강력한 스파이크를' : typeKey === 'free' ? '가볍게 넘기는 공을' : '스파이크를';
   const touch = { type: 'touch', t: shot.tMs, p: atker.id, action: kind, strong: typeKey === 'spike_strong' };
   if (typeKey === 'spike_quick') { touch.quick = true; shot.quick = true; }
+  if (skill) touch.skill = skill.key;
+  if (jumpY != null) { touch.jump = Math.round(jumpY * 100) / 100; touch.jumpMul = cfg.traits.sky_spike.jumpMul; } // 타점 높이(m)와 배율(중계용)
+  if (skill && skill.aimAt && skill.aimAt.id) touch.target = skill.aimAt.id; // 헌터가 노린 선수
   if (kind === 'spike') {
     // 화면 상단 구속 표시와 타격 이펙트용(표시 전용, 판정에는 쓰지 않음)
     touch.kmh = Math.round(shot.launchSpeed * 3.6);

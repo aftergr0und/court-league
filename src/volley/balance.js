@@ -7,7 +7,7 @@
 // 공은 중력만 받는 포물선으로 움직이고, 공의 속도는 { vx, vy } 2차원 벡터로 다룹니다.
 
 module.exports = {
-  version: 14, // 3: 스파이크 구속 데미지, 리베로 회복 3배, 관통 후 회복(6단계) / 4: 공격력 전반 상향(경기 템포), 스파이크 구속 배율 데미지 / 5: 코트 18m→24m 확장 / 6: 세터 페인트, 기세, 팀 전술, MVP, 역전의 흐름 / 7: 서브 3종, 속공, 높은 토스·타점 / 8: 블로킹, 작전 타임, 선수 특성 / 9: 슬라이딩 리시브 상향, 더 높은 토스·타점 / 10: 관통력 너프(약한 공은 버팀, 극적인 세이브), 서브 구속 / 11: 윙스파이커 성격, 4터치 방지 / 12: 스파이크 서브 확률 소폭 하향·성능 강화 / 13: 특성 전체 버프, 새 특성 6종 / 14: 스나이퍼 리워크(체력 최저 선수 리시브 무시)
+  version: 15,// 3: 스파이크 구속 데미지, 리베로 회복 3배, 관통 후 회복(6단계) / 4: 공격력 전반 상향(경기 템포), 스파이크 구속 배율 데미지 / 5: 코트 18m→24m 확장 / 6: 세터 페인트, 기세, 팀 전술, MVP, 역전의 흐름 / 7: 서브 3종, 속공, 높은 토스·타점 / 8: 블로킹, 작전 타임, 선수 특성 / 9: 슬라이딩 리시브 상향, 더 높은 토스·타점 / 10: 관통력 너프(약한 공은 버팀, 극적인 세이브), 서브 구속 / 11: 윙스파이커 성격, 4터치 방지 / 12: 스파이크 서브 확률 소폭 하향·성능 강화 / 13: 특성 전체 버프, 새 특성 6종 / 14: 스나이퍼 리워크(체력 최저 선수 리시브 무시) / 15: 선수 등급·특성 스텝 개편(스텝 1·2 능력치 특성, 3·4스텝 액티브: 헌터·스카이 스파이크·제로 템포·절대 방어, 패시브 최후의 저항)
 
   // 코트 확장 패치(v5): 18m(네트 9m) → 24m(네트 12m). 수비 범위가 넓어져 더 많이 뛰고 슬라이딩도 잦아요.
   // 깊은 곳을 노릴 수 있어 공도 빨라지므로 이동 속도·리시브 구속 기준·스파이크 기준 구속을 함께 올려 템포·승률을 예전과 비슷하게 맞췄어요.
@@ -216,12 +216,12 @@ module.exports = {
     s1_dash: { step: 1, kind: 'stat', label: '발놀림', desc: '스피드 +10', pos: ['S', 'L', 'WS'], statBonus: { speed: 10 } },
     s1_agile: { step: 1, kind: 'stat', label: '유연성', desc: '민첩성 +10', pos: ['L'], statBonus: { agility: 10 } },
     // ── 2스텝: 여러 능력치 또는 큰 폭 상승 ──
-    s2_slugger: { step: 2, kind: 'stat', label: '슬러거', desc: '공격력 +25', pos: ['WS'], statBonus: { attack: 25 } },
-    s2_allround: { step: 2, kind: 'stat', label: '공수 겸장', desc: '공격력 +10, 방어력 +15', pos: ['WS'], statBonus: { attack: 10, defense: 15 } },
-    s2_core: { step: 2, kind: 'stat', label: '수비의 핵', desc: '방어력 +25', pos: ['S', 'L'], statBonus: { defense: 25 } },
-    s2_tempo: { step: 2, kind: 'stat', label: '빠른 손', desc: '스피드 +20, 공격력 +10', pos: ['S'], statBonus: { speed: 20, attack: 10 } },
-    s2_acrobat: { step: 2, kind: 'stat', label: '곡예 수비', desc: '민첩성 +15, 방어력 +10', pos: ['L'], statBonus: { agility: 15, defense: 10 } },
-    s2_runner: { step: 2, kind: 'stat', label: '질주', desc: '스피드 +25', pos: ['L', 'WS'], statBonus: { speed: 25 } },
+    s2_slugger: { step: 2, kind: 'stat', label: '슬러거', desc: '공격력 +17', pos: ['WS'], statBonus: { attack: 17 } },
+    s2_allround: { step: 2, kind: 'stat', label: '공수 겸장', desc: '공격력 +15, 방어력 +20', pos: ['WS'], statBonus: { attack: 15, defense: 20 } },
+    s2_core: { step: 2, kind: 'stat', label: '수비의 핵', desc: '방어력 +35', pos: ['S', 'L'], statBonus: { defense: 35 } },
+    s2_tempo: { step: 2, kind: 'stat', label: '빠른 손', desc: '스피드 +25, 공격력 +10', pos: ['S'], statBonus: { speed: 25, attack: 10 } },
+    s2_acrobat: { step: 2, kind: 'stat', label: '곡예 수비', desc: '민첩성 +18, 방어력 +12', pos: ['L'], statBonus: { agility: 18, defense: 12 } },
+    s2_runner: { step: 2, kind: 'stat', label: '질주', desc: '스피드 +60', pos: ['L', 'WS'], statBonus: { speed: 60 } },
     // ── 3스텝: 매우 큰 상승 또는 특수 능력(기존 15종 + 새 2종) ──
     // (2026-12-11 전체 버프 + 새 특성 6종. 특성 하나만 있을 때 팀 승률이 대략 55~60%가 되게 맞췄어요)
     clutch: { step: 3, kind: 'passive', label: '클러치', desc: '세트 막판(한쪽이 7점 이상)에 공격 데미지 ×1.45, 리시브 성공 +15%', pos: ['L', 'WS'], dmgMul: 1.45, receiveBonus: 0.15, fromPoints: 7 },
@@ -237,15 +237,15 @@ module.exports = {
     stamina: { step: 3, kind: 'passive', label: '지구력', desc: '최대 체력 +30%', pos: ['L'], hpMul: 1.3 },
     anchor: { step: 3, kind: 'passive', label: '회복의 달인', desc: '리베로 상시 체력 회복 속도 ×2.5', pos: ['L'], regenMul: 2.5 },
     blaster: { step: 3, kind: 'passive', label: '파괴자', desc: '강타 확률 +25%p(토스가 불안정해도 강타 가능), 스파이크 데미지 ×1.3', pos: ['WS'], spikeDmgMul: 1.3, strongShift: 0.25, strongAnyToss: 0.5 },
-    sniper: { step: 3, kind: 'passive', label: '스나이퍼', desc: '스파이크가 상대 중 체력이 가장 낮은 선수에게 가면 25% 확률로 리시브를 무시하고 득점(스파이크 5번 중 2번은 그 선수를 일부러 노림)', pos: ['WS'], ignoreChance: 0.25, aimChance: 0.4 }, // (12/11 리워크)
+    sniper: { step: 3, kind: 'passive', label: '스나이퍼', desc: '스파이크가 상대 중 체력이 가장 낮은 선수에게 가면 12% 확률로 리시브를 무시하고 득점(스파이크 5번 중 2번은 그 선수를 일부러 노림)', pos: ['WS'], ignoreChance: 0.12, aimChance: 0.4 }, // (12/11 리워크, v15 측정으로 25% → 12%: 단독 승률 67% → 약 59~60%)
     safehands: { step: 3, kind: 'passive', label: '안정감', desc: '리시브 성공 +8%', pos: ['L'], receiveAll: 0.08 }, // (12/11: 리베로 전용으로 이동)
     // 새 3스텝(v15). 수치는 엔진 구현 때 단독 승률 57~61%로 맞춰요.
-    last_stand: { step: 3, kind: 'passive', label: '최후의 저항', desc: '체력이 30% 미만이 되면 8초 동안 받는 데미지 -35%, 리시브 성공 +12%, 반응 시간 -25% (쿨타임 35초)', pos: ['L', 'WS'], hpBelow: 0.3, durationMs: 8000, cdMs: 35000, buffDamageTakenMul: 0.65, buffReceiveBonus: 0.12, buffReactMul: 0.75 },
+    last_stand: { step: 3, kind: 'passive', label: '최후의 저항', desc: '체력이 35% 미만이 되면 10초 동안 받는 데미지 -45%, 리시브 성공 +12%, 반응 시간 -25% (쿨타임 30초)', pos: ['L'], hpBelow: 0.35, durationMs: 10000, cdMs: 30000, buffDamageTakenMul: 0.55, buffReceiveBonus: 0.12, buffReactMul: 0.75 }, // (v15 측정으로 8초/35초/30% → 10초/30초/35%)
     hunter: { step: 3, kind: 'active', label: '헌터', desc: '발동하면 다음 스파이크를 상대 중 체력이 가장 낮은 선수에게 강타로 꽂아요(데미지 ×1.2, 쿨타임 30초)', pos: ['WS'], firstMs: 10000, cdMs: 30000, dmgMul: 1.2 },
     // ── 4스텝: 경기 흐름을 뒤집는 액티브(S급 전용) ──
-    sky_spike: { step: 4, kind: 'active', label: '스카이 스파이크', desc: '평소보다 2배 높이 날아올라 내리꽂는 스파이크. 구속 ×1.35, 데미지 ×1.8, 블로킹 거의 불가, 리시브 성공 -45% (쿨타임 75초)', pos: ['WS'], firstMs: 20000, cdMs: 75000, jumpMul: 2, speedMul: 1.35, dmgMul: 1.8, blockMul: 0.2, oppReceivePenalty: 0.45 },
+    sky_spike: { step: 4, kind: 'active', label: '스카이 스파이크', desc: '평소보다 2배 높이 날아올라 내리꽂는 스파이크. 구속 ×1.1(높이 때문에 실제로는 훨씬 빠름), 데미지 ×1.8, 블로킹 거의 불가, 리시브 성공 -25% (쿨타임 100초)', pos: ['WS'], firstMs: 30000, cdMs: 100000, jumpMul: 2, speedMul: 1.1, dmgMul: 1.8, blockMul: 0.2, oppReceivePenalty: 0.25 }, // (v15 측정: 75초/-45%/×1.35 → 단독 승률 72%라 낮춤. speedMul은 수평+수직을 합친 실제 발사 구속의 상한)
     zero_tempo: { step: 4, kind: 'active', label: '제로 템포', desc: '상대가 자리 잡기 전에 번개처럼 올리는 토스. 다음 공격이 무조건 속공이 되고 블로킹 불가, 상대 리시브 성공 -35% (쿨타임 60초)', pos: ['S'], firstMs: 15000, cdMs: 60000, blockMul: 0, oppReceivePenalty: 0.35 },
-    absolute_guard: { step: 4, kind: 'active', label: '절대 방어', desc: '상대의 강타·스파이크 서브가 날아올 때 몸을 던져 데미지 없이 완벽하게 받아 내요. 관통력도 무시해요 (쿨타임 60초)', pos: ['L'], firstMs: 15000, cdMs: 60000 },
+    absolute_guard: { step: 4, kind: 'active', label: '절대 방어', desc: '상대의 강타·스파이크 서브가 날아올 때 몸을 던져 데미지 없이 완벽하게 받아 내요. 관통력도 무시해요 (쿨타임 45초)', pos: ['L'], firstMs: 15000, cdMs: 45000 }, // (v15 측정: 60초 → 45초)
   },
 
   // 선수 등급(v15): 등급마다 시장(상점) 생성 규칙. 능력치는 잠재능력치(0~200, Lv30에서 100%) 기준이에요.
@@ -254,10 +254,11 @@ module.exports = {
   //   주 능력치: S(세터)=스피드, L(리베로)=방어력·민첩성, WS(윙스파이커)=공격력. 리베로 공격력은 lowAttack 범위.
   grades: {
     D: { label: 'D', rank: 0, main: [70, 95], sub: [50, 80], pen: [0, 1], traitSteps: [] },
-    C: { label: 'C', rank: 1, main: [105, 125], sub: [70, 100], pen: [1, 2], traitSteps: [[1, 0.4]] },
-    B: { label: 'B', rank: 2, main: [125, 150], sub: [85, 115], pen: [2, 2], traitSteps: [[1, 0.7], [2, 0.3]] },
-    A: { label: 'A', rank: 3, main: [150, 175], sub: [100, 130], pen: [2, 3], traitSteps: [[2, 0.7], [3, 0.3]], passiveOnly: true },
-    S: { label: 'S', rank: 4, main: [175, 200], sub: [120, 160], pen: [2, 4], traitSteps: [] }, // S급은 관리자가 설계한 캐릭터 풀에서만 나와요(특성 3·4스텝)
+    // (v15 밸런스 측정: 중앙값 팀 대결 B>C 약 67%, A>B 약 70%, S>A 약 67%가 되게 범위를 좁혔어요. docs/v15-balance.md)
+    C: { label: 'C', rank: 1, main: [110, 130], sub: [74, 102], pen: [1, 2], traitSteps: [[1, 0.4]] },
+    B: { label: 'B', rank: 2, main: [128, 152], sub: [88, 116], pen: [2, 2], traitSteps: [[1, 0.7], [2, 0.3]] },
+    A: { label: 'A', rank: 3, main: [148, 168], sub: [100, 126], pen: [2, 3], traitSteps: [[2, 0.7], [3, 0.3]], passiveOnly: true },
+    S: { label: 'S', rank: 4, main: [170, 190], sub: [118, 150], pen: [2, 3], traitSteps: [] }, // S급은 관리자가 설계한 캐릭터 풀에서만 나와요(특성 3·4스텝)
   },
   lowAttack: [40, 80],
 
@@ -283,5 +284,6 @@ module.exports = {
     serveAce: 3,
     dumpScore: 3, // 세터 페인트 득점
     blockPoint: 3, softBlock: 1, // 킬 블록, 유효 블록
+    skillPoint: 3, // 액티브 스킬(헌터·스카이 스파이크·제로 템포·절대 방어)이 직접 득점으로 이어졌을 때 발동한 선수에게(v15)
   },
 };
