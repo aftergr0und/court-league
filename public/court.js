@@ -5,7 +5,7 @@
 
   var G = 9.8;
   var SHIELD_LEAD = 400; // 관통 접촉 몇 ms 전부터 방어막을 보여 줄지
-  var SPEED_SHOW_MS = 1800; // 스파이크 구속 표시 시간
+  var SPEED_SHOW_MS = 3200, SPEED_FADE_MS = 600; // 스파이크 구속 표시 시간
   var SPIKE_FX_MS = 520; // 타격 섬광·충격파·속도선 지속 시간
   var GRADE_MS = 1200; // 리시브 정확도 표시 시간
   var SLIDE_PRE = 330, SLIDE_POST = 800; // 슬라이딩 동작: 접촉 전 몸 던지기 ~ 접촉 후 일어나기(ms)
@@ -755,7 +755,7 @@
     // 서브 구속 표시(서브 순간부터 SPEED_SHOW_MS 동안). 엔진에 kmh가 없으면 공 출발 속도로 계산
     st.serveFx = null;
     var svI = lastIdx(this.touches, t);
-    for (var q3 = svI; q3 >= 0 && q3 > svI - 3; q3--) {
+    for (var q3 = svI; q3 >= 0 && q3 > svI - 8; q3--) {
       var sv = this.touches[q3];
       if (sv.action !== 'serve') continue;
       if (t - sv.t < SPEED_SHOW_MS) {
@@ -764,6 +764,7 @@
       }
       break;
     }
+    // 새 서브가 나오면 지난 랠리의 스파이크 구속은 지워서 서브 구속이 보이게 해요
     // 리시브 정확도 표시(bad/ok/good/perfect): 리시브 순간부터 잠깐 선수 머리 위에 떠 있습니다.
     st.grades = [];
     for (var gi = lastIdx(this.touches, t); gi >= 0 && gi > lastIdx(this.touches, t) - 8; gi--) {
@@ -800,13 +801,14 @@
     // 스파이크 구속 표시와 타격 이펙트(가장 최근 스파이크 한 개)
     st.spike = null;
     var sTop = lastIdx(this.touches, t + CHARGE_MS); // 도약 중 기 모으기 연출을 위해 조금 앞까지 봅니다
-    for (var si2 = sTop; si2 >= 0 && si2 > sTop - 6; si2--) {
+    for (var si2 = sTop; si2 >= 0 && si2 > sTop - 10; si2--) {
       var tc = this.touches[si2];
       if (tc.action === 'spike' && tc.kmh != null) {
         if (t - tc.t < SPEED_SHOW_MS) st.spike = { kmh: tc.kmh, age: t - tc.t, p: tc.p, vx: tc.vx, vy: tc.vy, strong: tc.strong, quick: !!tc.quick, power: clamp((tc.kmh - 35) / 85, 0, 1) };
         break;
       }
     }
+    if (st.spike && st.serveFx && st.spike.age > st.serveFx.age) st.spike = null; // 새 서브가 나오면 지난 랠리의 스파이크 구속은 지워요
     st.quick = this.quickAt(t); // 속공 연출(토스 순간 ~ 타격 직후)
     st.impact = null;
     var ii = lastIdx(this.spikeImpacts, t);
@@ -922,7 +924,7 @@
   Renderer.prototype.mobileSpeed = function (num, col, power, tag, age, fade, dir) {
     var c = this.ctx, w = this.w, h = this.h, fs = clamp(w * 0.062, 18, 28) * (1 + 0.2 * power), cy = clamp(h * 0.085, 30, 52) + fs * 0.35, cx = w / 2 - (dir || 0) * w * 0.2; // dir: 스파이크가 날아가는 쪽의 반대편(타자 뒤쪽 위)에 둬서 공 궤적을 비켜요
     var cnt = Math.round(num * easeOut(age / 240)), pop = age < 170 ? 1 + 0.45 * (1 - easeOut(age / 170)) : 1, hot = power > 0.25;
-    var a = clamp((1250 - age) / 450, 0, 1) * clamp(age / 40, 0, 1); // (표시 약 1.25초, 마지막 0.45초에 사라져요)
+    var a = fade * clamp(age / 40, 0, 1); // (PC와 같은 시간 동안 보여요)
     c.save(); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     // 빛무리 + 좌우 속도선(구속에 비례해 길어져요)
     c.globalCompositeOperation = 'lighter';
@@ -938,9 +940,10 @@
     var unit = ' km/h', nstr = String(cnt);
     font(c, fs, 700); var nw = c.measureText(String(num)).width; font(c, fs * 0.4, 600); var uw = c.measureText(unit).width;
     var x0 = -(nw + uw) / 2;
-    c.lineJoin = 'round'; c.strokeStyle = 'rgba(8,12,24,0.85)'; c.lineWidth = Math.max(3, fs * 0.16);
-    font(c, fs, 700); c.strokeText(nstr, x0 + nw - c.measureText(nstr).width, fs * 0.36); c.fillStyle = hot ? col.core : '#E9EEF7'; c.fillText(nstr, x0 + nw - c.measureText(nstr).width, fs * 0.36);
-    font(c, fs * 0.4, 600); c.strokeText(unit, x0 + nw, fs * 0.36); c.fillStyle = hot ? col.mid : '#9AA7BF'; c.fillText(unit, x0 + nw, fs * 0.36);
+    c.shadowColor = 'rgba(0,0,0,0.55)'; c.shadowBlur = 5; c.shadowOffsetY = 1; // 테두리 없이 옅은 그림자만
+    font(c, fs, 700); c.fillStyle = hot ? col.core : '#E9EEF7'; c.fillText(nstr, x0 + nw - c.measureText(nstr).width, fs * 0.36);
+    font(c, fs * 0.4, 600); c.fillStyle = hot ? col.mid : '#9AA7BF'; c.fillText(unit, x0 + nw, fs * 0.36);
+    c.shadowColor = 'transparent';
     if (tag) { c.globalAlpha = a * 0.95; tagText(c, 0, -fs * 0.78, tag, { fs: clamp(fs * 0.34, 8, 11), color: col.mid, weight: 700 }); }
     c.restore();
   };
@@ -3471,7 +3474,7 @@
   Renderer.prototype.drawServeSpeed = function (st) {
     if ((st.cue && !st.setFx) || (st.dig && st.dig.age > 0) || (st.impact && st.impact.mega)) return; // ACE 글자와 겹치지 않게
     var c = this.ctx, s = this.s, sp = st.serveFx, sty = SERVE_STYLE[sp.type] || { label: '서브', col: '#E9EEF7' };
-    var fade = sp.age < 1000 ? 1 : Math.max(0, 1 - (sp.age - 1000) / (SPEED_SHOW_MS - 1000));
+    var fade = clamp((SPEED_SHOW_MS - sp.age) / SPEED_FADE_MS, 0, 1);
     if (this.speedCompact()) return this.mobileSpeed(sp.kmh, { core: '#FFFFFF', mid: sty.col, edge: sty.col }, clamp((sp.kmh - 35) / 85, 0, 1), sty.label, sp.age, fade);
     var pop = sp.age < 140 ? 1 + 0.2 * (1 - sp.age / 140) : 1;
     var cx = this.w / 2, ty = Math.max(106, this.h * 0.32), big = Math.max(13, s * 0.62), lab = Math.max(9, Math.min(12, s * 0.3));
@@ -4161,7 +4164,7 @@
     }
     if ((st.cue && !st.setFx) || (st.dig && st.dig.age > 0) || (st.impact && st.impact.mega) || (st.killBlock && st.killBlock.age > 0)) return; // 상황 배너·SUPER DIG·KILL BLOCK이 떠 있으면 구속 숫자는 숨겨 겹치지 않게
     // 구속 표시(상단 중앙): 숫자 + 단위만. 라벨·막대·POWER SPIKE 문구는 없앴어요.
-    var fade = sp.age < 1000 ? 1 : Math.max(0, 1 - (sp.age - 1000) / (SPEED_SHOW_MS - 1000));
+    var fade = clamp((SPEED_SHOW_MS - sp.age) / SPEED_FADE_MS, 0, 1);
     if (this.speedCompact()) return this.mobileSpeed(sp.kmh, col, power, sp.quick ? 'QUICK' : sp.kmh >= MEGA_KMH ? 'SMASH' : '', sp.age, fade, sp.vx > 0 ? 1 : sp.vx < 0 ? -1 : 0);
     var pop = sp.age < 140 ? 1 + 0.2 * (1 - sp.age / 140) : 1;
     var cx = this.w / 2, ty = Math.max(106, this.h * 0.32), big = Math.max(13, s * 0.62);
@@ -4535,7 +4538,6 @@
     c.translate(x, by - rise); c.scale(pop, pop);
     font(c, fs, 700); c.textAlign = side > 0 ? 'left' : 'right'; c.textBaseline = 'alphabetic';
     var txt = '−' + Math.round(hv.loss);
-    c.lineJoin = 'round'; c.lineWidth = Math.max(3, fs * 0.22); c.strokeStyle = 'rgba(5,8,16,0.9)'; c.strokeText(txt, 0, 0);
     c.shadowColor = '#FF6B81'; c.shadowBlur = big ? 16 : 10;
     c.fillStyle = age < 90 ? '#FFFFFF' : big ? '#FF5D72' : '#FF8A9B'; c.fillText(txt, 0, 0);
     c.shadowBlur = 0;
