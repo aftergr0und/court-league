@@ -22,6 +22,9 @@ module.exports = {
     { id: 'diamond', name: '다이아', min: 1100 },
   ],
   TIER_DIVISIONS: 3,
+  // 티어 차이 규칙(12/11 Song 요청): 경기 전 점수 기준 큰 티어(브론즈 0 … 다이아 4)가 minGap단계 이상 벌어지면
+  // ELO 상승·하락(양쪽 모두)과 재화 보상이 이 배율로 줄어요. 플레이어 경기와 랭크 가상 상대 경기에 모두 적용됩니다.
+  TIER_GAP: { minGap: 2, eloMul: 0.25, rewardMul: 0.25 },
 
   // 최고 티어: 1위를 holdMs 동안 연속으로 지키면 얻고, 1위를 뺏기면 사라집니다.
   CHAMPION: { id: 'champion', name: '챔피언', holdMs: 4 * DAY },

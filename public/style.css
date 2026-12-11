@@ -372,8 +372,8 @@ details.rules { border: 0; border-radius: 18px; }
 .rsub { font-size: 0.76rem; }
 .rpt { font-size: 1.15rem; }
 .recent li { border-top-color: var(--line); font-size: 0.86rem; }
-.live-dot { animation: lpulse 1.6s infinite; box-shadow: 0 0 0 0 rgba(229,72,77,0.6); }
-@keyframes lpulse { to { box-shadow: 0 0 0 8px rgba(229,72,77,0); } }
+.live-dot { animation: lpulse 1.6s infinite; } /* (v18) box-shadow 대신 opacity만 애니메이션(합성만 해서 가벼움) */
+@keyframes lpulse { 50% { opacity: 0.35; } }
 
 /* 경기 탭: 내 정보 */
 .me-top { display: flex; align-items: center; gap: 12px; }
@@ -401,7 +401,7 @@ details.rules { border: 0; border-radius: 18px; }
 .ar-top #w-mode { display: inline-flex; align-items: center; color: #fff; }
 .ar-top #w-sub { letter-spacing: 0.02em; font-family: var(--font-ui); font-weight: 500; text-align: center; }
 .arena .stage { border: 0; border-radius: 16px; background: #070B14; }
-.arena .sb { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); border-radius: 14px; overflow: hidden; background: rgba(10, 15, 28, 0.74); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 8px 30px rgba(0,0,0,0.4), inset 0 0 0 1px rgba(255,255,255,0.08); width: min(560px, calc(100% - 20px)); }
+.arena .sb { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); border-radius: 14px; overflow: hidden; background: rgba(10, 15, 28, 0.88); /* (v18) backdrop-filter blur 제거: 매 프레임 바뀌는 캔버스 위라 블러를 계속 다시 계산해서 끊김의 주원인 */ box-shadow: 0 8px 30px rgba(0,0,0,0.4), inset 0 0 0 1px rgba(255,255,255,0.08); width: min(560px, calc(100% - 20px)); }
 .arena .sb-st { grid-row: 2; padding: 0 12px 5px; min-width: 0; font: 600 0.62rem var(--font-ui); letter-spacing: 0.02em; color: #7E8BA3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.1em; }
 .arena .sb-st.s0 { text-align: right; } .arena .sb-st.s1 { text-align: left; } .arena .sb-st.mid { background: rgba(255,255,255,0.04); }
 .arena .sb-st b { font-weight: 700; color: #E9EEF7; } .arena .sb-st.s0 b { color: var(--t0); } .arena .sb-st.s1 b { color: var(--t1); } .arena .sb-st b.cbk { color: #FFB347; }
@@ -456,7 +456,7 @@ details.rules { border: 0; border-radius: 18px; }
 .arena .ath-name { color: #fff; border-bottom-color: rgba(255,255,255,0.25); min-width: 0; overflow: visible; text-overflow: ellipsis; }
 .arena .ath-tip { color: var(--fg); }
 .arena .hp-bar { height: 3px; border-radius: 2px; background: rgba(255,255,255,0.08); overflow: hidden; }
-.arena .hp-bar i { background: #4ADE80; box-shadow: 0 0 8px rgba(74,222,128,0.6); transition: width 0.3s; }
+.arena .hp-bar i { background: #4ADE80; box-shadow: 0 0 8px rgba(74,222,128,0.6); width: 100%; transform-origin: left center; transition: transform 0.3s; } /* (v18) width 대신 transform: 레이아웃을 다시 하지 않아요 */
 .arena .hp-bar i.mid { background: #FACC15; box-shadow: 0 0 8px rgba(250,204,21,0.6); }
 .arena .hp-bar i.low { background: #F43F5E; box-shadow: 0 0 8px rgba(244,63,94,0.6); }
 /* 스킬 칩(선수 카드 아래): 단계 배지 고리 = 쿨타임 진행, 이름, 남은 초 / READY / 발동 중. 값은 모두 재생 시각으로 정해져요. */
@@ -473,7 +473,7 @@ details.rules { border: 0; border-radius: 18px; }
 .sk-ic b { width: 13px; height: 13px; border-radius: 50%; background: #0D1424; color: var(--c); font: 700 0.58rem/13px var(--font-ui); text-align: center; }
 .sk-n { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #C9D3E6; }
 .sk-t { flex: none; margin-left: auto; font: 700 0.62rem var(--font-num); letter-spacing: 0.04em; color: #7E8BA3; font-variant-numeric: tabular-nums; }
-.sk-chip.ready { box-shadow: none; animation: sk-glow 2.2s ease-in-out infinite; }
+.sk-chip.ready { box-shadow: none; } /* (v18) 끝없이 도는 box-shadow 애니메이션은 매 프레임 다시 그려서 경기 화면이 끊겼어요 → 정적인 강조만 */
 .sk-chip.ready .sk-ic { background: var(--c); }
 .sk-chip.ready .sk-n { color: #fff; }
 .sk-chip.ready .sk-t { color: var(--c); }

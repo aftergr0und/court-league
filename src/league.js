@@ -5,6 +5,7 @@
 // 관리자가 승자를 바꾸거나 경기를 무효로 해도 모든 점수가 일관되게 정정됩니다.
 
 const defaults = require('./config');
+const bots = require('./bots');
 
 function expectedScore(ra, rb) {
   return 1 / (1 + Math.pow(10, (rb - ra) / 400));
@@ -54,6 +55,19 @@ function nextTierOf(rating, tiers = defaults.TIERS, divisions = defaults.TIER_DI
   return t ? { id: t.id, name: t.name, min: t.min, remaining: t.min - rating } : null;
 }
 
+// 큰 티어 번호(브론즈 0 … 다이아 4). 챔피언도 다이아로 쳐요(점수 기준이라 따로 계산하지 않습니다).
+function tierIndex(rating, cfg = defaults) {
+  let idx = 0;
+  cfg.TIERS.forEach((t, i) => { if (rating >= t.min) idx = i; });
+  return idx;
+}
+
+// 경기 전 점수 두 개로 "티어 차이가 큰 경기"인지 판단합니다.
+function isTierGap(ra, rb, cfg = defaults) {
+  const g = cfg.TIER_GAP || defaults.TIER_GAP;
+  return Math.abs(tierIndex(ra, cfg) - tierIndex(rb, cfg)) >= g.minGap;
+}
+
 function chrono(x, y) {
   return x.finishedAt - y.finishedAt || String(x.id).localeCompare(String(y.id));
 }
@@ -81,23 +95,25 @@ function computeLeague({ players, matches, now }, cfg = defaults) {
   const stats = new Map(players.map((p) => [p.id, { id: p.id, rating: cfg.START_RATING, w: 0, l: 0 }]));
   const perMatch = new Map();
 
+  // 랭크 가상 상대(bots.js)는 선수가 아니에요: 점수는 고정이고, 내 점수만 바뀝니다.
   const done = matches
-    .filter((m) => m.status === 'done' && playerById.has(m.a) && playerById.has(m.b) && (m.winnerId === m.a || m.winnerId === m.b))
+    .filter((m) => m.status === 'done' && playerById.has(m.a) && (playerById.has(m.b) || bots.ratingOf(m.b) != null) && (m.winnerId === m.a || m.winnerId === m.b))
     .sort(chrono);
+  const ratingOfSide = (id) => (stats.has(id) ? stats.get(id).rating : bots.ratingOf(id));
 
   let leader = null; // { id, since }: 지금의 1위와, 그 자리를 연속으로 지킨 시작 시각
   for (const m of done) {
     const loserId = m.winnerId === m.a ? m.b : m.a;
-    const W = stats.get(m.winnerId);
+    const W = stats.get(m.winnerId); // 가상 상대면 undefined
     const L = stats.get(loserId);
-    const winnerBefore = W.rating;
-    const loserBefore = L.rating;
-    const delta = eloDelta(winnerBefore, loserBefore, cfg.K_FACTOR);
-    W.rating += delta;
-    L.rating -= delta;
-    W.w += 1;
-    L.l += 1;
-    perMatch.set(m.id, { winnerId: m.winnerId, loserId, delta, winnerBefore, loserBefore, at: m.finishedAt });
+    const winnerBefore = ratingOfSide(m.winnerId);
+    const loserBefore = ratingOfSide(loserId);
+    const gap = isTierGap(winnerBefore, loserBefore, cfg);
+    const k = gap ? cfg.K_FACTOR * (cfg.TIER_GAP || defaults.TIER_GAP).eloMul : cfg.K_FACTOR;
+    const delta = eloDelta(winnerBefore, loserBefore, k);
+    if (W) { W.rating += delta; W.w += 1; }
+    if (L) { L.rating -= delta; L.l += 1; }
+    perMatch.set(m.id, { winnerId: m.winnerId, loserId, delta, winnerBefore, loserBefore, at: m.finishedAt, gap, bot: !(W && L) });
 
     const top = pickTop(stats, playerById, leader && leader.id);
     if (!top) leader = null;
@@ -159,11 +175,13 @@ function playerProfile(league, players, matches, playerId) {
     const won = pm.winnerId === playerId;
     const oppId = m.a === playerId ? m.b : m.a;
     const opp = playerById.get(oppId);
+    const bot = bots.botOf(oppId);
     return {
       matchId: m.id,
       at: m.finishedAt,
       opponentId: oppId,
-      opponentName: opp ? opp.name : '(알 수 없음)',
+      opponentName: opp ? opp.name : bot ? bot.name : '(알 수 없음)',
+      bot: !!bot,
       won,
       delta: won ? pm.delta : -pm.delta,
       ratingAfter: won ? pm.winnerBefore + pm.delta : pm.loserBefore - pm.delta,
@@ -172,6 +190,7 @@ function playerProfile(league, players, matches, playerId) {
 
   const h2hMap = new Map();
   for (const g of games) {
+    if (g.bot) continue; // 가상 상대는 상대 전적에 넣지 않아요
     if (!h2hMap.has(g.opponentId)) h2hMap.set(g.opponentId, { opponentId: g.opponentId, name: g.opponentName, w: 0, l: 0 });
     const o = h2hMap.get(g.opponentId);
     if (g.won) o.w += 1; else o.l += 1;
@@ -208,4 +227,4 @@ function playerProfile(league, players, matches, playerId) {
   };
 }
 
-module.exports = { expectedScore, eloDelta, expandTiers, tierOf, nextTierOf, computeLeague, playerProfile };
+module.exports = { expectedScore, eloDelta, tierIndex, isTierGap, expandTiers, tierOf, nextTierOf, computeLeague, playerProfile };

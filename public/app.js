@@ -248,11 +248,29 @@
             : '<button type="button" class="btn primary" data-act="create">신청하고 PIN 만들기</button>' +
               '<p class="muted" style="font-size:.85rem">만들어진 PIN을 상대에게 직접 알려 주세요. 상대가 PIN을 입력하면 경기가 시작돼요. "자동 수락" 상대는 PIN 없이 바로 입장해서 곧바로 경기를 시작할 수 있어요.</p>')
         : '<p class="muted">신청할 수 있는 다른 선수가 아직 없어요.</p>') +
-      '</section><section class="card" id="practice-area"><h2>연습 경기</h2><p class="muted">혼자서도 할 수 있어요. 점수·재화는 그대로고, 경험치와 노력(절반)만 받아요.</p><div id="practice-list" class="practice-list"></div></section>' +
+      '</section><section class="card" id="rbot-area"><h2>랭크 가상 상대</h2><p class="muted">혼자서도 ELO를 올릴 수 있어요. 가상 팀의 점수는 고정이고, 이기면 내 점수·재화가 보통 경기처럼 올라요. 티어가 2단계 이상 차이나면 점수·재화가 크게 줄어요.</p><div id="rbot-list" class="practice-list"></div></section>' +
+      '<section class="card" id="practice-area"><h2>연습 경기</h2><p class="muted">혼자서도 할 수 있어요. 점수·재화는 그대로고, 경험치와 노력(절반)만 받아요.</p><div id="practice-list" class="practice-list"></div></section>' +
       '<div id="open-area" style="display:grid;gap:14px"></div>';
     state.openSig = '';
     updateMatchParts();
     loadPractice();
+    loadRbots();
+  }
+
+  // 랭크 가상 상대 사다리(점수는 고정, 내 점수는 매번 다시 받아서 '줄어드는 상대' 표시를 맞춰요)
+  function rbotHtml(p) {
+    return p.bots.map(function (t) {
+      var tr = ['S', 'L', 'WS'].map(function (pos) { var x = t.members[pos]; return x && x.trait ? x.trait.label : ''; }).filter(Boolean);
+      return '<div class="practice-row"><div class="grow"><strong>' + esc(t.name) + '</strong> ' + gradeBadge(t.grade) + ' <span class="muted">' + esc(t.tier.name) + ' · ' + t.rating + '점 · Lv ' + t.level + ' · 종합 ' + t.ovr.team + '</span>' +
+        (t.gap ? ' <span class="chip">점수·재화 감소</span>' : '') +
+        '<div class="muted" style="font-size:.85rem">' + esc(t.desc) + (tr.length ? ' 특성: ' + esc(tr.join(', ')) : '') + '</div></div>' +
+        '<button type="button" class="btn small" data-act="rbot" data-id="' + esc(t.id) + '">도전</button></div>';
+    }).join('');
+  }
+  function loadRbots() {
+    var box = $('#rbot-list');
+    if (!box) return;
+    api('/api/ranked-bot').then(function (p) { state.rbots = p; var b2 = $('#rbot-list'); if (b2) b2.innerHTML = rbotHtml(p); }).catch(handleErr);
   }
 
   // 연습 상대 5팀 목록(고정이라 한 번만 불러와요)
@@ -286,7 +304,7 @@
     var teamTag = '<span class="team-chip" style="background:' + myTeam.c + ';color:' + myTeam.ink + '">' + esc(myTeam.label) + ' 팀</span>';
     if (m.status === 'playing' && m.sim) {
       var started = m.sim.startAt <= Date.now() + (state.clockOffset || 0);
-      return '<article class="card"><div class="om-head"><span class="chip">' + (m.practice ? '연습 · ' : '') + (started ? '경기 중' : '곧 시작') + '</span><strong>상대: ' + other + '</strong>' + teamTag + '</div>' +
+      return '<article class="card"><div class="om-head"><span class="chip">' + (m.practice ? '연습 · ' : m.rbot ? '랭크 · ' : '') + (started ? '경기 중' : '곧 시작') + '</span><strong>상대: ' + other + '</strong>' + teamTag + '</div>' +
         '<p class="muted">경기는 서버가 진행해요. 끝나면 점수가 반영돼요.</p>' +
         '<div class="acts"><a class="btn primary" href="#watch=' + id + '">경기 보기</a></div></article>';
     }
@@ -1243,9 +1261,23 @@ function loadTraits() {
       if (cb) parts.push('<b class="cbk">역전의 흐름' + (cb.dmgMul != null ? ' ×' + cb.dmgMul : '') + '</b>');
       return parts.join(' · ');
     }
+    // 체력 막대: 선수별로 값이 바뀐 것만 건드려요(요소는 처음 한 번만 찾아 둬요).
+    var hpEls = {};
+    function paintHp(st) {
+      for (var id in st.players) {
+        var p = st.players[id], e = hpEls[id];
+        if (!e) { e = hpEls[id] = { bar: $('#hp-' + id), num: $('#hpn-' + id), w: -1, c: null, n: -1 }; }
+        if (!e.bar) continue;
+        var f = Math.max(0, Math.min(1, p.hp / p.hpMax)), wv = Math.round(f * 100), cl = f > 0.5 ? '' : f > 0.2 ? 'mid' : 'low', n = Math.round(p.hp);
+        if (wv !== e.w) { e.w = wv; e.bar.style.transform = 'scaleX(' + (wv / 100) + ')'; }
+        if (cl !== e.c) { e.c = cl; e.bar.className = cl; }
+        if (n !== e.n && e.num) { e.n = n; e.num.textContent = n; }
+      }
+    }
     function paintHud(st) {
       paintSkills(st.t);
-      var hp =Object.keys(st.players).map(function (id) { return id + Math.round(st.players[id].hp); }).join(',');
+      paintHp(st);
+      var hp = ''; // (v18) 체력은 paintHp가 선수별로 따로 갱신해요(체력이 1 바뀔 때마다 HUD 전체를 다시 쓰던 게 끊김 원인 중 하나)
       var pop = st.pointFx && st.pointFx.age < 650 ? st.pointFx.team : -1;
       var rally = st.phase === 'play' && !st.setFx && st.rally >= 3 ? st.rally : 0;
       var gp = st.gamePoint ? st.gamePoint.team + (st.gamePoint.match ? 'm' : 's') : '';
@@ -1272,13 +1304,6 @@ function loadTraits() {
       $('#w-setno').textContent = 'SET ' + st.setNo;
       $('#w-sub').textContent = st.phase === 'pre' ? '곧 시작해요' : st.phase === 'end' ? '경기 종료'
         : st.setNo + '세트 · ' + rules.setPoints + '점 선취 · ' + LB[st.server] + ' 서브';
-      Object.keys(st.players).forEach(function (id) {
-        var p = st.players[id], f = Math.max(0, Math.min(1, p.hp / p.hpMax)), bar = $('#hp-' + id);
-        if (!bar) return;
-        bar.style.width = Math.round(f * 100) + '%';
-        bar.className = f > 0.5 ? '' : f > 0.2 ? 'mid' : 'low';
-        $('#hpn-' + id).textContent = Math.round(p.hp);
-      });
       $('#w-feed').innerHTML = st.logs.slice(0, 3).map(function (l) { return '<li class="' + esc(l.level) + '">' + esc(relabel(l.text)) + '</li>'; }).join('');
       var ov = $('#w-ov');
       if (st.phase === 'pre') { ov.hidden = false; ov.innerHTML = '<div><span class="cd">' + Math.max(1, Math.ceil(-st.t / 1000)) + '</span><small><b style="color:' + TH[0].glow + '">' + esc(LB[0]) + '</b> ' + esc(names[0]) + ' &nbsp;vs&nbsp; <b style="color:' + TH[1].glow + '">' + esc(LB[1]) + '</b> ' + esc(names[1]) + '</small></div>'; }
@@ -1311,13 +1336,15 @@ function loadTraits() {
         '<p class="elo" id="w-elo">' + (realOver ? '점수를 반영하는 중…' : '실제 경기는 아직 진행 중이에요. 점수는 경기가 끝나면 반영돼요.') + '</p></section>' +
         '<div class="acts">' +
         // 내가 뛴 경기면 같은 상대에게 바로 다시 신청할 수 있어요.
-        (M.practice ? (mine ? '<button type="button" class="btn primary" data-act="practice" data-id="' + esc(M.practice) + '">같은 연습 상대와 다시</button>' : '') :
+        (M.rbot ? (mine ? '<button type="button" class="btn primary" data-act="rbot" data-id="' + esc(M.rbot) + '">같은 상대와 다시</button>' : '') :
+        M.practice ? (mine ? '<button type="button" class="btn primary" data-act="practice" data-id="' + esc(M.practice) + '">같은 연습 상대와 다시</button>' : '') :
           state.me && (state.me.id === M.aId || state.me.id === M.bId) ? '<a class="btn primary" href="#match=' + encodeURIComponent(state.me.id === M.aId ? M.bId : M.aId) + '">같은 상대와 다시 경기</a>' : '') +
         '<a class="btn" href="#ranking">순위 보기</a><a class="btn" href="#match">경기 화면으로</a></div>';
       if (realOver) {
         loadState().then(function () {
           var rec = state.data && state.data.recent.filter(function (x) { return x.id === M.id; })[0];
           var el = $('#w-elo');
+          if (el && M.rbot) return; // 가상 상대 경기는 아래 경기 요약(summary)의 ELO로 채워요
           if (el) el.textContent = M.practice ? '연습 경기 · ELO는 그대로예요' : rec ?rec.winnerName + ' +' + rec.delta + '점 · ' + rec.loserName + ' -' + rec.delta + '점 (ELO)' : '점수가 반영됐어요.';
           if (state.me) loadMe();
         });
@@ -1325,6 +1352,9 @@ function loadTraits() {
           api('/api/matches/' + encodeURIComponent(M.id) + '/summary').then(function (sm) {
             if (w.dead || !w.resultShown) return;
             var box2 = $('#w-result'); if (!box2) return;
+            var eloEl = $('#w-elo'); // 가상 상대 경기는 recent 목록에 없으니 요약의 ELO로 한 줄을 채워요
+            if (eloEl && sm.rbot) eloEl.textContent = sm.elo ? '내 ELO ' + signed(sm.elo.delta) + '점 → ' + sm.elo.ratingAfter + '점' : '점수가 반영됐어요.';
+            if (eloEl && sm.tierGap) eloEl.textContent += ' · 티어 차이가 커서 점수·재화가 줄었어요';
             var holder = document.createElement('div');
             holder.innerHTML = summaryHtml(sm);
             box2.insertBefore(holder.firstChild, box2.children[1] || null);
@@ -1347,6 +1377,7 @@ function loadTraits() {
         (sm.elo ? '<span><small>ELO</small><b class="dl ' + (sm.elo.delta >= 0 ? 'pos' : 'neg') + '">' + signed(sm.elo.delta) + '</b> <em class="muted">→ ' + sm.elo.ratingAfter + '</em></span>' : '') +
         (sm.practice ? '' : '<span><small>획득 재화</small><b class="money">+' + sm.reward + '</b></span>') +
         (effGain(sm) ? '<span><small>획득 노력</small><b class="eff">+' + effGain(sm) + '</b></span>' : '') + '</div>' +
+        (sm.tierGap ? '<p class="muted" style="font-size:.85rem">티어 차이가 커서 점수·재화가 줄어요.</p>' : '') +
         (sm.mvp ? '<p class="muted" style="font-size:.9rem">🏅 경기 MVP: <strong style="color:var(--fg)">' + esc(sm.mvp.name || sm.mvp.pos) + '</strong> (' + esc(sm.mvp.pos) + ', 기여도 ' + sm.mvp.contrib + ')' + (sm.mvp.mine ? ' · 우리 팀!' : '') + '</p>' : '') +
         (rows ? '<div class="tbl"><table class="mk-tbl"><thead><tr><th>포지션</th><th style="text-align:left">선수</th><th>기여도</th><th>경험치</th><th>레벨</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '') +
         '</section>';
@@ -1602,6 +1633,14 @@ if (act === 'lg-edit') { state.legendEdit = state.legendEdit === id ? null : id;
     if (act === 'practice') {
       b.disabled = true;
       api('/api/practice', { method: 'POST', body: { teamId: id } }).then(function (r) {
+        state.autoWatched[r.match.id] = true; state.meInfo = null;
+        location.hash = '#watch=' + encodeURIComponent(r.match.id);
+      }).catch(function (err) { b.disabled = false; handleErr(err); });
+      return;
+    }
+    if (act === 'rbot') {
+      b.disabled = true;
+      api('/api/ranked-bot', { method: 'POST', body: { botId: id } }).then(function (r) {
         state.autoWatched[r.match.id] = true; state.meInfo = null;
         location.hash = '#watch=' + encodeURIComponent(r.match.id);
       }).catch(function (err) { b.disabled = false; handleErr(err); });

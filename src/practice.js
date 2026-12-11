@@ -52,12 +52,12 @@ function midStats(position, grade) {
 }
 
 // 팀 하나를 엔진이 바로 쓰는 모양으로 만듭니다.
-function build(def) {
+function build(def, prefix = BOT_PREFIX) {
   const byPos = {};
   for (const pos of athletes.POSITIONS) {
     const [name, traitKey] = def.members[pos];
     const made = athletes.makeAthlete({
-      id: `${BOT_PREFIX}${def.id}_${pos}`, ownerId: 'bot', name, position: pos,
+      id: `${prefix}${def.id}_${pos}`, ownerId: 'bot', name, position: pos,
       potentialStats: midStats(pos, def.grade), level: def.level, exp: 0, createdAt: 0,
       grade: def.grade, traitKey: traitKey || null,
     });
@@ -71,13 +71,13 @@ function build(def) {
   }
   const roster = athletes.rosterFromLineup(byPos);
   return {
-    id: def.id, botId: BOT_PREFIX + def.id, name: def.name, label: def.label, grade: def.grade, level: def.level,
+    id: def.id, botId: prefix + def.id, name: def.name, label: def.label, grade: def.grade, level: def.level,
     desc: def.desc, tactic: def.tactic, roster, traits: athletes.traitsFromLineup(byPos),
     style: athletes.styleKeyOf(byPos.WS), info, ovr: athletes.teamOvr(roster),
   };
 }
 
-const TEAMS = DEFS.map(build);
+const TEAMS = DEFS.map((d) => build(d));
 const byId = new Map(TEAMS.map((t) => [t.id, t]));
 
 const getTeam = (id) => byId.get(id) || null;
@@ -93,4 +93,4 @@ function list() {
   }));
 }
 
-module.exports = { BOT_PREFIX, isBotId, teamIdOf, TEAMS, getTeam, teamOfBot, list };
+module.exports = { BOT_PREFIX, isBotId, teamIdOf, TEAMS, getTeam, teamOfBot, list, build };

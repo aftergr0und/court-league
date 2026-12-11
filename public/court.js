@@ -23,6 +23,14 @@
   var MEGA_SHAKE_MS = 420;
   // 새 스파이크 모션(긴 팔다리·온몸 동작) + 킬 블록 히트스탑: 기본으로 켜져 있어요(주소 뒤에 ?fx=old 를 붙이면 예전 버전)
   var FX_V3 = !(typeof location !== 'undefined' && /[?&]fx=old/.test(location.search));
+  // 서브 동작 시간표(접촉 순간 = 0, ms): 공을 쥐고 서 있다가(HOLD_FROM~) → 손을 올려 공을 띄우고(lift) → 포물선 토스(T, 물리 법칙대로 포물선) →
+  //   도움닫기(run0~run1, steps걸음, B m) → 점프(jPre 전~jPost 후) → 접촉. 서브 이벤트 시각과 공 출발은 엔진 그대로, 앞쪽 준비 동작만 길게 늘렸어요.
+  var SERVE_CFG = {
+    spike: { B: 1.15, Bc: 0.25, run0: -900, run1: -500, steps: 3, yr: 2.3, T: 950, lift: 220, jPre: 480, jPost: 380 },
+    float: { B: 0.95, Bc: 0.65, run0: -560, run1: -380, steps: 1, yr: 2.3, T: 700, lift: 200, jPre: 360, jPost: 300 },
+    standing: { B: 0.5, Bc: 0.5, run0: 0, run1: 0, steps: 0, yr: 2.2, T: 640, lift: 200, jPre: 330, jPost: 260 }
+  };
+  var SERVE_WALK_K = 0.85, HOLD_FROM = -1700, HOLD_DX = 0.5, HOLD_Y = 0.97, SERVE_ACT_PRE = 2000;
   var KB_MS = 1300, KB_ZOOM = 1.1;
   var CHARGE_MS = 420; // 스파이크 직전 기 모으기 연출 시간
   var IMPACT_MS = 700; // 착지 충격파·접촉 스파크 지속 시간
@@ -143,6 +151,26 @@
       }
     });
     if (!this.durationMs) this.durationMs = this.end.t;
+
+    // 서브 준비(화면 연출 전용, 판정·엔진 시각은 그대로): 서버가 엔드라인 뒤로 물러서는 이동을 조금 더 일찍 끝나게 하고(끝에서 감속),
+    // 그렇게 번 시간에 공을 쥐고 서는 → 토스 → 도움닫기를 여유 있게 보여 줘요. 이벤트 객체는 건드리지 않고 복사본만 써요.
+    this.serveArr = {}; // 서브 접촉 시각 → 서버가 자리에 닿는 시각(접촉 기준 ms, 음수)
+    this.touches.forEach(function (e) {
+      if (e.action !== 'serve') return;
+      var mv = self.moves[e.p], arr = -3000;
+      if (mv) for (var mi = mv.length - 1; mi >= 0; mi--) {
+        var m = mv[mi];
+        if (m.t >= e.t) continue;
+        if (m.t < e.t - 3600) break;
+        if (m.ms > 0 && Math.abs(m.x1 - m.x0) > 0.5) {
+          var ms2 = Math.max(Math.abs(m.x1 - m.x0) * 100, Math.round(m.ms * SERVE_WALK_K)); // 최고 약 10m/s
+          mv[mi] = { type: m.type, t: m.t, p: m.p, x0: m.x0, x1: m.x1, ms: ms2, seq: m.seq, easeOut: true };
+          arr = m.t + ms2 - e.t;
+        } else arr = Math.min(arr, m.t + Math.max(0, m.ms) - e.t);
+        break;
+      }
+      self.serveArr[e.t] = arr;
+    });
 
     // 스파이크 공이 끝나는 지점(바닥 착지 또는 수비 접촉): 착지 충격파·접촉 스파크 연출용
     var kmhAt = {};
@@ -380,7 +408,9 @@
     if (i < 0) return this.players[id].x0;
     var m = mv[i];
     if (t >= m.t + m.ms || m.ms <= 0) return m.x1;
-    return m.x0 + (m.x1 - m.x0) * ((t - m.t) / m.ms);
+    var u = (t - m.t) / m.ms;
+    if (m.easeOut) u = 1 - Math.pow(1 - u, 1.35); // 서브 자리로 물러설 땐 끝에서 천천히 멈춰 서요
+    return m.x0 + (m.x1 - m.x0) * u;
   };
 
   // 속공 묶음(빠른 토스 → 같은 공격의 스파이크). 연출 전용으로 처음 한 번만 만들어 둡니다.
@@ -399,27 +429,59 @@
     return null;
   };
 
+  Replay.prototype.serveTouchAt = function (t) {
+    if (!this._serveTouches) { var m = {}; this.touches.forEach(function (e) { if (e.action === 'serve') m[e.t] = e; }); this._serveTouches = m; }
+    return this._serveTouches[t];
+  };
   Replay.prototype.serveTypeAt = function (t) {
     if (!this._serveTypes) { var m = {}; this.touches.forEach(function (e) { if (e.action === 'serve') m[e.t] = e.serveType || ''; }); this._serveTypes = m; }
     return this._serveTypes[t];
   };
   // 서버가 엔드라인 뒤로 물러서는 거리(m, 화면 연출). 스파이크 서브: 멀리 물러났다가 도움닫기 → 점프,
   // 플로터: 조금 물러났다가 한 걸음 내딛기, 스탠딩: 제자리.
-  function serveBack(type, d) {
-    // v10부터 엔진이 서브 종류별 서는 자리를 정해요(스탠딩 0.6m·플로터 1.8m·스파이크 3m 뒤). 화면은 스파이크 서브의 짧은 도움닫기만 더해요.
-    var B = type === 'spike' ? (FX_V3 ? 0.8 : 0.55) : 0;
-    if (!B || d < -1600 || d >= 0) return 0;
-    var runFrom = type === 'spike' ? (FX_V3 ? -640 : -620) : -380, runMs = type === 'spike' ? (FX_V3 ? 250 : 500) : 300;
-    if (d < -1300) return B * smooth((d + 1600) / 300);
-    if (d < runFrom) return B;
-    return B * (1 - smooth(Math.min(1, (d - runFrom) / runMs)));
+  function serveBack(type, d, arr) {
+    // v10부터 엔진이 서브 종류별 서는 자리를 정해요(스탠딩 0.6m·플로터 1.8m·스파이크 3m 뒤). 화면은 그 자리에서 B만큼 더 물러서 있다가 도움닫기로 들어와요.
+    //   접촉 순간엔 몸이 Bc만큼 뒤에 있어야 손(몸보다 앞)이 엔진의 공 위치에 닿아요. 접촉 뒤엔 엔진 이동에 맞춰 Bc가 부드럽게 0으로.
+    var C = SERVE_CFG[type];
+    if (!C) return 0;
+    if (d >= 0) return d < 260 ? C.Bc * (1 - smooth(d / 260)) : 0;
+    if (d >= C.run1) return C.Bc;
+    if (d >= C.run0) { var u = (d - C.run0) / (C.run1 - C.run0); return C.Bc + (C.B - C.Bc) * (1 - (0.5 * smooth(u) + 0.5 * u)); } // 걸음이 점점 붙도록
+    var a = Math.min(arr == null ? -1400 : arr, C.run0); // 물러서는 이동이 끝나는 시각까지 서서히 더 물러남
+    return C.B * smooth((d - (a - 600)) / 600);
   }
+  // 서브 준비 한 건의 정보(캐시): 서브 종류 설정, 토스 초속, 서버 방향, 자리에 닿는 시각
+  Replay.prototype.serveCtx = function (se) {
+    var c = this._svc || (this._svc = {}), o = c[se.t];
+    if (o) return o;
+    var C = SERVE_CFG[se.serveType], b = null;
+    for (var i = 0; i < this.balls.length; i++) if (this.balls[i].t === se.t) { b = this.balls[i]; break; }
+    if (!C || !b) return (c[se.t] = { none: true });
+    var T = C.T / 1000, fd = this.players[se.p] && this.players[se.p].team === 1 ? -1 : 1;
+    o = { se: se, C: C, type: se.serveType, ball: b, fd: fd, arr: this.serveArr && this.serveArr[se.t] != null ? this.serveArr[se.t] : -1400,
+      v: (b.y0 - C.yr) / T + 0.5 * G * T, xb: this.playerX(se.p, se.t - 1) };
+    return (c[se.t] = o);
+  };
+  Replay.prototype.serveBodyX = function (o, t) { return this.playerX(o.se.p, t) - o.fd * serveBack(o.type, t - o.se.t, o.arr); };
+  // 서브 직전 공(손에 쥐고 있다가 → 손이 올라가며 → 토스)의 위치
+  Replay.prototype.serveBall = function (o, t) {
+    var C = o.C, d = t - o.se.t, b = o.ball, fd = o.fd;
+    var xr = o.xb - fd * (C.B - HOLD_DX); // 손을 놓는 자리: 그때 서버 몸(엔드라인에서 B 더 뒤) 앞
+    if (d >= -C.T) { var q = (d + C.T) / 1000; return { x: xr + (b.x0 - xr) * ((d + C.T) / C.T), y: C.yr + o.v * q - 0.5 * G * q * q, vis: true, kind: 'toss' }; }
+    var hx = this.serveBodyX(o, t) + fd * HOLD_DX, hy = HOLD_Y + 0.012 * Math.sin(d / 230);
+    if (d >= -C.T - C.lift) { var u = smooth((d + C.T + C.lift) / C.lift); return { x: hx + (xr - hx) * u, y: hy + (C.yr - hy) * u, vis: true, kind: 'toss' }; }
+    return { x: hx, y: hy, vis: true, kind: 'toss' };
+  };
 
   // 공 회전(순수 시각 효과): 날아간 시간에 비례해 돌아요. 진행 방향 앞으로 구르는 회전(탑스핀), 스파이크가 가장 빠르고 일반 패스는 느리게.
   function spinAng(s, tau) { var sp0 = Math.hypot(s.vx, s.vy), k = s.kind === 'spike' ? 0.9 : s.kind === 'serve' ? 0.5 : 0.35; return (s.vx >= 0 ? 1 : -1) * k * sp0 * Math.min(tau, s.ms / 1000); }
   Replay.prototype.ballAt = function (t) {
     var balls = this.balls, i = lastIdx(balls, t), next = balls[i + 1];
     // 서브 직전 공 올리기
+    if (next && next.kind === 'serve' && t >= next.t + HOLD_FROM && this.serveTypeAt(next.t)) { // 서브 종류가 기록된 경기: 공을 쥐고 서 있다가 → 토스
+      var svc = this.serveCtx(this.serveTouchAt(next.t));
+      if (!svc.none) return this.serveBall(svc, t);
+    }
     if (next && next.kind === 'serve' && t >= next.t - 650) {
       var f = clamp((t - (next.t - 650)) / 650, 0, 1);
       // 서브 종류별 토스: 스파이크 서브는 뒤에서 높고 길게 앞으로, 플로터는 낮게 살짝 앞으로, 스탠딩은 제자리에서 짧게
@@ -467,37 +529,43 @@
       st.players[id].vx = (self.playerX(id, t + 40) - self.playerX(id, t - 40)) / 0.08; // 달리기 애니메이션용(m/s)
     });
     // 점프·움찔 모션: 서브/스파이크/토스/리시브 접촉 시각을 기준으로 잠깐 움직입니다.
-    var ti = lastIdx(this.touches, t + 700); // 속공 도약(0.65초 전부터)까지 미리 보도록 0.7초 앞까지
+    var ti = lastIdx(this.touches, t + SERVE_ACT_PRE + 100); // 속공 도약(0.65초 전부터)·서브 준비 동작(2초 전부터)까지 미리 보도록 앞쪽까지
     for (var k = ti; k >= 0 && k > ti - 10; k--) {
       var e = this.touches[k], d = t - e.t, pl = st.players[e.p];
       if (!pl) continue;
       // 점프 길이: 속공은 세터가 토스하기 전부터 뛰어올라 있어요(도약 시작을 더 앞당김). 스파이크 점프는 더 높게(v7).
-      var jPre = e.quick ? 650 : FX_V3 && e.action === 'serve' && e.serveType === 'spike' ? 410 : e.action === 'serve' && (e.serveType === 'float' || e.serveType === 'standing') ? 330 : 520;
+      var jPre = e.quick ? 650 : FX_V3 && e.action === 'serve' && SERVE_CFG[e.serveType] ? SERVE_CFG[e.serveType].jPre : e.action === 'serve' && (e.serveType === 'float' || e.serveType === 'standing') ? 330 : e.action === 'spike' ? 580 : 520;
+      var jPost = e.action === 'serve' && FX_V3 && SERVE_CFG[e.serveType] ? SERVE_CFG[e.serveType].jPost : 250;
       if (e.skill === 'sky_spike' && e.action === 'spike') { // 스카이 스파이크: 점프 높이 약 2배, 정점이 타격 순간(토스가 올라간 높은 공에 손이 닿게)
         if (d > -SKY_PRE && d < SKY_POST) pl.jump = Math.max(pl.jump, SKY_JUMP * (d < 0 ? Math.sin(Math.PI / 2 * (d + SKY_PRE) / SKY_PRE) : Math.cos(Math.PI / 2 * d / SKY_POST)));
       } else if (e.action === 'block' && d > -380 && d < 260) { // 블로킹: 네트 앞에서 두 손을 뻗고 수직 점프(v8)
         pl.jump = Math.max(pl.jump, self.jumps.block * Math.sin(Math.PI * clamp((d + 380) / 640, 0, 1)));
-      } else if ((e.action === 'spike' || e.action === 'serve' || e.action === 'free' || e.action === 'dump') && d > -jPre && d < 250) {
+      } else if ((e.action === 'spike' || e.action === 'serve' || e.action === 'free' || e.action === 'dump') && d > -jPre && d < jPost) {
         // 서브 종류가 기록돼 있으면(게임플레이 업데이트) 스파이크 서브만 높이 뛰고, 플로터는 살짝, 스탠딩은 제자리
         var JM = self.jumps, jk = e.action === 'serve' ? (e.serveType === 'standing' ? JM.stand : e.serveType === 'float' ? JM.float : FX_V3 ? JM.serveSpike : JM.serveSpike * 0.76) : e.action === 'free' ? JM.free : e.action === 'dump' ? JM.dump : JM.spike; // (v17: 네트·타점이 높아져 점프도 함께 높임)
-        pl.jump = Math.max(pl.jump, jk * Math.sin(Math.PI * clamp((d + jPre) / (jPre + 250), 0, 1)));
+        pl.jump = Math.max(pl.jump, jk * Math.sin(Math.PI * clamp((d + jPre) / (jPre + jPost), 0, 1)));
       } else if (e.action === 'set' && d > -300 && d < 200) {
         pl.jump = Math.max(pl.jump, self.jumps.set * Math.sin(Math.PI * clamp((d + 300) / 500, 0, 1))); // (v9: 세터 점프 토스 0.35 → 0.5)
       }
       // 몸 동작 애니메이션: 가장 가까운 접촉(앞뒤 0.6초) 하나
-      if (d > -700 && d < (e.action === 'serve' || e.action === 'receive' ? 900 : 600) && (!pl.act || Math.abs(d) < Math.abs(pl.act.d))) pl.act = { action: e.action, d: d, serveType: e.serveType, quick: !!e.quick, grade: e.grade };
+      var aPre = e.action === 'serve' ? (FX_V3 && SERVE_CFG[e.serveType] ? SERVE_ACT_PRE : 700) : e.action === 'spike' && FX_V3 ? 1000 : e.action === 'receive' ? 900 : 700;
+      if (d > -aPre && d < (e.action === 'serve' || e.action === 'receive' ? 900 : 600) && (!pl.act || Math.abs(d) < Math.abs(pl.act.d))) pl.act = { action: e.action, d: d, serveType: e.serveType, quick: !!e.quick, grade: e.grade };
       if (d >= 0 && d < 500) pl.flash = pl.flash || { action: e.action, age: d, dmg: e.dmg, strong: e.strong, grade: e.grade, slide: !!e.slide };
       // 슬라이딩(리베로): 접촉 직전부터 몸을 던져 바닥에 미끄러졌다가 일어납니다.
       if (e.action === 'receive' && e.slide && d > -SLIDE_PRE && d < SLIDE_POST && !pl.slide) pl.slide = { age: d, dir: e.slideDir || (pl.team === 0 ? 1 : -1) };
     }
     // 서브 동작: 종류별로 서버가 엔드라인 뒤로 물러섰다가 도움닫기(화면 연출, 판정 위치는 그대로)
-    var sIdx = lastIdx(this.touches, t + 1700);
+    var sIdx = lastIdx(this.touches, t + SERVE_ACT_PRE + 100);
     for (var q2 = sIdx; q2 >= 0 && q2 > sIdx - 4; q2--) {
       var se = this.touches[q2]; if (se.action !== 'serve') continue;
-      var sd = t - se.t, spl = st.players[se.p];
-      if (sd < 0 && spl) {
-        var bk0 = serveBack(se.serveType, sd), fd = spl.team === 0 ? 1 : -1;
-        if (bk0) { spl.x -= fd * bk0; spl.vx -= fd * (serveBack(se.serveType, sd + 40) - serveBack(se.serveType, sd - 40)) / 0.08; }
+      var sd = t - se.t, spl = st.players[se.p], sarr = this.serveArr[se.t];
+      if (sd < 300 && spl) {
+        var bk0 = serveBack(se.serveType, sd, sarr), fd = spl.team === 0 ? 1 : -1;
+        if (bk0) {
+          spl.x -= fd * bk0; spl.vx -= fd * (serveBack(se.serveType, sd + 40, sarr) - serveBack(se.serveType, sd - 40, sarr)) / 0.08;
+          var scf = SERVE_CFG[se.serveType]; // 도움닫기 걸음 위상(걸음 수에 맞춰, 물러선 거리로만 정해져 시각만으로 같은 그림)
+          if (scf && scf.steps && sd >= scf.run0 - 20 && sd < scf.run1 + 40) spl.sph = (scf.B - bk0) * (scf.steps * Math.PI / (scf.B - scf.Bc));
+        }
       }
       break;
     }
@@ -634,7 +702,7 @@
 
   /* ---------- 그리기 ---------- */
   // 보이는 범위(m): 코트 양 끝에서 1.7m씩 더(서브 위치·아웃 표시). 코트 길이는 경기마다 match_start에서 읽어요(예전 18m 경기도 그대로).
-  var VIEW_PAD = 3.8, // 엔드라인 밖 서브 공간(v10 엔진: 스파이크 서브는 엔드라인 3m 뒤에서 침 → 도움닫기까지 보이도록 1.7 → 3.8)
+  var VIEW_PAD = 4.6, // 엔드라인 밖 서브 공간(v10 엔진: 스파이크 서브는 엔드라인 3m 뒤에서 침 → 도움닫기까지 보이도록 1.7 → 3.8)
     VIEW_TOP = 7.0, VIEW_BELOW = 0.9,
     FOLLOW_SPAN = 13; // 확대 보기에서 한 화면에 보이는 가로 폭(m). 세로 휴대폰에서 선수가 약 2.4배 커져요.
 
@@ -891,7 +959,7 @@
       var p = st.players[id], a = p.act;
       if (st.sk && st.sk.sky && st.sk.sky.a.p === id && st.sk.sky.d > -430 && st.sk.sky.d < 380) self.drawSkyGhosts(p, st, st.sk.sky.d, GH_SKY);
       else if (st.sk && st.sk.zt && st.sk.zt.z.p === id && st.t > st.sk.zt.z.hitT - 160 && st.t < st.sk.zt.z.hitT + 380) self.drawSkyGhosts(p, st, st.t - st.sk.zt.z.hitT, GH_ZT);
-      if (FX_V3 && a && a.action === 'serve' && a.serveType === 'spike' && a.d > -330 && a.d < 200) self.drawServeGhosts(p, st);
+      if (FX_V3 && a && a.action === 'serve' && a.serveType === 'spike' && a.d > -420 && a.d < 200) self.drawServeGhosts(p, st);
       self.drawPlayer(p, st);
     });
     st.downs.forEach(function (d) { var p = st.players[d.p]; if (p) self.drawDown(p, d); });
@@ -1855,7 +1923,7 @@
     if (typeof document === 'undefined') return;
     var R = this.replay, main = this.ctx, cv = this.canvas, g = this._gh || (this._gh = document.createElement('canvas'));
     if (g.width !== cv.width || g.height !== cv.height) { g.width = cv.width; g.height = cv.height; }
-    var gc = g.getContext('2d'), tf = main.getTransform(), d = p.act.d, env = d < -250 ? (d + 330) / 80 : d > 120 ? (200 - d) / 80 : 1;
+    var gc = g.getContext('2d'), tf = main.getTransform(), d = p.act.d, env = d < -340 ? (d + 420) / 80 : d > 120 ? (200 - d) / 80 : 1;
     for (var i = 3; i >= 1; i--) {
       var s2 = R.stateAt(st.t - i * 45), q = s2.players[p.id]; if (!q || !q.act) continue;
       gc.setTransform(1, 0, 0, 1, 0, 0); gc.globalCompositeOperation = 'source-over'; gc.clearRect(0, 0, g.width, g.height); gc.setTransform(tf);
@@ -2712,68 +2780,128 @@
 
   // 자세 계산(단위: s, 몸 기준 f=네트 쪽 +). 반환값: lean(몸통 기울기), crouch(0~1), 손발 목표 위치(엉덩이·어깨 기준 상대 좌표)
   //  hFx/hFy = 앞 손, hBx/hBy = 뒤 손(어깨 기준), fFx/fFy = 앞 발, fBx/fBy = 뒤 발(엉덩이 기준, 아래가 +)
-  // 새 스파이크 모션(?fx=new): 깊게 웅크려 두 팔을 뒤로 → 팔을 힘차게 올리며 도약 → 활처럼 몸을 젖히고 때리는 팔을 머리 뒤로 크게 →
-  //   채찍처럼 휘둘러 몸을 접으며 내려침(다리도 앞으로 차올림) → 착지하며 깊게 흡수. [접촉 기준 ms, 자세]
+  // 키프레임 사이는 '단조 3차 에르미트' 보간: 키마다 멈췄다 출발하지 않고 속도가 이어지며(툭툭 끊김 없음), 값이 키 사이에서 넘치지 않아요(팔꿈치·무릎이 튀지 않음).
+  //   방향이 바뀌는 키(젖힘·충격 순간)에서만 자연스럽게 멈춰요. [접촉 기준 ms, 자세]
   //   hip: 골반을 앞(+)으로 밀어 몸을 활처럼, stretch: 몸통 늘림(+)·눌림(-). 다리는 공중에서 뒤로 접었다가(활) 앞으로 차올려요(접기).
-  var SPIKE_KEYS = [
-    [-620, { lean: 0.3, crouch: 0.3, hFx: 0.2, hFy: 0.7, hBx: 0.1, hBy: 0.7, fFx: 0.4, fFy: 0, fBx: -0.3, fBy: 0, legLift: 0, stretch: 0, hip: 0 }],
-    [-470, { lean: 0.68, crouch: 0.97, hFx: -0.98, hFy: 0.3, hBx: -0.82, hBy: 0.48, fFx: 0.52, fFy: 0, fBx: -0.42, fBy: 0, legLift: 0, stretch: -0.1, hip: -0.1 }],
-    [-330, { lean: -0.02, crouch: 0, hFx: 0.38, hFy: -1.2, hBx: 0.55, hBy: -1.15, fFx: 0.05, fFy: -0.05, fBx: -0.15, fBy: 0.08, legLift: 0.1, stretch: 0.15, hip: 0 }],
-    [-170, { lean: -0.58, crouch: 0, hFx: -0.7, hFy: -1.0, hBx: 0.68, hBy: -1.02, fFx: -0.32, fFy: -0.48, fBx: -0.62, fBy: -0.36, legLift: 0.15, stretch: 0.08, hip: 0.25 }],
-    [-35, { lean: -0.82, crouch: 0, hFx: -1.05, hFy: -0.35, hBx: 0.82, hBy: -0.88, fFx: -0.42, fFy: -0.58, fBx: -0.72, fBy: -0.46, legLift: 0.15, stretch: 0.1, hip: 0.33 }],
-    [70, { lean: 0.88, crouch: 0, hFx: 0.95, hFy: 0.25, hBx: -0.38, hBy: 0.58, fFx: 0.52, fFy: -0.52, fBx: 0.32, fBy: -0.36, legLift: 0.12, stretch: -0.05, hip: -0.16 }],
-    [200, { lean: 0.5, crouch: 0, hFx: 0.6, hFy: 0.6, hBx: 0.1, hBy: 0.62, fFx: 0.36, fFy: -0.2, fBx: 0.05, fBy: -0.1, legLift: 0.3, stretch: 0, hip: -0.05 }],
-    [300, { lean: 0.46, crouch: 0.88, hFx: 0.52, hFy: 0.6, hBx: 0.5, hBy: 0.72, fFx: 0.46, fFy: 0, fBx: -0.4, fBy: 0, legLift: 0, stretch: -0.12, hip: 0 }]
-  ];
-  function keyPose(K, d) {
-    var n = K.length;
-    if (d < K[0][0]) return { k: 0, Q: null };
-    if (d >= K[n - 1][0]) return { k: 1 - smooth((d - K[n - 1][0]) / 350), Q: K[n - 1][1] };
-    for (var i = 0; i < n - 1; i++) if (d < K[i + 1][0]) break;
-    var u = (d - K[i][0]) / (K[i + 1][0] - K[i][0]);
-    u = K[i][0] === -35 ? 1 - Math.pow(1 - u, 3) : smooth(u); // 내려치는 구간은 처음에 확 빠르게(채찍)
-    return { k: smooth((d - K[0][0]) / 60), Q: mixPose(K[i][1], K[i + 1][1], u) };
+  var POSE_CH = ['lean', 'crouch', 'hFx', 'hFy', 'hBx', 'hBy', 'fFx', 'fFy', 'fBx', 'fBy', 'legLift', 'stretch', 'hip', 'bob'];
+  var POSE_BASE = { lean: 0.1, crouch: 0.2, hFx: 0.42, hFy: 0.5, hBx: 0.3, hBy: 0.55, fFx: 0.28, fFy: 0, fBx: -0.28, fBy: 0, legLift: 0, stretch: 0, hip: 0, bob: 0 };
+  function kp(o) { var r = {}; for (var i = 0; i < POSE_CH.length; i++) { var c = POSE_CH[i]; r[c] = o[c] != null ? o[c] : POSE_BASE[c]; } return r; }
+  function keyTangents(K) {
+    var n = K.length, M = {};
+    for (var ci = 0; ci < POSE_CH.length; ci++) {
+      var ch = POSE_CH[ci], m = [], dl = [], h = [], i;
+      for (i = 0; i < n - 1; i++) { h[i] = K[i + 1][0] - K[i][0]; dl[i] = (K[i + 1][1][ch] - K[i][1][ch]) / h[i]; }
+      m[0] = 0; m[n - 1] = 0;
+      for (i = 1; i < n - 1; i++) {
+        if (dl[i - 1] * dl[i] <= 0) m[i] = 0;
+        else { var w1 = 2 * h[i] + h[i - 1], w2 = h[i] + 2 * h[i - 1]; m[i] = (w1 + w2) / (w1 / dl[i - 1] + w2 / dl[i]); }
+      }
+      M[ch] = m;
+    }
+    K._m = M; return M;
   }
-  function spikePoseV3(d) { return keyPose(SPIKE_KEYS, d); }
-  // 스파이크 서브 전용 모션: 공을 두 손으로 모아 쥠 → 한 손으로 높이 띄우며 몸을 쭉 → 빠른 3보 도움닫기 →
-  //   깊게 웅크리며 두 팔을 끝까지 뒤로 → 두 팔을 하늘로 내지르며 폭발적 도약 → 공중에서 활처럼 크게 젖혀
-  //   왼팔은 공을 겨누고 때리는 팔은 머리 뒤로 → 채찍처럼 내려치며 몸을 접고 두 다리를 앞으로 → 코트 안쪽으로 착지.
-  //   hF = 때리는 팔, hB = 토스·조준 팔
+  // d: 접촉 기준 ms. lead: 첫 키 전에 기본 자세에서 서서히 들어오는 시간, tail: 마지막 키 뒤에 기본 자세로 돌아가는 시간
+  function keyPose(K, d, lead, tail) {
+    var n = K.length, t0 = K[0][0], t1 = K[n - 1][0];
+    if (d < t0) return d < t0 - lead ? { k: 0, Q: null } : { k: smooth((d - (t0 - lead)) / lead), Q: K[0][1] };
+    if (d >= t1) return { k: 1 - smooth((d - t1) / tail), Q: K[n - 1][1] };
+    var M = K._m || keyTangents(K), i = 0;
+    while (i < n - 2 && d >= K[i + 1][0]) i++;
+    var a = K[i], b = K[i + 1], h = b[0] - a[0], u = (d - a[0]) / h, u2 = u * u, u3 = u2 * u;
+    var h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2, Q = {};
+    for (var ci = 0; ci < POSE_CH.length; ci++) { var ch = POSE_CH[ci], m = M[ch]; Q[ch] = h00 * a[1][ch] + h10 * h * m[i] + h01 * b[1][ch] + h11 * h * m[i + 1]; }
+    return { k: 1, Q: Q };
+  }
+  var LEG_CH = { fFx: 1, fFy: 1, fBx: 1, fBy: 1, legLift: 1, bob: 1 };
+  function mixPoseSplit(a, b, k, kl) { var o = {}; for (var key in a) o[key] = typeof a[key] === 'number' ? lerp(a[key], b[key] != null ? b[key] : a[key], LEG_CH[key] ? kl : k) : a[key]; return o; }
+
+  // 서브 공통: 두 손으로 공을 배 앞에 쥐고 서 있는 자세(공 높이 HOLD_Y 와 맞춤)
+  var HOLD_Q = kp({ lean: 0.2, crouch: 0.3, hFx: 0.42, hFy: 0.5, hBx: 0.38, hBy: 0.56, fFx: 0.32, fBx: -0.3 });
+  var HOLD_F = kp({ lean: 0.14, crouch: 0.26, hFx: 0.4, hFy: 0.5, hBx: 0.36, hBy: 0.55, fFx: 0.3, fBx: -0.28 });
+  // 스파이크 모션: 도움닫기 → 깊게 웅크려 두 팔을 뒤로 → 팔을 올리며 도약 → 활처럼 젖히고 때리는 팔을 머리 뒤로 → 머리 위에서 채찍처럼 내려치며 몸을 접음 → 착지하며 흡수
+  var SPIKE_KEYS = [
+    [-1000, kp({ lean: 0.1, crouch: 0.2 })],
+    [-800, kp({ lean: 0.22, crouch: 0.28, hFx: 0.15, hFy: 0.62, hBx: 0.1, hBy: 0.62, fFx: 0.34, fBx: -0.3 })],
+    [-640, kp({ lean: 0.45, crouch: 0.5, hFx: -0.5, hFy: 0.5, hBx: -0.4, hBy: 0.55, fFx: 0.5, fBx: -0.4, stretch: -0.05 })],
+    [-540, kp({ lean: 0.68, crouch: 0.97, hFx: -0.98, hFy: 0.3, hBx: -0.82, hBy: 0.48, fFx: 0.52, fBx: -0.42, stretch: -0.1, hip: -0.1 })],
+    [-400, kp({ lean: -0.02, crouch: 0, hFx: 0.38, hFy: -0.95, hBx: 0.55, hBy: -0.95, fFx: 0.05, fFy: -0.05, fBx: -0.15, fBy: 0.08, legLift: 0.1, stretch: 0.15 })],
+    [-250, kp({ lean: -0.3, crouch: 0, hFx: 0.1, hFy: -0.95, hBx: 0.62, hBy: -1.0, fFx: -0.2, fFy: -0.35, fBx: -0.5, fBy: -0.3, legLift: 0.12, stretch: 0.14, hip: 0.15 })],
+    [-130, kp({ lean: -0.62, crouch: 0, hFx: -0.8, hFy: -0.55, hBx: 0.75, hBy: -0.98, fFx: -0.34, fFy: -0.5, fBx: -0.66, fBy: -0.4, legLift: 0.15, stretch: 0.1, hip: 0.3 })],
+    [-50, kp({ lean: -0.72, crouch: 0, hFx: -0.62, hFy: -0.7, hBx: 0.8, hBy: -0.86, fFx: -0.4, fFy: -0.55, fBx: -0.72, fBy: -0.45, legLift: 0.15, stretch: 0.12, hip: 0.34 })],
+    [0, kp({ lean: -0.3, crouch: 0, hFx: 0.22, hFy: -0.93, hBx: 0.5, hBy: -0.3, fFx: -0.1, fFy: -0.55, fBx: -0.4, fBy: -0.45, legLift: 0.15, stretch: 0.14, hip: 0.2 })],
+    [70, kp({ lean: 0.5, crouch: 0, hFx: 0.88, hFy: -0.25, hBx: -0.2, hBy: 0.52, fFx: 0.5, fFy: -0.55, fBx: 0.3, fBy: -0.4, legLift: 0.12, stretch: -0.02, hip: -0.12 })],
+    [190, kp({ lean: 0.62, crouch: 0.05, hFx: 0.7, hFy: 0.45, hBx: 0.1, hBy: 0.62, fFx: 0.42, fFy: -0.3, fBx: 0.1, fBy: -0.15, legLift: 0.2, hip: -0.05 })],
+    [330, kp({ lean: 0.46, crouch: 0.6, hFx: 0.52, hFy: 0.6, hBx: 0.5, hBy: 0.7, fFx: 0.46, fBx: -0.4, stretch: -0.1 })],
+    [520, kp({ lean: 0.2, crouch: 0.3, hFx: 0.44, hFy: 0.52, hBx: 0.34, hBy: 0.56 })]
+  ];
+  function spikePoseV3(d) { return keyPose(SPIKE_KEYS, d, 250, 300); }
+  // 스파이크 서브 전용 모션: 공을 두 손으로 쥐고 서 있음 → 한 손을 곧게 올려 높이 토스(손을 떼는 순간 공 높이와 맞춤) → 느린 3걸음 도움닫기(때리는 팔은 뒤로 당겨 둠) →
+  //   깊게 웅크리며 두 팔을 뒤로 → 두 팔을 하늘로 올리며 큰 도약 → 공중에서 활처럼 젖혀 왼팔은 공을 겨누고 때리는 팔은 머리 뒤로 →
+  //   머리 위 공을 내려치며 몸을 접음 → 코트 안쪽으로 착지. hF = 때리는 팔, hB = 토스·조준 팔
   var SERVE_SPIKE_KEYS = [
-    [-700, { lean: 0.1, crouch: 0.25, hFx: 0.45, hFy: 0.1, hBx: 0.5, hBy: 0.05, fFx: 0.3, fFy: 0, fBx: -0.3, fBy: 0, legLift: 0, stretch: 0, hip: 0 }],
-    [-600, { lean: -0.08, crouch: 0.05, hFx: -0.35, hFy: 0.55, hBx: 0.3, hBy: -1.28, fFx: 0.25, fFy: 0, fBx: -0.25, fBy: -0.08, legLift: 0, stretch: 0.14, hip: 0.05 }],
-    [-500, { lean: 0.38, crouch: 0.35, hFx: -0.45, hFy: 0.6, hBx: 0.25, hBy: 0.55, fFx: 0.5, fFy: -0.1, fBx: -0.4, fBy: 0, legLift: 0, stretch: 0, hip: 0 }],
-    [-405, { lean: 0.74, crouch: 1.0, hFx: -1.08, hFy: 0.22, hBx: -0.95, hBy: 0.38, fFx: 0.58, fFy: 0, fBx: -0.48, fBy: 0, legLift: 0, stretch: -0.14, hip: -0.12 }],
-    [-290, { lean: -0.06, crouch: 0, hFx: 0.4, hFy: -1.28, hBx: 0.62, hBy: -1.22, fFx: 0.05, fFy: -0.02, fBx: -0.14, fBy: 0.1, legLift: 0.08, stretch: 0.2, hip: 0 }],
-    [-160, { lean: -0.68, crouch: 0, hFx: -0.78, hFy: -1.05, hBx: 0.78, hBy: -1.12, fFx: -0.36, fFy: -0.5, fBx: -0.66, fBy: -0.4, legLift: 0.15, stretch: 0.1, hip: 0.3 }],
-    [-35, { lean: -0.92, crouch: 0, hFx: -1.12, hFy: -0.4, hBx: 0.88, hBy: -0.86, fFx: -0.46, fFy: -0.62, fBx: -0.78, fBy: -0.5, legLift: 0.15, stretch: 0.13, hip: 0.38 }],
-    [70, { lean: 0.98, crouch: 0, hFx: 1.0, hFy: 0.32, hBx: -0.42, hBy: 0.6, fFx: 0.58, fFy: -0.56, fBx: 0.36, fBy: -0.42, legLift: 0.12, stretch: -0.06, hip: -0.18 }],
-    [200, { lean: 0.55, crouch: 0, hFx: 0.65, hFy: 0.62, hBx: 0.1, hBy: 0.62, fFx: 0.4, fFy: -0.18, fBx: 0.05, fBy: -0.06, legLift: 0.3, stretch: 0, hip: -0.05 }],
-    [280, { lean: 0.5, crouch: 0.92, hFx: 0.55, hFy: 0.6, hBx: 0.5, hBy: 0.72, fFx: 0.5, fFy: 0, fBx: -0.42, fBy: 0, legLift: 0, stretch: -0.14, hip: 0 }],
-    [430, { lean: 0.18, crouch: 0.3, hFx: 0.45, hFy: 0.5, hBx: 0.32, hBy: 0.55, fFx: 0.25, fFy: 0, fBx: -0.22, fBy: 0, legLift: 0, stretch: 0, hip: 0 }]
+    [-1700, HOLD_Q],
+    [-1170, HOLD_Q],
+    [-1060, kp({ lean: 0.12, crouch: 0.34, hFx: 0.3, hFy: 0.62, hBx: 0.45, hBy: -0.3, fFx: 0.3, fBx: -0.36 })],
+    [-950, kp({ lean: -0.02, crouch: 0.3, hFx: 0.12, hFy: 0.66, hBx: 0.5, hBy: -0.84, fFx: 0.3, fBx: -0.38, stretch: 0.12, hip: 0.04, bob: 0.03 })],
+    [-830, kp({ lean: 0.14, crouch: 0.3, hFx: -0.3, hFy: 0.48, hBx: 0.5, hBy: -0.86, fFx: 0.3, fBx: -0.38, stretch: 0.1 })],
+    [-690, kp({ lean: 0.26, crouch: 0.36, hFx: -0.78, hFy: 0.22, hBx: 0.5, hBy: -0.86, stretch: 0.06 })],
+    [-580, kp({ lean: 0.36, crouch: 0.52, hFx: -0.95, hFy: 0.1, hBx: 0.34, hBy: -0.78 })],
+    [-500, kp({ lean: 0.62, crouch: 0.95, hFx: -1.0, hFy: 0.3, hBx: -0.7, hBy: 0.45, fFx: 0.55, fBx: -0.45, stretch: -0.12, hip: -0.1 })],
+    [-400, kp({ lean: 0.0, crouch: 0.0, hFx: 0.35, hFy: -1.0, hBx: 0.55, hBy: -1.0, fFx: 0.05, fFy: -0.02, fBx: -0.14, fBy: 0.1, legLift: 0.1, stretch: 0.2 })],
+    [-280, kp({ lean: -0.3, crouch: 0, hFx: -0.2, hFy: -1.0, hBx: 0.7, hBy: -1.0, fFx: -0.2, fFy: -0.35, fBx: -0.5, fBy: -0.3, legLift: 0.14, stretch: 0.16, hip: 0.2 })],
+    [-160, kp({ lean: -0.64, crouch: 0, hFx: -0.82, hFy: -0.5, hBx: 0.78, hBy: -1.0, fFx: -0.34, fFy: -0.5, fBx: -0.66, fBy: -0.4, legLift: 0.15, stretch: 0.1, hip: 0.3 })],
+    [-60, kp({ lean: -0.78, crouch: 0, hFx: -0.62, hFy: -0.72, hBx: 0.82, hBy: -0.86, fFx: -0.42, fFy: -0.58, fBx: -0.75, fBy: -0.46, legLift: 0.15, stretch: 0.13, hip: 0.36 })],
+    [0, kp({ lean: -0.3, crouch: 0, hFx: 0.24, hFy: -0.93, hBx: 0.5, hBy: -0.3, fFx: -0.1, fFy: -0.55, fBx: -0.4, fBy: -0.45, legLift: 0.15, stretch: 0.15, hip: 0.2 })],
+    [80, kp({ lean: 0.55, crouch: 0, hFx: 0.9, hFy: -0.22, hBx: -0.2, hBy: 0.55, fFx: 0.52, fFy: -0.56, fBx: 0.32, fBy: -0.42, legLift: 0.12, stretch: -0.02, hip: -0.14 })],
+    [200, kp({ lean: 0.62, crouch: 0.05, hFx: 0.7, hFy: 0.48, hBx: 0.1, hBy: 0.62, fFx: 0.42, fFy: -0.3, fBx: 0.1, fBy: -0.14, legLift: 0.2, hip: -0.05 })],
+    [350, kp({ lean: 0.46, crouch: 0.6, hFx: 0.52, hFy: 0.6, hBx: 0.5, hBy: 0.7, fFx: 0.46, fBx: -0.4, stretch: -0.1 })],
+    [520, kp({ lean: 0.2, crouch: 0.3, hFx: 0.44, hFy: 0.52, hBx: 0.34, hBy: 0.56 })]
+  ];
+  // 플로터 서브: 힘 뺀 서 있는 자세 → 낮고 짧은 토스(머리 위 살짝) → 때리는 팔을 팔꿈치 높이 뒤로 접어 둠 → 짧게 한 걸음 내딛어 체중 이동 →
+  //   작게 뛰며 팔꿈치를 앞으로 → 앞으로 '쿡' 밀듯 짧고 단단하게 접촉(손목 고정) → 팔로스루 없이 거의 그 자리에서 멈췄다가 천천히 내림 → 가볍게 뛰어 코트로
+  var FLOAT_KEYS = [
+    [-1700, HOLD_F],
+    [-900, HOLD_F],
+    [-800, kp({ lean: 0.1, crouch: 0.28, hFx: 0.15, hFy: 0.6, hBx: 0.45, hBy: -0.3, fFx: 0.3, fBx: -0.3 })],
+    [-700, kp({ lean: 0.0, crouch: 0.26, hFx: -0.35, hFy: 0.15, hBx: 0.52, hBy: -0.84, stretch: 0.1, hip: 0.02, fFx: 0.3, fBx: -0.32 })],
+    [-600, kp({ lean: -0.08, crouch: 0.28, hFx: -0.68, hFy: -0.3, hBx: 0.42, hBy: -0.9, stretch: 0.1, fFx: 0.34, fBx: -0.36 })],
+    [-500, kp({ lean: -0.1, crouch: 0.32, hFx: -0.72, hFy: -0.5, hBx: 0.4, hBy: -0.92, stretch: 0.08, fFx: 0.5, fBx: -0.4 })],
+    [-410, kp({ lean: -0.02, crouch: 0.42, hFx: -0.74, hFy: -0.55, hBx: 0.42, hBy: -0.9, stretch: 0.04, fFx: 0.64, fBx: -0.3 })],
+    [-320, kp({ lean: 0.05, crouch: 0.12, hFx: -0.7, hFy: -0.62, hBx: 0.45, hBy: -0.92, stretch: 0.12, fFx: 0.38, fFy: -0.12, fBx: -0.2, fBy: -0.18, legLift: 0.1 })],
+    [-150, kp({ lean: 0.1, crouch: 0, hFx: -0.5, hFy: -0.78, hBx: 0.5, hBy: -0.85, stretch: 0.14, fFx: 0.3, fFy: -0.25, fBx: -0.15, fBy: -0.25, legLift: 0.2, hip: 0.08 })],
+    [-50, kp({ lean: 0.16, crouch: 0, hFx: 0.0, hFy: -0.95, hBx: 0.2, hBy: -0.5, stretch: 0.14, fFx: 0.32, fFy: -0.22, fBx: -0.18, fBy: -0.25, legLift: 0.2, hip: 0.12 })],
+    [0, kp({ lean: 0.2, crouch: 0, hFx: 0.38, hFy: -0.88, hBx: -0.1, hBy: 0.2, stretch: 0.14, fFx: 0.34, fFy: -0.2, fBx: -0.2, fBy: -0.25, legLift: 0.2, hip: 0.14 })],
+    [100, kp({ lean: 0.22, crouch: 0, hFx: 0.42, hFy: -0.84, hBx: -0.15, hBy: 0.3, stretch: 0.12, fFx: 0.34, fFy: -0.2, fBx: -0.2, fBy: -0.22, legLift: 0.15, hip: 0.14 })],
+    [300, kp({ lean: 0.26, crouch: 0.42, hFx: 0.42, hFy: -0.5, hBx: 0.1, hBy: 0.45, fFx: 0.42, fBx: -0.32, stretch: -0.04 })],
+    [480, kp({ lean: 0.2, crouch: 0.3, hFx: 0.45, hFy: 0.1, hBx: 0.3, hBy: 0.52 })],
+    [640, kp({ lean: 0.18, crouch: 0.26, hFx: 0.44, hFy: 0.42, hBx: 0.32, hBy: 0.55 })]
+  ];
+  // 스탠딩 서브: 발을 붙인 채 공을 쥐고 → 팔을 곧게 올려 토스 → 몸을 살짝 젖히며 팔을 뒤로 → 위로 뻗어 때리고 → 앞으로 크게 휘둘러 내려오는 팔로스루
+  var STAND_KEYS = [
+    [-1700, HOLD_F],
+    [-840, HOLD_F],
+    [-740, kp({ lean: 0.14, crouch: 0.3, hFx: 0.2, hFy: 0.6, hBx: 0.45, hBy: -0.3 })],
+    [-640, kp({ lean: 0.0, crouch: 0.28, hFx: -0.1, hFy: 0.45, hBx: 0.42, hBy: -0.86, stretch: 0.1, fFx: 0.3, fBx: -0.3 })],
+    [-480, kp({ lean: -0.18, crouch: 0.36, hFx: -0.75, hFy: -0.2, hBx: 0.42, hBy: -0.92, stretch: 0.06, hip: -0.05, fFx: 0.32, fBx: -0.32 })],
+    [-300, kp({ lean: -0.26, crouch: 0.4, hFx: -0.8, hFy: -0.52, hBx: 0.4, hBy: -0.95, stretch: 0.06, hip: -0.1, fFx: 0.32, fBx: -0.34 })],
+    [-120, kp({ lean: -0.1, crouch: 0.12, hFx: -0.36, hFy: -0.84, hBx: 0.3, hBy: -0.6, stretch: 0.14, hip: 0.04, legLift: 0.1, bob: 0.1, fFx: 0.26, fBx: -0.24 })],
+    [0, kp({ lean: 0.1, crouch: 0, hFx: 0.34, hFy: -0.9, hBx: 0.1, hBy: 0.1, stretch: 0.16, hip: 0.1, legLift: 0.05, bob: 0.12, fFx: 0.26, fBx: -0.24 })],
+    [180, kp({ lean: 0.5, crouch: 0.28, hFx: 0.78, hFy: 0.4, hBx: 0.3, hBy: 0.52, hip: 0.14, fFx: 0.34, fBx: -0.26 })],
+    [420, kp({ lean: 0.3, crouch: 0.26, hFx: 0.44, hFy: 0.6, hBx: 0.36, hBy: 0.6 })]
+  ];
+  // 리시브: 준비 → 무릎을 굽혀 낮추며 두 팔을 앞으로 모아 플랫폼을 만듦(접촉 전에 완성) → 접촉 때 다리를 밀어 올리며 팔은 거의 고정 →
+  //   몸이 솟으며 팔이 어깨 움직임을 따라 살짝 올라감 → 힘을 빼며 팔을 내리고 준비 자세로 천천히 돌아옴. 체중은 앞발로 실림
+  var RECEIVE_KEYS = [
+    [-700, kp({})],
+    [-520, kp({ lean: 0.2, crouch: 0.42, hFx: 0.5, hFy: 0.62, hBx: 0.46, hBy: 0.64, fFx: 0.38, fBx: -0.36 })],
+    [-340, kp({ lean: 0.36, crouch: 0.68, hFx: 0.64, hFy: 0.7, hBx: 0.62, hBy: 0.72, fFx: 0.5, fBx: -0.42 })],
+    [-120, kp({ lean: 0.4, crouch: 0.76, hFx: 0.68, hFy: 0.72, hBx: 0.66, hBy: 0.74, fFx: 0.56, fBx: -0.46 })],
+    [0, kp({ lean: 0.34, crouch: 0.64, hFx: 0.7, hFy: 0.66, hBx: 0.68, hBy: 0.68, fFx: 0.58, fBx: -0.46, bob: 0.02 })],
+    [130, kp({ lean: 0.22, crouch: 0.4, hFx: 0.62, hFy: 0.4, hBx: 0.6, hBy: 0.42, fFx: 0.5, fBx: -0.4, bob: 0.08, stretch: 0.05 })],
+    [320, kp({ lean: 0.14, crouch: 0.3, hFx: 0.5, hFy: 0.5, hBx: 0.4, hBy: 0.55, fFx: 0.38, fBx: -0.32, bob: 0.01 })],
+    [560, kp({ lean: 0.1, crouch: 0.22 })]
   ];
 
-  // v17 플로터 서브: 토스하는 팔을 곧게 올리고 때리는 팔은 뒤로 → 앞발을 내딛으며 체중 이동 → 팔을 쭉 편 채 단단히 '밀어' 타격 → 팔로스루 없이 그대로 멈춤.
-  //   hF = 때리는 팔(앞 손), hB = 토스 팔. 프레임 시각은 타격(0) 기준 ms.
-  var FLOAT_KEYS = [
-    [-650, { lean: 0.06, crouch: 0.2, hFx: 0.42, hFy: 0.5, hBx: 0.3, hBy: 0.55, fFx: 0.3, fFy: 0, fBx: -0.3, fBy: 0, legLift: 0, stretch: 0, hip: 0, bob: 0 }],
-    [-480, { lean: -0.14, crouch: 0.28, hFx: -0.5, hFy: -0.45, hBx: 0.3, hBy: -1.2, fFx: 0.3, fFy: 0, fBx: -0.42, fBy: 0, legLift: 0, stretch: 0.12, hip: -0.06, bob: 0.04 }],
-    [-250, { lean: -0.04, crouch: 0.34, hFx: -0.72, hFy: -0.6, hBx: 0.34, hBy: -1.1, fFx: 0.74, fFy: 0, fBx: -0.3, fBy: 0, legLift: 0, stretch: 0.08, hip: 0.04, bob: 0 }],
-    [-70, { lean: 0.26, crouch: 0.2, hFx: 0.2, hFy: -0.78, hBx: -0.1, hBy: -0.2, fFx: 0.82, fFy: 0, fBx: -0.1, fBy: 0.0, legLift: 0, stretch: 0.1, hip: 0.14, bob: 0.1 }],
-    [0, { lean: 0.34, crouch: 0.12, hFx: 0.74, hFy: -0.5, hBx: -0.2, hBy: 0.3, fFx: 0.84, fFy: 0, fBx: 0.0, fBy: -0.1, legLift: 0.1, stretch: 0.1, hip: 0.2, bob: 0.14 }],
-    [160, { lean: 0.34, crouch: 0.16, hFx: 0.74, hFy: -0.46, hBx: -0.15, hBy: 0.35, fFx: 0.84, fFy: 0, fBx: 0.0, fBy: 0, legLift: 0, stretch: 0.04, hip: 0.2, bob: 0.02 }],
-    [420, { lean: 0.28, crouch: 0.2, hFx: 0.7, hFy: -0.3, hBx: 0.1, hBy: 0.5, fFx: 0.7, fFy: 0, fBx: -0.1, fBy: 0, legLift: 0, stretch: 0, hip: 0.14, bob: 0 }]
-  ];
-  // v17 스탠딩 서브: 발을 붙인 채 토스(팔 쭉) → 몸을 뒤로 젖히며 활처럼 → 위로 뻗어 때리고 → 크게 휘둘러 내려오는 팔로스루.
-  var STAND_KEYS = [
-    [-650, { lean: 0.06, crouch: 0.2, hFx: 0.42, hFy: 0.5, hBx: 0.3, hBy: 0.55, fFx: 0.26, fFy: 0, fBx: -0.22, fBy: 0, legLift: 0, stretch: 0, hip: 0, bob: 0 }],
-    [-470, { lean: -0.1, crouch: 0.26, hFx: -0.6, hFy: 0.3, hBx: 0.3, hBy: -1.22, fFx: 0.26, fFy: 0, fBx: -0.3, fBy: 0, legLift: 0, stretch: 0.14, hip: -0.05, bob: 0.03 }],
-    [-230, { lean: -0.3, crouch: 0.4, hFx: -0.78, hFy: -0.7, hBx: 0.4, hBy: -1.0, fFx: 0.3, fFy: 0, fBx: -0.34, fBy: 0, legLift: 0, stretch: 0.06, hip: -0.14, bob: 0 }],
-    [-60, { lean: -0.04, crouch: 0.0, hFx: 0.22, hFy: -1.1, hBx: 0.2, hBy: -0.5, fFx: 0.2, fFy: 0, fBx: -0.2, fBy: 0, legLift: 0.05, stretch: 0.18, hip: 0.06, bob: 0.12 }],
-    [0, { lean: 0.14, crouch: 0.0, hFx: 0.44, hFy: -0.92, hBx: 0.1, hBy: 0.1, fFx: 0.24, fFy: 0, fBx: -0.2, fBy: 0, legLift: 0.05, stretch: 0.16, hip: 0.1, bob: 0.14 }],
-    [200, { lean: 0.55, crouch: 0.3, hFx: 0.72, hFy: 0.62, hBx: 0.3, hBy: 0.5, fFx: 0.34, fFy: 0, fBx: -0.26, fBy: 0, legLift: 0, stretch: -0.06, hip: 0.14, bob: 0 }],
-    [520, { lean: 0.34, crouch: 0.26, hFx: 0.4, hFy: 0.7, hBx: 0.34, hBy: 0.62, fFx: 0.26, fFy: 0, fBx: -0.2, fBy: 0, legLift: 0, stretch: 0, hip: 0.04, bob: 0 }]
-  ];
 
   Renderer.prototype.poseFor = function (p, st) {
     var t = st.t, act = p.act, f = p.team === 0 ? 1 : -1;
@@ -2782,16 +2910,17 @@
     var P = { lean: 0.08, crouch: 0.18 + breathe, hFx: 0.42, hFy: 0.5, hBx: 0.3, hBy: 0.55, fFx: 0.22, fFy: 0, fBx: -0.2, fBy: 0, legLift: 0, stretch: 0, hip: 0, bob: 0 };
     // 달리기(v17): 속도에 비례해 보폭·팔 흔들기·앞 기울기가 커지고, 한 걸음마다 몸이 위아래로 튀어요(뒷걸음은 몸을 세우고 보폭을 줄임).
     //   위상은 이동 거리(m)로만 정해져서 시각 → 자세가 항상 같아요(되감기 안전).
-    var v = p.vx * f, sp = Math.min(1, Math.abs(p.vx) / 4.5);
+    var v = p.vx * f, sp = Math.min(1, Math.abs(p.vx) / 4.5), runW = 0;
     if (sp > 0.08 && p.jump < 0.15) {
-      var ph = p.x * 2.7, sw = Math.sin(ph), dirM = v >= 0 ? 1 : -1;
+      var ph = p.sph != null ? p.sph : p.x * 2.7, sw = Math.sin(ph), dirM = v >= 0 ? 1 : -1; // 서브 도움닫기는 걸음 수에 맞춘 위상(p.sph)
       var bk = dirM < 0 ? 0.6 : 1, sq = Math.min(1, sp * 1.25), cs = Math.cos(ph);
       var R = { lean: dirM > 0 ? 0.16 + 0.42 * sq : 0.12, crouch: dirM > 0 ? 0.26 + 0.1 * sq : 0.32,
         hFx: 0.12 - 0.72 * sq * sw * dirM, hFy: 0.55, hBx: 0.12 + 0.72 * sq * sw * dirM, hBy: 0.55,
         fFx: 0.58 * bk * sq * sw * dirM, fFy: -Math.max(0, cs) * 0.55 * bk * sq, fBx: -0.58 * bk * sq * sw * dirM, fBy: -Math.max(0, -cs) * 0.55 * bk * sq, legLift: 0, bob: Math.abs(cs) * 0.07 * sq * bk };
       // 팔꿈치를 굽혀 앞팔은 몸 가까이, 뒤로 가는 팔은 위로(스프린트 자세)
       R.hFy = 0.62 - 0.28 * Math.max(0, sw * dirM) * sq; R.hBy = 0.62 - 0.28 * Math.max(0, -sw * dirM) * sq;
-      P = mixPose(P, R, Math.min(1, sp * 1.6));
+      runW = Math.min(1, sp * 1.6);
+      P = mixPose(P, R, runW);
     }
     if (p.hp <= 0.05) P = mixPose(P, { lean: 0.42, crouch: 0.42, hFx: 0.38, hFy: 0.95, hBx: 0.3, hBy: 1.0, fFx: 0.2, fFy: 0, fBx: -0.22, fBy: 0, legLift: 0 }, 1); // 지쳐서 무릎 짚음
     if (!act) return P;
@@ -2799,10 +2928,8 @@
     if (A === 'spike' && act.quick && d < -30) d = -30 + (d + 30) * 0.6; // 속공은 도약이 더 이르게(동작 단계를 앞당김)
     if (A === 'receive') { // 낮게 앉아 두 팔을 모아 앞으로(언더핸드 플랫폼), 닿는 순간 살짝 들어 올림
       // v17: 발을 넓게 벌려 낮게 앉고(무릎 깊이), 두 팔을 붙여 앞으로 쭉 뻗은 플랫폼 → 닿는 순간 무릎을 펴며 몸이 살짝 솟고 팔이 위로 따라 올라감
-      k = d < 0 ? smooth((d + 450) / 330) : 1 - smooth((d - 200) / 380);
-      var sink = d < 0 ? smooth((d + 450) / 330) : 1, rise = d > -30 && d < 260 ? Math.sin(Math.PI * clamp((d + 30) / 290, 0, 1)) : 0;
-      Q = { lean: 0.4 - 0.2 * rise, crouch: 0.9 * sink - 0.5 * rise, hFx: 0.86 - 0.1 * rise, hFy: 0.78 - 0.55 * rise, hBx: 0.84 - 0.1 * rise, hBy: 0.8 - 0.55 * rise,
-        fFx: 0.66 - 0.1 * rise, fFy: 0, fBx: -0.64 + 0.1 * rise, fBy: 0, legLift: 0, bob: 0.14 * rise, stretch: 0.06 * rise };
+      // (이번 개선) 키프레임 사이를 부드럽게 이어 붙이고(툭 끊김 없음), 팔은 곧게 펴되 꺾이지 않게, 무릎은 앞으로만 굽게 — 닿기 전에 플랫폼 완성, 닿은 뒤 힘을 빼며 돌아와요
+      var RK = keyPose(RECEIVE_KEYS, d, 220, 320); k = RK.k; Q = RK.Q;
     } else if (A === 'set' || A === 'free') { // 두 손을 이마 위로, 닿는 순간 위로 쭉
       k = d < 0 ? smooth((d + 380) / 300) : 1 - smooth((d - 120) / 300);
       var ext = d > -40 && d < 180 ? Math.sin(Math.PI * (d + 40) / 220) : 0;
@@ -2813,8 +2940,8 @@
     } else if (A === 'dump') { // 한 손으로 살짝 밀어 넘김
       k = d < 0 ? smooth((d + 350) / 280) : 1 - smooth((d - 120) / 300);
       Q = { lean: 0.1, crouch: 0.15, hFx: 0.55 + (d > 0 ? 0.2 : 0), hFy: -1.0, hBx: 0.0, hBy: 0.6, fFx: 0.2, fFy: 0, fBx: -0.15, fBy: 0.15, legLift: 0.5 };
-    } else if (FX_V3 && A === 'spike') { var SPV = spikePoseV3(d); k = SPV.k; Q = SPV.Q;
-    } else if (FX_V3 && A === 'serve' && act.serveType === 'spike') { var SSV = keyPose(SERVE_SPIKE_KEYS, d); k = SSV.k; Q = SSV.Q;
+    } else if (FX_V3 && A === 'spike') { var SPV = spikePoseV3(d); k = SPV.k * smooth((act.d + 1000) / 240); Q = SPV.Q; // 도움닫기 동작이 서서히 시작(툭 튀지 않게)
+    } else if (FX_V3 && A === 'serve' && act.serveType === 'spike') { var SSV = keyPose(SERVE_SPIKE_KEYS, d, 300, 320); k = SSV.k * smooth((d + SERVE_ACT_PRE) / 280); Q = SSV.Q;
     } else if (A === 'spike' || (A === 'serve' && act.serveType !== 'standing' && act.serveType !== 'float')) {
       // 도움닫기 웅크림(팔 뒤로) → 도약(두 팔 위로) → 공중에서 때리는 팔을 뒤로 젖힘 → 휘둘러 내려침 → 착지
       if (d < -380) { k = smooth((d + 600) / 220); Q = { lean: 0.35, crouch: 0.6, hFx: -0.55, hFy: 0.55, hBx: -0.65, hBy: 0.5, fFx: 0.35, fFy: 0, fBx: -0.3, fBy: 0, legLift: 0 }; }
@@ -2823,8 +2950,8 @@
       else if (d < 160) { k = 1; var u3 = smooth((d + 30) / 190); Q = { lean: lerp(-0.22, 0.38, u3), crouch: 0, hFx: lerp(0.6, 0.35, u3), hFy: lerp(-0.75, 0.2, u3), hBx: lerp(-0.7, 0.85, u3), hBy: lerp(-0.85, 0.35, u3), fFx: 0.2, fFy: -0.3, fBx: -0.2, fBy: -0.4, legLift: 1 - u3 * 0.5 }; }
       else { k = 1 - smooth((d - 160) / 400); Q = { lean: 0.3, crouch: 0.45, hFx: 0.35, hFy: 0.6, hBx: 0.5, hBy: 0.65, fFx: 0.3, fFy: 0, fBx: -0.3, fBy: 0, legLift: 0 }; }
       // 서브는 때리는 손이 '뒤 손'이 아니라 같은 손 — 위 자세 그대로 써도 자연스러워요
-    } else if (A === 'serve' && act.serveType === 'float') { var FLV = keyPose(FLOAT_KEYS, d); k = FLV.k; Q = FLV.Q;
-    } else if (A === 'serve' && act.serveType === 'standing') { var STV = keyPose(STAND_KEYS, d); k = STV.k; Q = STV.Q;
+    } else if (A === 'serve' && act.serveType === 'float') { var FLV = keyPose(FLOAT_KEYS, d, 300, 300); k = FLV.k * smooth((d + SERVE_ACT_PRE) / 280); Q = FLV.Q;
+    } else if (A === 'serve' && act.serveType === 'standing') { var STV = keyPose(STAND_KEYS, d, 300, 300); k = STV.k * smooth((d + SERVE_ACT_PRE) / 280); Q = STV.Q;
     } else if (A === 'serve') { // (종류 정보가 없는 예전 기록) 공 띄우고 제자리에서 팔 스윙
       if (d < -150) { k = smooth((d + 600) / 250); Q = { lean: 0.05, crouch: 0.2, hFx: 0.35, hFy: -0.9, hBx: -0.45, hBy: -0.5, fFx: 0.3, fFy: 0, fBx: -0.3, fBy: 0, legLift: 0 }; }
       else if (act.serveType === 'float') {
@@ -2837,7 +2964,12 @@
         else { k = 1 - smooth((d - 150) / 400); Q = { lean: 0.3, crouch: 0.25, hFx: 0.35, hFy: 0.5, hBx: 0.6, hBy: 0.7, fFx: 0.25, fFy: 0, fBx: -0.15, fBy: 0, legLift: 0 }; }
       }
     }
-    if (Q && k > 0) P = mixPose(P, Q, clamp(k, 0, 1));
+    if (Q && k > 0) {
+      k = clamp(k, 0, 1);
+      // 서브·스파이크 도움닫기 중엔 다리는 달리기 걸음을 그대로 두고 팔·몸통만 동작에 맞춰요(발이 미끄러지지 않게). 점프로 뜨면 달리기가 꺼지니 곧 동작 자세로.
+      if (FX_V3 && runW > 0 && (A === 'serve' || A === 'spike')) P = mixPoseSplit(P, Q, k, k * (1 - runW));
+      else P = mixPose(P, Q, k);
+    }
     // 맞은 순간 몸이 뒤로 젖혀짐
     if (p.hv && p.hv.hit > 0) P.lean -= 0.35 * p.hv.hit;
     return P;
@@ -2912,10 +3044,14 @@
   Renderer.prototype.drawSpikeSwing = function (p, ax, ay, f, team) {
     var c = this.ctx, s = this.s, d = p.act.d;
     if (p.act.quick && d < -30) d = -30 + (d + 30) * 0.6;
-    if (d > -35 && d < 160) {
-      var a0 = Math.atan2(-0.35, -1.05 * f), a1 = Math.atan2(0.25, 0.95 * f);
+    if (d > -90 && d < 160) {
+      // 팔이 실제로 그리는 각도(머리 뒤 → 위 → 앞)를 포즈 키프레임에서 읽어 와서 잔상이 팔과 어긋나지 않게
+      var KS = p.act.action === 'serve' ? SERVE_SPIKE_KEYS : SPIKE_KEYS, ka = function (dd) { var Qh = keyPose(KS, dd, 1, 1).Q; return Math.atan2(Qh.hFy, Qh.hFx * f); };
+      var a0 = ka(-90), a1 = ka(160);
       if (f > 0) { if (a1 < a0) a1 += 6.283; } else { if (a1 > a0) a1 -= 6.283; }
-      var u = 1 - Math.pow(1 - clamp((d + 35) / 105, 0, 1), 3), cur = a0 + (a1 - a0) * u;
+      var u = clamp((d + 90) / 250, 0, 1), cur = ka(d), cc = cur;
+      if (f > 0) { if (cc < a0) cc += 6.283; } else { if (cc > a0) cc -= 6.283; }
+      cur = cc;
       var sv = p.act.action === 'serve', fade = d < 70 ? 1 : 1 - (d - 70) / 90, R = s * (sv ? 0.9 : 0.78) * limbK(), steps = 16, col = sv ? SS_COL.mid : p.flash && p.flash.strong ? '#FF6B81' : team.glow;
       c.save(); c.lineCap = 'round'; c.shadowColor = col; c.shadowBlur = 14;
       for (var i = 0; i < steps; i++) {
@@ -2926,7 +3062,7 @@
       c.restore();
     }
     // 도약(바닥을 박차는 순간)·착지 먼지
-    var puffs = p.act.action === 'serve' ? [[-400, 1.4], [250, -1]] : [[-360, 1], [290, -1]];
+    var puffs = p.act.action === 'serve' ? [[-470, 1.4], [350, -1]] : [[-560, 1], [250, -1]];
     for (var j = 0; j < 2; j++) {
       var age = d - puffs[j][0]; if (age < 0 || age > 420) continue;
       var k = age / 420, x = this.X(p.x), g = this.ground;
