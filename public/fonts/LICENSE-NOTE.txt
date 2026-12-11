@@ -1,0 +1,10 @@
+Barlow Condensed (Italic 600 / 700 / 800, latin subset, woff2)
+Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
+Designer: Jeremy Tribby
+License: SIL Open Font License, Version 1.1 (https://openfontlicense.org)
+Source: Google Fonts (github.com/google/fonts, ofl/barlowcondensed), files via the
+        @fontsource/barlow-condensed npm package (cdn.jsdelivr.net).
+
+Used for numerals and uppercase labels (score, speed readout, HP, timers, ranks).
+Korean text keeps the UI font (Noto Sans KR); CSS family name: "CL Num".
+The font files are unmodified; the OFL permits redistribution and embedding with this notice.

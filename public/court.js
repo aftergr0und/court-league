@@ -461,6 +461,71 @@
     return none;
   };
 
+  // ---- 따라가기 카메라(가로): 시각 t만으로 정해지는 순수 함수 → 탐색·되감기·배속·히트스탑·컷신 정지에도 같은 시각엔 같은 화면이에요 ----
+  //  목표 T(t): 공이 보이면 공 x, 서브 직전엔 서버(토스 중엔 공+서버 쪽 여유), 공이 사라지면 떨어진 자리를 잠깐 보여 준 뒤 서버 쪽으로 서서히.
+  //  카메라 = S(t) + 데드존(F(t) − S(t)). F는 앞쪽(+CAM_LEAD)을 내다보는 좁은 가우시안(공이 갈 곳을 미리), S는 넓은 가우시안(느린 기준선).
+  //  데드존: 공이 기준선 근처에서 작게 움직이는 동안은 화면이 흔들리지 않고, 멀리 가면 부드럽게 따라가요(상태 없는 '데드존+스프링' 대용).
+  var CAM_DT = 25, CAM_LEAD = 150, CAM_SIG_F = 400, CAM_SIG_S = 1100, CAM_DEAD = 2.5, CAM_LEAD_X = 2.5, CAM_BEAT = 250, CAM_SETTLE = 500;
+  var CAM_KF = null, CAM_KS = null;
+  function gaussKernel(sigMs, leadMs) { // CAM_DT 간격 가중치(합 1), 중심 leadMs, ±3σ
+    var n = Math.ceil(3 * sigMs / CAM_DT), w = [], sum = 0, k, v;
+    for (k = -n; k <= n; k++) { v = Math.exp(-0.5 * Math.pow(k * CAM_DT / sigMs, 2)); w.push(v); sum += v; }
+    for (k = 0; k < w.length; k++) w[k] /= sum;
+    return { n: n, w: w, off: Math.round(leadMs / CAM_DT) };
+  }
+  Replay.prototype.serveLeadX = function (t) { // 곧 서브할 선수 쪽(네트 방향) 여유 거리(부호 포함)와 서브 접촉 시각
+    var T = this.touches, i, e, p;
+    for (i = 0; i < T.length; i++) { e = T[i]; if (e.t < t - 2) continue; if (e.action !== 'serve') continue; p = this.players[e.p]; return { lead: p && p.team === 0 ? CAM_LEAD_X : -CAM_LEAD_X, t: e.t, p: e.p }; }
+    return null;
+  };
+  Replay.prototype.serveTarget = function (t) { // 득점 뒤~서브 전: 서브 4초 전부터 네트 → 서버 쪽으로 서서히(먼저 득점 장면을 잠깐 보여 준 뒤 이동)
+    var net = this.court.netX, sl = this.serveLeadX(t);
+    if (!sl || sl.t - t > 6000) return net;
+    var k = smooth(clamp(1 - (sl.t - t - 600) / 3400, 0, 1));
+    return lerp(net, this.playerX(sl.p, t) + sl.lead, k);
+  };
+  Replay.prototype.camTarget = function (t) {
+    var b = this.ballAt(t), i = lastIdx(this.balls, t), s = this.balls[i], nx = this.balls[i + 1], sl, te, ex;
+    var tail = s && t > s.t + s.ms; // 공이 떨어진 뒤(구르는 동안·사라진 뒤)
+    if (b.vis && isFinite(b.x) && b.kind !== 'toss' && !tail) {
+      if (b.kind === 'serve' && s) { // 서브 직후엔 서버 쪽 여유를 서서히 걷어요(토스 때의 목표와 이어지도록)
+        var tl = this._svLead && this._svLead[s.t];
+        if (tl === undefined) { var se = this.serveTouchAt(s.t), sp = se && this.players[se.p]; tl = (this._svLead || (this._svLead = {}))[s.t] = sp ? (sp.team === 0 ? CAM_LEAD_X : -CAM_LEAD_X) : 0; }
+        return b.x + tl * (1 - smooth((t - s.t) / 700));
+      }
+      return b.x;
+    }
+    if (!s) return this.serveTarget(t);
+    te = s.t + s.ms; ex = s.x0 + s.vx * s.ms / 1000;
+    if (nx && nx.kind === 'serve') {
+      // 득점 뒤: 떨어진 자리를 잠깐(CAM_BEAT) 보여 준 뒤, 공 쥐기·토스가 시작되고 CAM_SETTLE 안에 서버 쪽으로 이동 → 이동 구간이 일정해서 급하게 쏠리지 않아요
+      sl = this.serveLeadX(t);
+      var svt = sl ? (b.vis && b.kind === 'toss' ? b.x + sl.lead : this.playerX(sl.p, t) + sl.lead) : this.court.netX;
+      var A = te + CAM_BEAT, B = Math.max(nx.t + (this.serveTypeAt(nx.t) ? HOLD_FROM : -650) + CAM_SETTLE, A + 900);
+      return lerp(ex, svt, smooth((t - A) / (B - A)));
+    }
+    return ex;
+  };
+  Replay.prototype.camTargetK = function (k) { // 격자 k(CAM_DT 간격)의 목표(캐시)
+    var c = this._ctC || (this._ctC = {}), v = c[k];
+    if (v === undefined) v = c[k] = this.camTarget(k * CAM_DT);
+    return v;
+  };
+  Replay.prototype.camGrid = function (k) { // 격자 k에서의 카메라 중심(m)(캐시)
+    var c = this._cgC || (this._cgC = {}), v = c[k];
+    if (v !== undefined) return v;
+    if (!CAM_KF) { CAM_KF = gaussKernel(CAM_SIG_F, CAM_LEAD); CAM_KS = gaussKernel(CAM_SIG_S, 0); }
+    var f = 0, sl = 0, j, a;
+    for (j = -CAM_KF.n; j <= CAM_KF.n; j++) f += CAM_KF.w[j + CAM_KF.n] * this.camTargetK(k + j + CAM_KF.off);
+    for (j = -CAM_KS.n; j <= CAM_KS.n; j++) sl += CAM_KS.w[j + CAM_KS.n] * this.camTargetK(k + j);
+    a = f - sl;
+    return (c[k] = sl + a * smooth(Math.abs(a) / (1.6 * CAM_DEAD)));
+  };
+  Replay.prototype.camXAt = function (t) {
+    var u = t / CAM_DT, k = Math.floor(u), q = u - k;
+    return lerp(this.camGrid(k), this.camGrid(k + 1), q);
+  };
+
   Replay.prototype.playerX = function (id, t) {
     var mv = this.moves[id], i = lastIdx(mv, t);
     if (i < 0) return this.players[id].x0;
@@ -527,15 +592,41 @@
     var xr = o.xb - fd * (C.B - HOLD_DX); // 손을 놓는 자리: 그때 서버 몸(엔드라인에서 B 더 뒤) 앞
     if (d >= -C.T) { var q = (d + C.T) / 1000; return { x: xr + (b.x0 - xr) * ((d + C.T) / C.T), y: C.yr + o.v * q - 0.5 * G * q * q, vis: true, kind: 'toss' }; }
     var hx = this.serveBodyX(o, t) + fd * HOLD_DX, hy = HOLD_Y + 0.012 * Math.sin(d / 230);
-    if (d >= -C.T - C.lift) { var u = smooth((d + C.T + C.lift) / C.lift); return { x: hx + (xr - hx) * u, y: hy + (C.yr - hy) * u, vis: true, kind: 'toss' }; }
+    if (d >= -C.T - C.lift) {
+      // 손을 올려 공을 띄우는 구간: 끝에서 토스 초속과 같은 속도로 이어지는 에르미트 곡선(예전 smoothstep은 속도 0 → 토스 초속으로 '툭' 튀었어요)
+      var u = (d + C.T + C.lift) / C.lift, u2 = u * u, u3 = u2 * u, Ls = C.lift / 1000;
+      var h00 = 2 * u3 - 3 * u2 + 1, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+      var mx = (b.x0 - xr) / (C.T / 1000) * Ls, my = o.v * Ls;
+      return { x: hx * h00 + xr * h01 + mx * h11, y: hy * h00 + C.yr * h01 + my * h11, vis: true, kind: 'toss' };
+    }
     return { x: hx, y: hy, vis: true, kind: 'toss' };
   };
 
   // 공 회전(순수 시각 효과): 날아간 시간에 비례해 돌아요. 진행 방향 앞으로 구르는 회전(탑스핀), 스파이크가 가장 빠르고 일반 패스는 느리게.
   function spinAng(s, tau) { var sp0 = Math.hypot(s.vx, s.vy), k = s.kind === 'spike' ? 0.9 : s.kind === 'serve' ? 0.5 : 0.35; return (s.vx >= 0 ? 1 : -1) * k * sp0 * Math.min(tau, s.ms / 1000); }
-  var DUMP_LIFT_MS = 300;
+  // ---- 공 움직임 보정(시각 전용: 접촉 시각·착지 지점·판정은 그대로, 모두 시각 t만의 순수 함수) ----
+  //  1) 접촉 이음: 직전 포물선에서 새 포물선으로 넘어갈 때 속도가 '툭' 바뀌지 않게 짧은 smoothstep으로 섞어요(JOIN_MS).
+  //  2) 접촉 직전 위치가 어긋나 있던 경우(패스→프리볼·세터 페인트 등 1m 넘는 순간이동)는 접촉 전 JOIN_LIFT_MS 동안 공이 손으로 올라가며 맞춰요.
+  //  3) 바닥에 떨어지면 사라지지 않고 작게 튕기며 굴러가요(최대 2번). 네트에 걸린 공은 네트를 타고 아래로 미끄러져 살짝 튕겨요.
+  var DUMP_LIFT_MS = 300, JOIN_LIFT_MS = 300, JOIN_LIFT_MIN = 0.25, JOIN_MS = 85, JOIN_FAST_MS = 55, BALL_R = 0.24;
+  function arcOf(s, t) { var q = (t - s.t) / 1000; return { x: s.x0 + s.vx * q, y: s.y0 + s.vy * q - 0.5 * G * q * q }; }
+  // 바닥에서 튕기는 높이: h 높이에서 아래로 vd(m/s)로 출발, 반발계수 e, 첫 튕김 상한 cap(m/s)
+  function bounceY(h, vd, q, e, cap) {
+    var tf = (-vd + Math.sqrt(vd * vd + 2 * G * h)) / G;
+    if (q < tf) return Math.max(0, h - vd * q - 0.5 * G * q * q);
+    q -= tf; var v = Math.min(cap, e * (vd + G * tf));
+    for (var n = 0; n < 3 && v > 0.9; n++) { var th = 2 * v / G; if (q < th) return v * q - 0.5 * G * q * q; q -= th; v *= e; }
+    return 0;
+  }
+  // 이 구간(s)이 다음 구간에 접촉으로 이어지면 위치 어긋남(m) 벡터, 아니면 null
+  Replay.prototype.joinNext = function (i) {
+    var s = this.balls[i], n = this.balls[i + 1];
+    if (!n || !s || s.end !== 'contact' || n.kind === 'serve' || Math.abs(n.t - (s.t + s.ms)) > 5) return null;
+    var a = arcOf(s, n.t);
+    return { x: n.x0 - a.x, y: n.y0 - a.y, t: n.t, next: n };
+  };
   Replay.prototype.ballAt = function (t) {
-    var balls = this.balls, i = lastIdx(balls, t), next = balls[i + 1];
+    var balls = this.balls, i = lastIdx(balls, t), next = balls[i + 1], r, self = this;
     // 서브 직전 공 올리기
     if (next && next.kind === 'serve' && t >= next.t + HOLD_FROM && this.serveTypeAt(next.t)) { // 서브 종류가 기록된 경기: 공을 쥐고 서 있다가 → 토스
       var svc = this.serveCtx(this.serveTouchAt(next.t));
@@ -550,22 +641,49 @@
     }
     if (i < 0) return { vis: false };
     var s = balls[i], tau = (t - s.t) / 1000, endTau = s.ms / 1000;
-    // 세터 페인트: 엔진은 토스 높이(set)에서 도착한 공을 한 프레임에 페인트 타점(더 높음)에서 다시 시작시켜요 → 그대로면 공이 1m 넘게 순간이동.
-    //   직전 패스 포물선 끝 구간에서 공이 세터 손(점프하며 올라감)에 얹혀 같이 올라가도록 보정해 이어 붙여요(시각 전용, 접촉 시각·착지는 그대로).
-    if (next && next.kind === 'dump' && s.end === 'contact' && t < next.t && next.t - (s.t + s.ms) <= 2 && t >= next.t - DUMP_LIFT_MS) {
-      var te = (next.t - s.t) / 1000, ay = s.y0 + s.vy * te - 0.5 * G * te * te, lu = smooth((t - (next.t - DUMP_LIFT_MS)) / DUMP_LIFT_MS);
-      return { x: s.x0 + s.vx * tau, y: Math.max(0, s.y0 + s.vy * tau - 0.5 * G * tau * tau) + (next.y0 - ay) * lu, vis: true, kind: s.kind, speed: 3, ang: spinAng(s, tau) };
-    }
     if (tau <= endTau) {
-      return { x: s.x0 + s.vx * tau, y: Math.max(0, s.y0 + s.vy * tau - 0.5 * G * tau * tau), vis: true, kind: s.kind, speed: Math.hypot(s.vx, s.vy - G * tau), ang: spinAng(s, tau) };
+      r = { x: s.x0 + s.vx * tau, y: Math.max(0, s.y0 + s.vy * tau - 0.5 * G * tau * tau), vis: true, kind: s.kind, speed: Math.hypot(s.vx, s.vy - G * tau), ang: spinAng(s, tau) };
+    } else {
+      var over = t - (s.t + s.ms), ow = over / 1000, ex = s.x0 + s.vx * endTau, ey = Math.max(0, s.y0 + s.vy * endTau - 0.5 * G * endTau * endTau), vye = s.vy - G * endTau, sg = s.vx >= 0 ? 1 : -1, dx;
+      // 다음 서브 준비(공을 쥐는 순간)가 시작되면 떨어진 공은 먼저 사라져요(예전엔 네트에 걸린 공이 서버 손으로 순간이동)
+      var tailMs = function (ms) { return next && next.kind === 'serve' ? Math.min(ms, next.t + (self.serveTypeAt(next.t) ? HOLD_FROM : -650) - (s.t + s.ms) - 30) : ms; };
+      if (s.end === 'ground') {
+        if (over >= tailMs(900)) return { vis: false };
+        // 바닥: 작게 튕기고(반발 0.32, 첫 튕김 ≤ 3.4m/s) 구르며 멈춰요. 구르는 거리는 최대 약 0.9m.
+        var rv = clamp(s.vx * 0.12, -2, 2); dx = rv * 0.32 * (1 - Math.exp(-ow / 0.32));
+        r = { x: ex + dx, y: bounceY(0, Math.abs(vye), ow, 0.32, 3.4), vis: true, kind: s.kind, ang: spinAng(s, endTau) + dx / BALL_R };
+      } else if (s.end === 'net') {
+        if (over >= tailMs(1400)) return { vis: false };
+        // 네트: 공이 그물에 눌렸다가 자기 쪽으로 살짝 밀려나며 떨어지고, 바닥에서 한 번 튕겨요.
+        dx = -sg * 0.3 * (1 - Math.exp(-ow / 0.18));
+        r = { x: ex + dx, y: bounceY(ey, 0, ow, 0.3, 2.2), vis: true, kind: s.kind, ang: spinAng(s, endTau) + dx / BALL_R };
+      } else {
+        if (over >= tailMs(600)) return { vis: false };
+        // 접촉으로 끝났는데 이어지는 구간이 없으면 허공에 멈추지 않고 그 속도로 계속 날아가요.
+        r = { x: ex + s.vx * ow, y: Math.max(0, ey + vye * ow - 0.5 * G * ow * ow), vis: true, kind: s.kind, ang: spinAng(s, endTau) };
+      }
     }
-    var ex = s.x0 + s.vx * endTau, ey = Math.max(0, s.y0 + s.vy * endTau - 0.5 * G * endTau * endTau), over = t - (s.t + s.ms);
-    if (s.end === 'ground') return over < 900 ? { x: ex, y: 0, vis: true, kind: s.kind, ang: spinAng(s, endTau) } : { vis: false };
-    if (s.end === 'net') {
-      var fall = (over / 1000), y = Math.max(0, ey - 0.5 * G * fall * fall);
-      return over < 1400 ? { x: ex, y: y, vis: true, kind: s.kind, ang: spinAng(s, endTau) } : { vis: false };
+    // (2) 접촉 직전 위치 어긋남은 공이 손으로 올라가며 맞춰요(세터 페인트 포함)
+    var jn = next && s.end === 'contact' ? this.joinNext(i) : null;
+    if (jn && t < jn.t && t >= jn.t - JOIN_LIFT_MS && Math.hypot(jn.x, jn.y) > JOIN_LIFT_MIN) {
+      var lu = smooth((t - (jn.t - JOIN_LIFT_MS)) / JOIN_LIFT_MS);
+      r.x += jn.x * lu; r.y = Math.max(0, r.y + jn.y * lu);
+      if (jn.next.kind === 'dump') r.speed = 3;
     }
-    return over < 600 ? { x: ex, y: ey, vis: true, kind: s.kind, ang: spinAng(s, endTau) } : { vis: false };
+    // (1) 접촉 직후: 직전 궤적에서 새 궤적으로 smoothstep으로 이어요(위치는 접촉 순간 그대로, 속도만 서서히 바뀜)
+    var ms = tau * 1000, W = s.kind === 'spike' || s.kind === 'serve' ? JOIN_FAST_MS : JOIN_MS;
+    if (ms >= 0 && ms < W) {
+      var pv = null, k = 1 - smooth(ms / W);
+      if (s.kind === 'serve') {
+        var sc2 = this.serveTypeAt(s.t) ? this.serveCtx(this.serveTouchAt(s.t)) : null;
+        if (sc2 && !sc2.none) { var p0 = this.serveBall(sc2, s.t), pt = this.serveBall(sc2, t); pv = { x: pt.x + (s.x0 - p0.x), y: pt.y + (s.y0 - p0.y) }; }
+      } else if (i > 0 && balls[i - 1].end === 'contact' && Math.abs(s.t - (balls[i - 1].t + balls[i - 1].ms)) <= 5) {
+        var pj = this.joinNext(i - 1), pa = arcOf(balls[i - 1], t);
+        pv = { x: pa.x + pj.x, y: pa.y + pj.y };
+      }
+      if (pv) { r.x += (pv.x - r.x) * k; r.y = Math.max(0, r.y + (pv.y - r.y) * k); }
+    }
+    return r;
   };
 
   // 체력 막대 표시값(연출용, 실제 체력 기록은 그대로). 맞으면 앞 막대가 0.14초 만에 툭 떨어지고,
@@ -831,8 +949,14 @@
     return narrow ? this.h * 0.5 : Math.min(Math.max(this.h * f, min), this.h * 0.7);
   };
 
-  // ---- 아레나 공통 그리기 도구: 스코어바와 같은 반투명 남색 알약 + Space Grotesk 대문자 ----
-  var FONT = '"Space Grotesk", "Noto Sans KR", system-ui, sans-serif';
+  // ---- 아레나 공통 그리기 도구: 스코어바와 같은 반투명 남색 알약 + Barlow Condensed 대문자 ----
+  var FONT = '"CL Num", "Barlow Condensed", "Arial Narrow", "Noto Sans KR", system-ui, sans-serif';
+  // 숫자 서체(CL Num)가 준비되기 전에 구워 둔 글자 스프라이트는 캐시하지 않고, 준비되면 비워요.
+  var FONT_OK = typeof document === 'undefined' || !document.fonts || !document.fonts.load;
+  if (!FONT_OK) {
+    var fontDone = function () { FONT_OK = true; TITLE_SPR = {}; };
+    Promise.all(['600', '700', '900'].map(function (w) { return document.fonts.load(w + ' 20px "CL Num"', '0123456789ABC'); })).then(fontDone, fontDone);
+  }
   function font(c, px, w) { c.font = (w || 700) + ' ' + px + 'px ' + FONT; }
   function rrect(c, x, y, w, h, r) { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); }
   function spaced(c, px) { if (c.letterSpacing !== undefined) c.letterSpacing = Math.round(px) + 'px'; }
@@ -893,7 +1017,7 @@
     c.save();
     c.globalAlpha = 0.25 * k; c.fillStyle = t.glow; c.fillRect(0, 0, w, h);
     c.globalAlpha = 1; c.fillStyle = t.c; c.fillRect(slide, y, w, bh);
-    c.fillStyle = t.ink; c.font = '700 ' + Math.max(16, bh * 0.42) + 'px "Space Grotesk", system-ui, sans-serif';
+    c.fillStyle = t.ink; c.font = '700 ' + Math.max(16, bh * 0.42) + 'px ' + FONT;
     c.textAlign = 'center'; c.textBaseline = 'middle';
     var txt = fx.final ? t.label + ' WIN' : 'SET ' + fx.set + ' · ' + t.label;
     if (c.letterSpacing !== undefined) c.letterSpacing = Math.round(bh * 0.08) + 'px';
@@ -922,24 +1046,22 @@
   Renderer.prototype.camVx0 = function (cx) {
     return clamp(cx - this.span / 2, -VIEW_PAD, this.L + VIEW_PAD - this.span);
   };
+  // 가장자리 부드러운 제한: 벽에 부딪혀 '탁' 멈추지 않고 끝 1.2m 안에서 속도가 서서히 줄어요(C1 연속, 한계값에는 점근)
+  Renderer.prototype.camVx0Soft = function (cx) {
+    var lo = -VIEW_PAD, hi = this.L + VIEW_PAD - this.span, m = 1.2, v = cx - this.span / 2;
+    if (hi - lo < 2 * m) return clamp(v, lo, hi);
+    if (v < lo + m) v = lo + m * Math.exp((v - lo - m) / m);
+    else if (v > hi - m) v = hi - m * Math.exp((hi - m - v) / m);
+    return v;
+  };
   // 보기 방식 바꾸기('auto'·'zoom'·'full'). 바뀐 뒤 실제로 확대 중인지 돌려줘요.
   Renderer.prototype.setView = function (v) { this.view = v; this.size(); return this.follow; };
   // 따라가기 카메라: 공(없으면 네트)을 향해 부드럽게 이동. 서브 도움닫기처럼 공이 코트 밖이어도 따라가요.
   Renderer.prototype.followCam = function (st) {
     if (!this.follow) return;
-    var b = st.ball, target = b && b.vis && isFinite(b.x) ? b.x : this.serveCamX(st);
-    var now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    var dt = this.camT ? Math.min(0.25, (now - this.camT) / 1000) : 1;
-    this.camT = now;
-    // 되감기·탐색처럼 경기 시각이 크게 건너뛸 때만 바로 맞추고, 평소에는 거리가 멀어도 부드럽게 미끄러져 가요.
-    var jump = this.camST == null || Math.abs(st.t - this.camST) > 1500;
-    this.camST = st.t;
-    if (this.camX == null || jump) this.camX = target;
-    else {
-      var step = (target - this.camX) * (1 - Math.exp(-dt * 3.2)), cap = 22 * dt; // 최고 22m/s(빠른 공도 따라가되 순간이동은 없게)
-      this.camX += Math.max(-cap, Math.min(cap, step));
-    }
-    this.vx0 = this.camVx0(this.camX);
+    // 시각 st.t만으로 정해지는 순수 함수(Replay.camXAt): 상태·벽시계 시간에 의존하지 않아 탐색·되감기·정지(히트스탑·컷신)에도 안 튀어요.
+    this.camX = this.replay.camXAt(st.t);
+    this.vx0 = this.camVx0Soft(this.camX);
   };
   // 공이 안 보일 때(득점 뒤~서브 전) 카메라 목표: 곧 서브할 선수 쪽(없으면 네트). 서버가 걸어가는 동안 미리 따라가요.
   Renderer.prototype.serveCamX = function (st) {
@@ -1017,7 +1139,7 @@
     c.shadowBlur = 0;
     [0, court.length].forEach(function (x) { c.beginPath(); c.moveTo(self.X(x), self.ground - 7); c.lineTo(self.X(x), self.ground + 9); c.stroke(); });
     c.restore();
-    c.fillStyle = '#4A5772'; c.font = '700 ' + Math.max(9, s * 0.34) + 'px "Space Grotesk", system-ui, sans-serif'; c.textAlign = 'center';
+    c.fillStyle = '#4A5772'; c.font = '700 ' + Math.max(9, s * 0.34) + 'px ' + FONT; c.textAlign = 'center';
     c.fillText('OUT', this.X(-1), this.ground + s * 0.6);
     c.fillText('OUT', this.X(court.length + 1), this.ground + s * 0.6);
 
@@ -1668,7 +1790,7 @@
       if (r === 0) { x.shadowColor = pal.main; x.shadowBlur = fs * 0.32; x.fillStyle = pal.main; x.fillText(en, pad, yy); x.fillText(en, pad, yy); x.shadowBlur = 0; x.fillStyle = '#FFFFFF'; x.fillText(en, pad, yy); }
       else { x.fillStyle = r === 1 ? pal.main : pal.acc; x.fillText(en, pad, yy); }
     }
-    return (TITLE_SPR[key] = { cv: cv, xs: xs, tw: tw, pad: pad, H: H, dpr: dpr });
+    var res = { cv: cv, xs: xs, tw: tw, pad: pad, H: H, dpr: dpr }; if (FONT_OK) TITLE_SPR[key] = res; return res;
   }
   // 포즈 보강: [기울기(rad, +면 앞으로), 세로 이동(h 비율, +면 아래)]
   var CS_LEAN = { sky_spike: [-0.16, -0.05], zero_tempo: [0.12, 0], absolute_guard: [0, 0.01], aurora_set: [-0.04, -0.03], tidal_dig: [0.12, 0.05], comet_spike: [-0.22, -0.02], cannon: [0.08, 0], wall: [0, 0], hunt_set: [0.1, 0], iron_wall_dig: [0.1, 0.05], hunt_exec: [0.3, 0.02] };
@@ -4291,7 +4413,7 @@
     c.fillStyle = bodyCol; c.strokeStyle = rimCol; c.lineWidth = 2;
     rrect(c, -bodyW / 2, -torsoL - s * 0.05, bodyW, torsoL + s * 0.18, bodyW / 2); c.fill(); c.stroke();
     if (alpha > 0.9) {
-      c.fillStyle = dep ? '#AAB3C5' : team.ink; c.font = '700 ' + Math.max(8, s * 0.3) + 'px "Space Grotesk", system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillStyle = dep ? '#AAB3C5' : team.ink; c.font = '700 ' + Math.max(8, s * 0.3) + 'px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle';
       c.fillText(p.pos, 0, -torsoL * 0.48); c.textBaseline = 'alphabetic';
     }
     c.restore();
@@ -4686,7 +4808,7 @@
     var hv = p.hv;
     if (hv && hv.hit > 0 && !depleted) { c.shadowBlur = 0; c.globalAlpha = hv.dt < 60 ? 0.85 : 0.55 * hv.hit; c.fillStyle = hv.dt < 60 ? '#FFFFFF' : '#FF6B81'; c.fill(); c.globalAlpha = 1; }
     c.shadowBlur = 0;
-    c.fillStyle = depleted ? '#AAB3C5' : team.ink; c.font = '700 ' + Math.max(8, s * 0.3) + 'px "Space Grotesk", system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = depleted ? '#AAB3C5' : team.ink; c.font = '700 ' + Math.max(8, s * 0.3) + 'px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillText(p.pos, 0, -torsoL * 0.48); c.textBaseline = 'alphabetic';
     c.restore();
     c.fillStyle = skin; c.strokeStyle = 'rgba(8,12,22,0.6)'; c.lineWidth = 1.5; c.beginPath(); c.arc(headX, headY, headR, 0, 6.3); c.fill(); c.stroke();
