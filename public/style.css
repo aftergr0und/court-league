@@ -870,3 +870,15 @@ body.sheet-open { overflow: hidden; }
 .stg-card.cleared .stg-tag-line, .stg-card.cleared .stg-trs { display: none; }
 .stg-card.cleared .stg-act { margin-top: 2px; }
 .stg-pts { color: var(--fg); font-weight: 700; }
+
+/* ---------- 패치 내역 (12/13) ---------- */
+.patch-bar { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 14px; border-radius: 12px; background: var(--fg); color: var(--surface); text-decoration: none; font-size: .9rem; font-weight: 700; }
+.patch-bar[hidden] { display: none; }
+.patch-bar .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.patch-bar .pb-go { opacity: .8; }
+.pb-new { flex: none; padding: 0 7px; border-radius: 999px; background: var(--loss); color: #fff; font-size: .68rem; font-weight: 800; line-height: 1.7; letter-spacing: .04em; }
+.patch-h { margin: 16px 2px 4px; font-size: 1.2rem; }
+.patch-card .patch-top { display: flex; align-items: center; gap: 8px; }
+.patch-card .patch-top time { margin-left: auto; color: var(--muted); font-size: .85rem; }
+.patch-card ul { margin: 10px 0 0; padding-left: 1.2em; }
+.patch-card li { margin: 4px 0; line-height: 1.5; }

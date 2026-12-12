@@ -12,7 +12,7 @@ const PW = 'test-admin-pw';
 async function boot() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'court-'));
   const clock = { t: Date.UTC(2026, 11, 1, 3, 0, 0) };
-  const app = createApp({ dataFile: path.join(dir, 'league.json'), adminPassword: PW, now: () => clock.t, allowManual: true });
+  const app = createApp({ dataFile: path.join(dir, 'league.json'), adminPassword: PW, now: () => clock.t, allowManual: true, pvpOneAtATime: false }); // 예전 동시 경기 테스트(한 번에 한 명 규칙은 stages.test에서)
   await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const state = { manual: true }; // 예전(직접 승패 입력) 흐름을 시험할 때는 true, 배구 흐름은 false

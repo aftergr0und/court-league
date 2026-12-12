@@ -208,7 +208,7 @@
     var h = location.hash.replace(/^#/, ''), i = h.indexOf('=');
     var name = i >= 0 ? h.slice(0, i) : h, id = i >= 0 ? decodeURIComponent(h.slice(i + 1)) : '';
     if (name === 'market') name = 'shop'; // 예전 주소
-    if (['ranking', 'match', 'stage', 'shop', 'team', 'player', 'traits', 'admin', 'watch'].indexOf(name) < 0) name = 'ranking';
+    if (['ranking', 'match', 'stage', 'shop', 'team', 'player', 'traits', 'admin', 'watch', 'patch'].indexOf(name) < 0) name = 'ranking';
     return { name: name, id: id };
   }
   function updateTabs(name) {
@@ -231,6 +231,8 @@
     updateTabs(v.name);
     updateWho();
     updateAlerts();
+    updatePatchBar();
+    if (v.name === 'patch') return renderPatch();
     if (v.name === 'watch') return renderWatch(v.id);
     if (v.name === 'admin') return renderAdmin();
     if (!state.data) {
@@ -246,6 +248,30 @@
     if (v.name === 'team') return renderTeam();
     if (v.name === 'player') return renderPlayer(v);
     renderRanking();
+  }
+
+  /* ---------- 패치 내역 (12/13) ----------
+   * public/patch-notes.json(최신이 맨 앞). 아직 안 본 새 패치가 있으면 탭 아래에 알림 줄을 보여 줘요(본 것은 localStorage). */
+  function loadPatchNotes() {
+    return fetch('/patch-notes.json', { cache: 'no-cache' }).then(function (r) { return r.json(); })
+      .then(function (j) { state.patch = (j && j.notes) || []; updatePatchBar(); if (parseHash().name === 'patch') renderPatch(); })
+      .catch(function () { state.patch = state.patch || []; });
+  }
+  function updatePatchBar() {
+    var bar = $('#patch-bar'); if (!bar) return;
+    var latest = state.patch && state.patch[0], name = parseHash().name;
+    var show = !!latest && lsGet('court-patch-seen') !== latest.id && name !== 'patch' && name !== 'watch' && name !== 'admin';
+    bar.hidden = !show;
+    if (show) bar.innerHTML = '<span class="pb-new">NEW</span><span class="grow">패치 노트 · ' + esc(latest.title) + '</span><span class="pb-go">보기 ›</span>';
+  }
+  function renderPatch() {
+    if (!state.patch) { view.innerHTML = '<p class="empty">불러오는 중…</p>'; loadPatchNotes(); return; }
+    if (state.patch[0]) lsSet('court-patch-seen', state.patch[0].id);
+    updatePatchBar();
+    view.innerHTML = '<h2 class="patch-h">패치 내역</h2>' + (state.patch.length ? state.patch.map(function (n, i) {
+      return '<section class="card patch-card"><div class="patch-top"><strong>' + esc(n.title) + '</strong>' + (i === 0 ? '<span class="pb-new">최신</span>' : '') + '<time>' + esc(n.date) + '</time></div>' +
+        '<ul>' + (n.items || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></section>';
+    }).join('') : '<p class="empty">아직 패치 내역이 없어요.</p>');
   }
 
   /* ---------- 순위 ---------- */
@@ -321,7 +347,7 @@
     view.innerHTML =
       '<section class="card me-card" id="me-card"></section>' +
       '<div id="open-area"></div>' +
-      '<section class="card" data-panel="friend"><h2>PvP 경기 신청</h2>' +
+      '<section class="card" data-panel="friend"><h2>PvP 경기 신청</h2><p class="hint">PvP는 한 번에 한 명하고만 할 수 있어요.</p>' +
       (others.length
         ? '<label class="field"><span>상대 선수</span><select id="opp">' + opts + '</select></label>' +
           (noPin
@@ -2301,6 +2327,7 @@ if (act === 'lg-edit') { state.legendEdit = state.legendEdit === id ? null : id;
   /* ---------- 시작 ---------- */
   render();
   loadTraits();
+  loadPatchNotes();
   loadState().then(function () {
     render();
     if (state.me) loadMe().then(function () { if (parseHash().name === 'match') render(); });

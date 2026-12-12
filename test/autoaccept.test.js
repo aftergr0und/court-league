@@ -11,7 +11,7 @@ const cfg = require('../src/config');
 async function boot(extra = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'court-summary-'));
   const clock = { t: Date.UTC(2026, 11, 1, 3, 0, 0) };
-  const app = createApp(Object.assign({ dataFile: path.join(dir, 'league.json'), adminPassword: 'pw', now: () => clock.t }, extra));
+  const app = createApp(Object.assign({ dataFile: path.join(dir, 'league.json'), adminPassword: 'pw', now: () => clock.t, pvpOneAtATime: false }, extra));
   await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const call = async (method, url, { body, token, admin } = {}) => {

@@ -71,7 +71,9 @@ function createApp(opts = {}) {
   // 가상 팀 PvP 경기(연습 상대·랭크 가상 상대): 12/12 Song 요청으로 없앴어요(혼자 하기는 스테이지). 테스트만 켜서 써요.
   const allowVirtualPvp = !!opts.allowVirtualPvp;
   const virtualOff = () => { throw new HttpError(410, '가상 팀 경기는 없어졌어요. 스테이지 탭에서 도전하세요.', 'virtual_removed'); };
-  const allowManual = !!opts.allowManual; // 예전 방식(사람이 직접 승패 입력)을 서버에서 허용할지. 화면에는 나오지 않아요.
+  const allowManual = !!opts.allowManual;
+  // PvP 한 번에 한 상대(12/13). 예전 동시 경기 테스트만 pvpOneAtATime: false로 꺼요.
+  const pvpOneAtATime = opts.pvpOneAtATime !== false; // 예전 방식(사람이 직접 승패 입력)을 서버에서 허용할지. 화면에는 나오지 않아요.
   const db = store.data;
   const replayDir = path.resolve(opts.replayDir || path.join(path.dirname(store.file), 'replays'));
   const adminTokens = new Map(); // 토큰 -> 만료 시각
@@ -795,6 +797,16 @@ function createApp(opts = {}) {
     if (open.filter((m) => m.a === me.id).length >= cfg.MAX_OPEN_MATCHES) {
       throw new HttpError(409, `동시에 만들 수 있는 경기는 ${cfg.MAX_OPEN_MATCHES}개까지예요.`, 'too_many');
     }
+    // PvP는 한 번에 한 상대만(12/13 Song 요청): 나든 상대든 진행 중인(신청·대기·경기 중) PvP가 있으면 새로 못 걸어요.
+    const isPvp = (m) => !m.stage && !m.practice && !m.rbot && !isAnyBot(m.a) && !isAnyBot(m.b);
+    const pvpOf = (pid) => open.find((m) => isPvp(m) && (m.a === pid || m.b === pid));
+    const mine = pvpOneAtATime ? pvpOf(me.id) : null;
+    if (mine) {
+      const err = new HttpError(409, `PvP는 한 번에 한 명하고만 할 수 있어요. ${nameOf(mine.a === me.id ? mine.b : mine.a)}님과의 경기를 먼저 끝내거나 취소하세요.`, 'pvp_busy');
+      err.extra = { matchId: mine.id };
+      throw err;
+    }
+    if (pvpOneAtATime && pvpOf(opp.id)) throw new HttpError(409, `${opp.name}님은 지금 다른 PvP 경기 중이에요. 끝나면 다시 신청해 주세요.`, 'opponent_busy');
     const kind = allowManual && body.kind === 'manual' ? 'manual' : 'volley';
     const m = { id: newId('m'), kind, a: me.id, b: opp.id, pin: makePin(), status: 'waiting', createdAt: now(), attempts: 0 };
     // 자동 수락 계정(관리자가 지정한 테스트 상대)은 PIN 입력 없이 바로 입장한 것으로 처리합니다.
@@ -1463,7 +1475,7 @@ function createApp(opts = {}) {
       res.writeHead(200, {
         'Content-Type': MIME[ext] || 'application/octet-stream',
         'Content-Length': st.size,
-        'Cache-Control': ext === '.html' || ext === '.js' || ext === '.css' ? 'no-cache' : 'public, max-age=86400',
+        'Cache-Control': ext === '.html' || ext === '.js' || ext === '.css' || ext === '.json' ? 'no-cache' : 'public, max-age=86400',
       });
       if (req.method === 'HEAD') res.end(); else fs.createReadStream(file).pipe(res);
     });

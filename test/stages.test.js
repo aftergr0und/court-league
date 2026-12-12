@@ -270,3 +270,25 @@ test('깬 스테이지는 동시에 3경기까지, 새 스테이지 도전은 �
     }
   } finally { await t.close(); }
 });
+
+test('PvP는 한 번에 한 상대만: 나나 상대가 진행 중인 PvP가 있으면 새로 못 건다(스테이지는 상관없음)', async () => {
+  const t = await boot();
+  try {
+    const A = await t.addUser('에이'), B = await t.addUser('비'), C = await t.addUser('씨');
+    const m1 = await t.call('POST', '/api/matches', { token: A.token, body: { opponentId: B.id } });
+    assert.equal(m1.status, 200);
+    const again = await t.call('POST', '/api/matches', { token: A.token, body: { opponentId: C.id } });
+    assert.equal(again.status, 409);
+    assert.equal(again.json.code, 'pvp_busy');
+    const busy = await t.call('POST', '/api/matches', { token: C.token, body: { opponentId: B.id } });
+    assert.equal(busy.status, 409);
+    assert.equal(busy.json.code, 'opponent_busy');
+    const bAlso = await t.call('POST', '/api/matches', { token: B.token, body: { opponentId: C.id } });
+    assert.equal(bAlso.json.code, 'pvp_busy', '신청받은 쪽도 한 경기만');
+    // 스테이지는 PvP 중에도 할 수 있다
+    assert.equal((await t.call('POST', '/api/stages/pebble/start', { token: A.token })).status, 200);
+    // 취소하면 다시 걸 수 있다
+    assert.equal((await t.call('POST', `/api/matches/${m1.json.match.id}/cancel`, { token: A.token })).status, 200);
+    assert.equal((await t.call('POST', '/api/matches', { token: A.token, body: { opponentId: C.id } })).status, 200);
+  } finally { await t.close(); }
+});
