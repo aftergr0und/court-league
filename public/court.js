@@ -18,7 +18,7 @@
   var FINAL_SLOW = { from: -700, to: 250, factor: 0.3, ease: 160 }; // 경기 마지막 득점 직전 슬로우 모션
   // (12/13 Song) 180km/h 이상 강스파이크가 상대 코트 바닥에 꽂히는 순간: 거의 멈춘 듯한 슬로우(core 동안 factor) 뒤 부드럽게 원래 속도로.
   //   착지 core(0~80ms)를 약 1초, 앞뒤 완급까지 합쳐 실제로 약 2초 정도 머물러요.
-  var SLAM_KMH = 180, SLAM_SLOW = { pre: 1, core0: 0, core1: 90, post: 380, factor: 0.1 }; // (12/13 Song) 착지 전에는 그대로, 바닥에 닿는 순간부터 슬로우
+  var SLAM_KMH = 180, SLAM_SLOW = { pre: 1, core0: 0, core1: 220, post: 520, factor: 0.1 }; // (12/13 Song) 착지 전에는 그대로, 바닥에 닿는 순간부터 슬로우
   var SLOT_X = 200; // (12/13) 위쪽 표시가 다음 표시에 자리를 넘기며 사라지는 시간(ms)
   var SMASH_HOLD = 160, SMASH_WARP_MS = 620; // (12/13) 180km/h 이상 타격: 히트스탑(ms)과 공간 왜곡 연출 길이
   var CUE_MS = 1500, LONG_RALLY = 18, HOT_RALLY = 12, NET_FX_MS = 750, DOWN_FX_MS = 1300;
@@ -332,8 +332,7 @@
     this.hitStops = [];
     // (v19) 스매시 히트스탑 제거: 강한 스파이크 타격(hardHits)과 초강력 스파이크 착지(megaImpacts)는 더 이상 화면을 멈추지 않아요.
     //   킬 블록과 SUPER DIG·SAVE는 그대로예요.
-    this.killBlocks.forEach(function (k) { self.hitStops.push({ t: k.t + 8, hold: HS_HOLD.block, kind: 'block' }); });
-    this.superDigs.forEach(function (d) { self.hitStops.push({ t: d.t + 8, hold: HS_HOLD.dig, kind: 'dig' }); });
+    // (12/13 Song) 킬 블록·SUPER DIG·SAVE 히트스탑은 없앴어요. 깔끔하게 180km/h 이상 강타만 멈춰요.
     this.smashHits.forEach(function (h) { self.hitStops.push({ t: h.t + 12, hold: SMASH_HOLD, kind: 'smash' }); }); // 공이 라켓을 막 떠난 순간(12ms 뒤)에 멈춰요
     this.hitStops.sort(function (a, b) { return a.t - b.t; });
     // 배너는 한 번에 하나: KILL BLOCK·SUPER DIG 배너가 떠 있는 동안 생긴 상황 배너는 그 배너가 빠진 뒤에 이어서 띄워요
