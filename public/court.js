@@ -5455,7 +5455,9 @@
       self.limbLeg(hipX, hipY, tx, ty, f, 0, team, bodyCol, rimCol, far, f, 1); // 무릎은 앞으로
     }
     function arm(hx, hy, far) { // 손 목표: 어깨 기준. 팔꿈치는 아래·뒤로
+      self._armSkin = dokS && !depleted ? (far ? '#8E2A24' : '#D9483B') : null;
       self.limbArm(armX, armY, armX + f * hx * s, armY + hy * s, -f * 0.6, 0.8, far, 1);
+      self._armSkin = null;
     }
     // 뒤쪽 팔다리 → 몸통 → 머리 → 앞쪽 팔다리
     leg(P.fBx, P.fBy, true);
@@ -5467,12 +5469,25 @@
     if (hot && !depleted) { c.shadowColor = team.glow; c.shadowBlur = 16; }
     c.fillStyle = bodyCol; c.strokeStyle = rimCol; c.lineWidth = hot ? 2.5 : 2;
     rrect(c, -bodyW / 2, -torsoL - s * 0.05, bodyW, torsoL + s * 0.18, bodyW / 2); c.fill(); c.stroke();
-    if (dokS && !depleted) { // 허리에 팀 색 띠, 가슴에 금빛 번개 무늬
-      c.save(); rrect(c, -bodyW / 2, -torsoL - s * 0.05, bodyW, torsoL + s * 0.18, bodyW / 2); c.clip();
-      c.fillStyle = team.glow; c.globalAlpha = 0.85; c.fillRect(-bodyW / 2, -s * 0.12, bodyW, s * 0.11);
-      c.globalAlpha = 0.9; c.strokeStyle = DK.gold2; c.lineWidth = Math.max(1, s * 0.035); c.beginPath();
-      c.moveTo(-bodyW * 0.3, -torsoL * 0.86); c.lineTo(0, -torsoL * 0.72); c.lineTo(-bodyW * 0.12, -torsoL * 0.6); c.lineTo(bodyW * 0.3, -torsoL * 0.44); c.stroke();
+    if (dokS && !depleted) { // 먹빛→진홍 그라데이션 몸통, 금빛 깃(단청 무늬), 가슴의 금빛 구름 문양, 허리엔 팀 색 띠
+      var bT = -torsoL - s * 0.05, bH = torsoL + s * 0.18;
+      c.save(); rrect(c, -bodyW / 2, bT, bodyW, bH, bodyW / 2); c.clip();
+      var bg = c.createLinearGradient(0, bT, 0, bT + bH); bg.addColorStop(0, '#2A1A22'); bg.addColorStop(0.55, '#140E12'); bg.addColorStop(1, '#4A0F18');
+      c.fillStyle = bg; c.fillRect(-bodyW, bT, bodyW * 2, bH);
+      var sh = c.createLinearGradient(-bodyW / 2, 0, bodyW / 2, 0); sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(0.3, 'rgba(255,230,170,0.16)'); sh.addColorStop(0.45, 'rgba(255,255,255,0)');
+      c.fillStyle = sh; c.fillRect(-bodyW, bT, bodyW * 2, bH); // 비단 광택
+      c.fillStyle = DK.gold; c.fillRect(-bodyW, bT, bodyW * 2, s * 0.16); // 깃
+      c.fillStyle = '#B3261E'; for (var dq = -2; dq <= 2; dq++) { c.beginPath(); c.arc(dq * bodyW * 0.22, bT + s * 0.08, s * 0.045, 0, 6.3); c.fill(); }
+      c.fillStyle = '#1E6BFF'; for (dq = -2; dq <= 1; dq++) { c.beginPath(); c.arc((dq + 0.5) * bodyW * 0.22, bT + s * 0.08, s * 0.025, 0, 6.3); c.fill(); }
+      c.strokeStyle = DK.gold2; c.lineWidth = Math.max(1, s * 0.03); c.globalAlpha = 0.9; // 구름 문양
+      var cy0 = -torsoL * 0.55;
+      c.beginPath(); c.arc(-bodyW * 0.08, cy0, s * 0.09, Math.PI * 0.2, Math.PI * 1.9); c.stroke();
+      c.beginPath(); c.arc(bodyW * 0.12, cy0 + s * 0.05, s * 0.065, Math.PI * 1.1, Math.PI * 2.6); c.stroke();
+      c.beginPath(); c.moveTo(-bodyW * 0.36, cy0 + s * 0.14); c.quadraticCurveTo(0, cy0 + s * 0.2, bodyW * 0.36, cy0 + s * 0.1); c.stroke();
+      c.globalAlpha = 1; c.fillStyle = team.glow; c.fillRect(-bodyW, -s * 0.13, bodyW * 2, s * 0.12);
+      c.fillStyle = DK.gold2; c.fillRect(-bodyW * 0.08, -s * 0.15, bodyW * 0.16, s * 0.16); // 띠 매듭
       c.restore();
+      c.save(); c.shadowColor = DK.gold2; c.shadowBlur = s * 0.25; c.strokeStyle = DK.gold2; c.lineWidth = 1.6; rrect(c, -bodyW / 2, bT, bodyW, bH, bodyW / 2); c.stroke(); c.restore();
     }
     var hv = p.hv;
     if (hv && hv.hit > 0 && !depleted) { c.shadowBlur = 0; c.globalAlpha = hv.dt < 33 ? 0.95 : 0.4 * hv.hit; c.fillStyle = hv.dt < 33 ? '#FFFFFF' : '#FF6B81'; c.fill(); c.globalAlpha = 1; }
@@ -5486,14 +5501,20 @@
       for (var hn = -1; hn <= 1; hn += 2) {
         var ha = hrA + hn * 0.42, bx = headX + Math.sin(ha) * headR * 0.78, byy = headY - Math.cos(ha) * headR * 0.78, tx2 = headX + Math.sin(ha + hn * 0.22) * headR * 2.15, ty2 = headY - Math.cos(ha + hn * 0.22) * headR * 2.15;
         var nx = Math.cos(ha) * headR * 0.34, ny = Math.sin(ha) * headR * 0.34;
-        c.fillStyle = '#F3E6C4'; c.strokeStyle = 'rgba(8,12,22,0.7)'; c.lineWidth = 1.2; c.beginPath();
+        var hg = c.createLinearGradient(bx, byy, tx2, ty2); hg.addColorStop(0, '#F3E6C4'); hg.addColorStop(0.65, '#F6D27A'); hg.addColorStop(1, '#FFF4C8');
+        c.fillStyle = hg; c.strokeStyle = 'rgba(8,12,22,0.7)'; c.lineWidth = 1.2; c.beginPath();
         c.moveTo(bx - nx, byy - ny); c.quadraticCurveTo((bx + tx2) / 2 + hn * nx * 0.6, (byy + ty2) / 2 + hn * ny * 0.6, tx2, ty2); c.lineTo(bx + nx, byy + ny); c.closePath(); c.fill(); c.stroke();
       }
     }
-    c.fillStyle = white ? '#FFFFFF' : dokS && !depleted ? '#D9483B' : skin; c.strokeStyle = 'rgba(8,12,22,0.6)'; c.lineWidth = 1.5; c.beginPath(); c.arc(headX, headY, headR, 0, 6.3); c.fill(); c.stroke();
+    var fcol = skin;
+    if (dokS && !depleted && !white) { fcol = c.createRadialGradient(headX - headR * 0.35, headY - headR * 0.4, headR * 0.1, headX, headY, headR * 1.05); fcol.addColorStop(0, '#FF8A6E'); fcol.addColorStop(0.55, '#D9483B'); fcol.addColorStop(1, '#7A1620'); }
+    c.fillStyle = white ? '#FFFFFF' : fcol; c.strokeStyle = 'rgba(8,12,22,0.6)'; c.lineWidth = 1.5; c.beginPath(); c.arc(headX, headY, headR, 0, 6.3); c.fill(); c.stroke();
     if (dokS && !depleted && !white) { // 금빛 눈 하나가 상대 쪽을 노려봐요
-      c.save(); c.globalCompositeOperation = 'lighter'; glow(c, headX + f * headR * 0.42, headY - headR * 0.08, headR * 0.7, DK.gold2, 0.55); c.restore();
-      c.fillStyle = '#FFE9A8'; c.beginPath(); c.ellipse(headX + f * headR * 0.42, headY - headR * 0.08, headR * 0.17, headR * 0.11, 0, 0, 6.3); c.fill();
+      var ex1 = headX + f * headR * 0.5, ex0 = headX + f * headR * 0.05, eyy = headY - headR * 0.12, bl = (tA % 3400) < 110 ? 0.25 : 1; // 가끔 눈을 깜빡여요
+      c.save(); c.globalCompositeOperation = 'lighter'; glow(c, ex1, eyy, headR * 0.75, DK.gold2, 0.6); glow(c, ex0, eyy, headR * 0.5, DK.gold2, 0.35); c.restore();
+      c.fillStyle = '#FFF1B8'; c.beginPath(); c.ellipse(ex1, eyy, headR * 0.17, headR * 0.1 * bl, f * -0.25, 0, 6.3); c.fill(); c.beginPath(); c.ellipse(ex0, eyy, headR * 0.11, headR * 0.08 * bl, f * 0.25, 0, 6.3); c.fill();
+      c.strokeStyle = 'rgba(30,6,8,0.85)'; c.lineWidth = Math.max(1, headR * 0.1); c.beginPath(); c.moveTo(ex1 - f * headR * 0.22, eyy - headR * 0.24); c.lineTo(ex1 + f * headR * 0.2, eyy - headR * 0.12); c.stroke(); // 짙은 눈썹
+      c.fillStyle = '#FFF8E6'; c.beginPath(); c.moveTo(headX + f * headR * 0.38, headY + headR * 0.42); c.lineTo(headX + f * headR * 0.46, headY + headR * 0.66); c.lineTo(headX + f * headR * 0.54, headY + headR * 0.4); c.fill(); // 송곳니
     }
     arm(P.hFx, P.hFy, false);
     if (dokS && !this._ghosting) this.drawDokAura(x, footY, hipY, headY, s, tA, depleted, f, 'front');
@@ -5503,30 +5524,56 @@
   };
   // 스파이크 팔 휘두름 잔상(초승달 모양 빛) + 도약·착지 먼지(?fx=new)
   // (12/13) 도깨비 선수 아우라. back: 발밑 금빛 고리 + 몸 뒤 검푸른 기운 + 뒤쪽을 도는 도깨비불, front: 앞쪽을 도는 도깨비불과 위로 흩날리는 불씨
+  // (12/13) 도깨비 선수 아우라 v2
+  //   back: 몸 뒤로 너울대는 푸른 불꽃 망토(겹친 불꽃 혀) + 은은한 후광, 발밑 단청 법륜(금빛 이중 고리·도는 문양·색 점), 2.4초마다 퍼지는 금빛 파동
+  //   front: 꼬리를 끌며 몸을 감싸 도는 도깨비불 3개, 위로 흩날리는 금빛 불씨와 푸른 별빛
   Renderer.prototype.drawDokAura = function (x, footY, hipY, headY, s, t, dep, f, layer) {
-    var c = this.ctx, k = dep ? 0.35 : 1, i, g = this.ground, midY = (hipY + headY) / 2, H = g - headY + s * 0.4;
+    var c = this.ctx, k = dep ? 0.35 : 1, i, g = this.ground, midY = (hipY + headY) / 2, H = g - headY + s * 0.4, br = 0.8 + 0.2 * Math.sin(t / 420);
     c.save();
     if (layer === 'back') {
       c.globalCompositeOperation = 'lighter';
-      var br = 0.75 + 0.25 * Math.sin(t / 380);
-      var rg = c.createRadialGradient(x, midY, s * 0.2, x, midY, H * 0.75); rg.addColorStop(0, colorA(DK.wisp, 0.3 * k * br)); rg.addColorStop(0.55, colorA(DK.wispDeep, 0.18 * k)); rg.addColorStop(1, colorA(DK.wispDeep, 0));
-      c.fillStyle = rg; c.beginPath(); c.ellipse(x, midY, H * 0.5, H * 0.72, 0, 0, 6.283); c.fill();
-      // 발밑 금빛 고리 두 겹(천천히 돌며 일렁임)
-      c.lineWidth = Math.max(1, s * 0.05); c.strokeStyle = DK.gold;
-      for (i = 0; i < 2; i++) { var rr = s * (0.75 + 0.3 * i + 0.06 * Math.sin(t / 260 + i)); c.globalAlpha = (0.55 - 0.2 * i) * k * br; c.beginPath(); c.ellipse(x, g + 1, rr, rr * 0.2, 0, 0, 6.283); c.stroke(); }
-      c.globalAlpha = 0.5 * k; c.setLineDash([s * 0.12, s * 0.18]); c.lineDashOffset = -t / 40; c.strokeStyle = DK.gold2; c.beginPath(); c.ellipse(x, g + 1, s * 1.25, s * 0.25, 0, 0, 6.283); c.stroke(); c.setLineDash([]);
+      // 후광
+      var rg = c.createRadialGradient(x, midY, s * 0.15, x, midY, H * 0.7); rg.addColorStop(0, colorA(DK.wisp, 0.22 * k * br)); rg.addColorStop(0.5, colorA(DK.wispDeep, 0.14 * k)); rg.addColorStop(1, colorA(DK.wispDeep, 0));
+      c.fillStyle = rg; c.beginPath(); c.ellipse(x, midY, H * 0.48, H * 0.7, 0, 0, 6.283); c.fill();
+      // 불꽃 망토: 발밑에서 머리 위까지 너울대는 불꽃 혀 7개
+      for (i = 0; i < 7; i++) {
+        var q = i / 6 - 0.5, fx = x + q * s * 1.1 - f * s * 0.12, hh = H * (0.55 + 0.35 * (1 - Math.abs(q) * 1.6)) * (0.9 + 0.1 * Math.sin(t / 150 + i * 1.7));
+        dkFlame(c, fx, g - hh * 0.32, hh * 0.3, t, i + 21, [DK.wispDeep, DK.wisp, '#E8FBFF'], 0.24 * k);
+      }
+      // 단청 법륜(납작한 타원 위에 그린 장식 고리)
+      var R1 = s * 0.95, R2 = s * 1.3, py = 0.22;
+      c.lineWidth = Math.max(1, s * 0.05); c.strokeStyle = DK.gold; c.globalAlpha = 0.7 * k * br; c.beginPath(); c.ellipse(x, g + 1, R1, R1 * py, 0, 0, 6.283); c.stroke();
+      c.lineWidth = Math.max(1, s * 0.03); c.strokeStyle = DK.gold2; c.globalAlpha = 0.55 * k; c.beginPath(); c.ellipse(x, g + 1, R2, R2 * py, 0, 0, 6.283); c.stroke();
+      for (i = 0; i < 16; i++) { // 두 고리 사이를 도는 문양(금빛 눈금 + 붉은·푸른 점)
+        var an = i * 0.3927 + t / 1800, cx2 = Math.cos(an), sy2 = Math.sin(an), rm = (R1 + R2) / 2, px2 = x + cx2 * rm, py2 = g + 1 + sy2 * rm * py, near = 0.55 + 0.45 * sy2;
+        c.globalAlpha = (0.35 + 0.5 * near) * k;
+        if (i % 2) { c.fillStyle = i % 4 === 1 ? '#FF4A26' : '#5FD4FF'; c.beginPath(); c.arc(px2, py2, s * 0.035 * (0.7 + 0.5 * near), 0, 6.283); c.fill(); }
+        else { c.strokeStyle = DK.gold2; c.lineWidth = 1.2; c.beginPath(); c.moveTo(x + cx2 * R1, g + 1 + sy2 * R1 * py); c.lineTo(x + cx2 * R2, g + 1 + sy2 * R2 * py); c.stroke(); }
+      }
+      // 2.4초마다 발밑에서 퍼지는 금빛 파동 + 짧은 빛기둥
+      var pu = (t % 2400) / 2400;
+      if (pu < 0.4) { var pk = pu / 0.4, pr = s * (0.8 + 1.6 * easeOut(pk)); c.globalAlpha = 0.6 * (1 - pk) * k; c.strokeStyle = DK.gold2; c.lineWidth = Math.max(1, s * 0.06 * (1 - pk)); c.beginPath(); c.ellipse(x, g + 1, pr, pr * py, 0, 0, 6.283); c.stroke();
+        var pg = c.createLinearGradient(0, g, 0, g - H * 1.1); pg.addColorStop(0, colorA(DK.gold2, 0.35 * (1 - pk) * k)); pg.addColorStop(1, colorA(DK.gold2, 0)); c.globalAlpha = 1; c.fillStyle = pg; c.fillRect(x - s * 0.5 * (1 - pk * 0.5), g - H * 1.1, s * (1 - pk * 0.5), H * 1.1); }
       c.globalCompositeOperation = 'source-over';
     }
-    // 몸을 감싸고 도는 도깨비불 3개: 뒤쪽 반 바퀴는 back, 앞쪽 반 바퀴는 front
+    // 몸을 감싸고 도는 도깨비불 3개(꼬리를 끌며): 뒤쪽 반 바퀴는 back, 앞쪽 반 바퀴는 front
+    c.globalCompositeOperation = 'lighter';
     for (i = 0; i < 3; i++) {
-      var ph = t / 900 + i * 2.094, sn = Math.sin(ph), front = Math.cos(ph) > 0;
-      if (front !== (layer === 'front')) continue;
-      var wx = x + sn * s * 0.95, wy = midY + Math.sin(ph * 2 + i) * s * 0.35 - s * 0.2 * i, sc = 0.8 + 0.25 * Math.cos(ph);
-      dkFlame(c, wx, wy, s * 0.24 * sc, t, i + 7, [DK.wispDeep, DK.wisp, '#FFFFFF'], (front ? 0.9 : 0.55) * k);
+      var front = Math.cos(t / 900 + i * 2.094) > 0; if (front !== (layer === 'front')) continue;
+      for (var tr = 5; tr >= 0; tr--) {
+        var ph = t / 900 + i * 2.094 - tr * 0.07, sn = Math.sin(ph), sc = 0.8 + 0.25 * Math.cos(ph);
+        var wx = x + sn * s * 1.0, wy = midY + Math.sin(ph * 2 + i) * s * 0.35 - s * 0.22 * i;
+        if (tr === 0) dkFlame(c, wx, wy, s * 0.22 * sc, t, i + 7, [DK.wispDeep, DK.wisp, '#FFFFFF'], (front ? 0.95 : 0.6) * k);
+        else { c.globalAlpha = 0.28 * (1 - tr / 6) * k; c.fillStyle = DK.wisp; c.beginPath(); c.arc(wx, wy, s * 0.07 * sc * (1 - tr / 7), 0, 6.283); c.fill(); }
+      }
     }
-    if (layer === 'front') { // 위로 흩날리는 금빛 불씨
-      c.globalCompositeOperation = 'lighter'; c.fillStyle = DK.gold2;
-      for (i = 0; i < 6; i++) { var u = ((t / 1300 + rnd(i * 5 + 1)) % 1), ex = x + (rnd(i * 3 + 2) - 0.5) * s * 1.1 + Math.sin(t / 300 + i) * s * 0.1, ey = g - u * H * 1.05; c.globalAlpha = 0.7 * k * Math.sin(Math.PI * u); c.beginPath(); c.arc(ex, ey, Math.max(0.8, s * 0.035), 0, 6.283); c.fill(); }
+    if (layer === 'front') { // 위로 흩날리는 금빛 불씨 + 반짝이는 푸른 별빛
+      for (i = 0; i < 9; i++) {
+        var u = ((t / 1400 + rnd(i * 5 + 1)) % 1), ex = x + (rnd(i * 3 + 2) - 0.5) * s * 1.3 + Math.sin(t / 300 + i) * s * 0.12, ey = g - u * H * 1.1, gold = i % 3 !== 2;
+        c.globalAlpha = 0.75 * k * Math.sin(Math.PI * u); c.fillStyle = gold ? DK.gold2 : DK.wisp2;
+        if (gold) { c.beginPath(); c.arc(ex, ey, Math.max(0.8, s * 0.035), 0, 6.283); c.fill(); }
+        else { var sz = s * 0.07 * Math.sin(Math.PI * u); c.beginPath(); c.moveTo(ex, ey - sz); c.lineTo(ex + sz * 0.3, ey); c.lineTo(ex, ey + sz); c.lineTo(ex - sz * 0.3, ey); c.closePath(); c.moveTo(ex - sz, ey); c.lineTo(ex, ey + sz * 0.3); c.lineTo(ex + sz, ey); c.lineTo(ex, ey - sz * 0.3); c.closePath(); c.fill(); }
+      }
     }
     c.restore();
   };
@@ -5593,10 +5640,12 @@
     // 어두운 테두리를 먼저 그려 흰 팀 몸통 위에서도 팔이 또렷하게
     c.strokeStyle = 'rgba(8,12,22,0.75)'; c.lineWidth = aw + 2.2;
     c.beginPath(); c.moveTo(ax, ay); c.lineTo(j.jx, j.jy); c.lineTo(j.ex, j.ey); c.stroke();
-    c.strokeStyle = far ? '#9AA6BD' : skin; c.lineWidth = aw;
+    if (this._armSkin) skin = this._armSkin;
+    c.strokeStyle = this._armSkin || (far ? '#9AA6BD' : skin); c.lineWidth = aw;
     c.beginPath(); c.moveTo(ax, ay); c.lineTo(j.jx, j.jy); c.lineTo(j.ex, j.ey); c.stroke();
+    if (this._armSkin) { c.strokeStyle = DK.gold2; c.lineWidth = Math.max(1, aw * 0.35); c.beginPath(); c.arc(j.ex - (j.ex - j.jx) * 0.25, j.ey - (j.ey - j.jy) * 0.25, aw * 0.55, 0, 6.3); c.stroke(); } // 금팔찌
     c.fillStyle = 'rgba(8,12,22,0.75)'; c.beginPath(); c.arc(j.ex, j.ey, Math.max(2, s * 0.09) + 1.1, 0, 6.3); c.fill();
-    c.fillStyle = far ? '#9AA6BD' : skin; c.beginPath(); c.arc(j.ex, j.ey, Math.max(2, s * 0.09), 0, 6.3); c.fill();
+    c.fillStyle = this._armSkin || (far ? '#9AA6BD' : skin); c.beginPath(); c.arc(j.ex, j.ey, Math.max(2, s * 0.09), 0, 6.3); c.fill();
     c.globalAlpha = 1;
     return j;
   };
