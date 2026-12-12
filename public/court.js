@@ -2322,7 +2322,7 @@
   }
   // 도깨비 얼굴(정면): 금빛 뿔·검은 갈기·금 테두리·불타는 눈·송곳니. S = 얼굴 크기. o.eye 0~1(눈빛), o.rage 0~1(입 벌림)
   function dkHead(c, cx, cy, S, o) {
-    var w = S * 0.46, eye = o.eye || 0, rage = o.rage || 0, rim = o.rim || DK.gold, a = o.a == null ? 1 : o.a, i, look = o.look || 0, fcx = cx + look * w * 0.24; // look: 바라보는 쪽(-1 왼쪽 ~ 1 오른쪽)
+    var w = S * 0.46, eye = o.eye || 0, rage = o.rage || 0, rim = o.rim || DK.gold, a = o.a == null ? 1 : o.a, i, look = o.look || 0, fcx = cx + look * w * 0.36; // look: 바라보는 쪽(-1 왼쪽 ~ 1 오른쪽)
     if (a <= 0.01) return;
     c.save(); c.globalAlpha = a; c.lineJoin = 'round';
     var hg = c.createLinearGradient(0, cy - S * 0.95, 0, cy - S * 0.3); hg.addColorStop(0, '#FFF1C4'); hg.addColorStop(0.5, DK.gold2); hg.addColorStop(1, '#6B4310');
@@ -2506,21 +2506,21 @@
       var gx = this.X(px - dir * 1.6) + jx, sink = (1 - rise) * H * 0.85 + jy;
       var shY = gy - H * 0.6 + sink;
       // 방망이 자세: 솟는 동안 앞으로 늘어뜨림 → 치켜듦(-450~-150ms) → 내려침(-150~0ms)
-      var wu = dkEase((d + 450) / 300), sw = d < -150 ? 0 : dkEase((d + 150) / 150), ft = d <= 0 ? 0 : easeOut(d / 140), lean = 0.1 * sw + 0.06 * ft - 0.05 * wu * (1 - sw); // ft: 공을 친 뒤 바닥 쪽으로 끝까지 내려치는 마무리
+      var wu = dkEase((d + 450) / 300), sw = d < -150 ? 0 : dkEase((d + 150) / 150), ft = d <= 0 ? 0 : easeOut(d / 140), lean = -0.32 * (1 - sw) - 0.1 * wu * (1 - sw) + 0.14 * sw + 0.08 * ft; // ft: 공을 친 뒤 바닥 쪽으로 끝까지 내려치는 마무리
       var hit = this.replay.ballAt(o.hitT + 1), hbx = (hit && hit.vis !== false && isFinite(hit.x)) ? this.X(hit.x) : gx + dir * H, hby = (hit && isFinite(hit.y)) ? this.Y(hit.y) - s * 0.2 : gy - H * 0.7;
       var L1 = H * 0.22, L2 = H * 0.21, aw = H * 0.09;
       // 오른쪽을 본다고 놓고 계산한 뒤 dir로 뒤집어요(P: 몸 기준 좌표 → 화면, A: 각도 → 화면 각도)
       var P = function (dx, dy) { var cl = Math.cos(lean), sl = Math.sin(lean), rx = dx * cl - dy * sl, ry = dx * sl + dy * cl; return { x: gx + dir * rx, y: gy + ry }; };
       var A = function (th) { return (dir > 0 ? th : Math.PI - th) + dir * lean; };
       var lerp = function (p, q, k) { return p + (q - p) * k; };
-      var shF = P(H * 0.27, shY - gy + H * 0.05), shB = P(-H * 0.27, shY - gy + H * 0.03);
+      var shF = P(H * 0.08, shY - gy + H * 0.06), shB = P(-H * 0.1, shY - gy + H * 0.04);
       // 내려칠 때 손 위치(앞팔 끝)에서 공까지 → 방망이 각도·길이
       var a1s = A(0.35), a2s = A(0.55), hsx = shF.x + Math.cos(a1s) * L1 + Math.cos(a2s) * L2, hsy = shF.y + Math.sin(a1s) * L1 + Math.sin(a2s) * L2;
       var cAng = Math.atan2(hby - hsy, (hbx - hsx) * dir), clubL = clamp(Math.hypot(hbx - hsx, hby - hsy), H * 0.38, H * 0.66);
-      var A1 = A(lerp(lerp(1.2, -2.0, wu), 0.35, sw) + 0.45 * ft), A2 = A(lerp(lerp(0.3, -3.3, wu), 0.55, sw) + 0.5 * ft), C = A(lerp(lerp(-0.6, -3.5, wu), cAng, sw) + (Math.max(cAng + 0.5, 1.0) - cAng) * ft - lean);
+      var A1 = A(lerp(lerp(1.2, -0.3, wu), 0.35, sw) + 0.45 * ft), A2 = A(lerp(lerp(0.3, -1.35, wu), 0.55, sw) + 0.5 * ft), C = A(lerp(lerp(-0.6, -2.35, wu), cAng, sw) + (Math.max(cAng + 0.5, 1.0) - cAng) * ft - lean);
       var ex = shF.x + Math.cos(A1) * L1, ey = shF.y + Math.sin(A1) * L1, hx = ex + Math.cos(A2) * L2, hy = ey + Math.sin(A2) * L2;
       // 뒷팔: 솟는 동안 땅을 짚고 밀어 올렸다가, 다 올라오면 주먹을 허리춤에
-      var gp = P(-H * 0.62, 0), fp = P(-H * 0.36, shY - gy + H * 0.34), tk = smooth((rise - 0.6) / 0.35), tbx = lerp(gp.x, fp.x, tk), tby = lerp(gp.y - s * 0.1, fp.y, tk);
+      var gp = P(-H * 0.5, 0), fp = P(-H * 0.3, shY - gy + H * 0.36), tk = smooth((rise - 0.6) / 0.35), tbx = lerp(gp.x, fp.x, tk), tby = lerp(gp.y - s * 0.1, fp.y, tk);
       var bdx = tbx - shB.x, bdy = tby - shB.y, bd = Math.min(Math.hypot(bdx, bdy), (L1 + L2) * 0.999), bA = Math.atan2(bdy, bdx);
       var bk = Math.acos(clamp((L1 * L1 + bd * bd - L2 * L2) / (2 * L1 * bd), -1, 1)), bA1 = bA + dir * bk; // 팔꿈치는 바깥(뒤)으로
       var bex = shB.x + Math.cos(bA1) * L1, bey = shB.y + Math.sin(bA1) * L1, bhx = shB.x + Math.cos(bA) * bd, bhy = shB.y + Math.sin(bA) * bd;
@@ -2542,19 +2542,19 @@
       limb(shB.x, shB.y, bex, bey, bhx, bhy, aw * 0.92, 0.6); // 뒷팔(몸 뒤)
       // 몸통: 넓은 어깨 + 가슴 근육선 + 금빛 염주
       var tp = function (dx, dy) { return P(dx, shY - gy + dy); };
-      var p0 = tp(-H * 0.33, H * 0.07), p1 = tp(0, -H * 0.05), p2 = tp(H * 0.33, H * 0.07), p3 = tp(H * 0.25, H * 0.75), p4 = tp(-H * 0.25, H * 0.75), pm = tp(-H * 0.12, -H * 0.04), pn = tp(H * 0.12, -H * 0.04);
+      var p0 = tp(-H * 0.2, H * 0.08), p1 = tp(-H * 0.02, -H * 0.04), p2 = tp(H * 0.2, H * 0.12), p3 = tp(H * 0.17, H * 0.75), p4 = tp(-H * 0.19, H * 0.75), pm = tp(-H * 0.14, -H * 0.02), pn = tp(H * 0.16, -H * 0.02);
       c.globalAlpha = 0.95 * a; c.fillStyle = DK.ink; c.strokeStyle = DK.gold; c.lineWidth = Math.max(1.5, s * 0.07);
       c.beginPath(); c.moveTo(p0.x, p0.y); c.quadraticCurveTo(pm.x, pm.y, p1.x, p1.y); c.quadraticCurveTo(pn.x, pn.y, p2.x, p2.y); c.lineTo(p3.x, p3.y); c.lineTo(p4.x, p4.y); c.closePath(); c.fill(); c.stroke();
       c.strokeStyle = colorA(DK.gold, 0.45); c.lineWidth = Math.max(1, s * 0.045);
-      [-1, 1].forEach(function (sd) { var q0 = tp(sd * H * 0.02, H * 0.13), q1 = tp(sd * H * 0.15, H * 0.24), q2 = tp(sd * H * 0.24, H * 0.14); c.beginPath(); c.moveTo(q0.x, q0.y); c.quadraticCurveTo(q1.x, q1.y, q2.x, q2.y); c.stroke(); });
-      var m0 = tp(0, H * 0.27), m1 = tp(0, H * 0.6); c.beginPath(); c.moveTo(m0.x, m0.y); c.lineTo(m1.x, m1.y); c.stroke();
-      for (i = 0; i < 2; i++) { var r0 = tp(-H * 0.1, H * (0.36 + i * 0.12)), r1 = tp(H * 0.1, H * (0.36 + i * 0.12)); c.beginPath(); c.moveTo(r0.x, r0.y); c.lineTo(r1.x, r1.y); c.stroke(); }
-      for (i = 0; i <= 8; i++) { var bb = tp(-H * 0.2 + i * H * 0.05, H * (0.02 + 0.09 * Math.sin(Math.PI * i / 8))); c.fillStyle = i % 2 ? DK.gold2 : '#8A5A1A'; c.beginPath(); c.arc(bb.x, bb.y, H * 0.022, 0, 6.283); c.fill(); }
+      var q0 = tp(H * 0.02, H * 0.14), q1 = tp(H * 0.16, H * 0.27), q2 = tp(H * 0.2, H * 0.14); c.beginPath(); c.moveTo(q0.x, q0.y); c.quadraticCurveTo(q1.x, q1.y, q2.x, q2.y); c.stroke();
+      var m0 = tp(H * 0.08, H * 0.3), m1 = tp(H * 0.06, H * 0.6); c.beginPath(); c.moveTo(m0.x, m0.y); c.lineTo(m1.x, m1.y); c.stroke();
+      for (i = 0; i < 2; i++) { var r0 = tp(-H * 0.02, H * (0.38 + i * 0.12)), r1 = tp(H * 0.15, H * (0.38 + i * 0.12)); c.beginPath(); c.moveTo(r0.x, r0.y); c.lineTo(r1.x, r1.y); c.stroke(); }
+      for (i = 0; i <= 8; i++) { var bb = tp(-H * 0.12 + i * H * 0.036, H * (0.03 + 0.1 * Math.sin(Math.PI * i / 8))); c.fillStyle = i % 2 ? DK.gold2 : '#8A5A1A'; c.beginPath(); c.arc(bb.x, bb.y, H * 0.022, 0, 6.283); c.fill(); }
       // 머리: 상대 쪽(dir)을 바라봐요
-      var hd = tp(H * 0.05, -H * 0.17);
+      var hd = tp(H * 0.1, -H * 0.15);
       dkHead(c, hd.x, hd.y, H * 0.34, { eye: smooth((since - 200) / 250), rage: smooth((d + 250) / 200) * fade, a: 0.97 * a, look: dir });
       c.save(); c.globalCompositeOperation = 'lighter'; var ee = smooth((since - 200) / 250) * a, hw = H * 0.34 * 0.46;
-      if (ee > 0.01) [-1, 1].forEach(function (sd) { glow(c, hd.x + dir * hw * 0.24 + sd * hw * 0.42 * (sd === -dir ? 0.82 : 1), hd.y - H * 0.34 * 0.06, H * 0.05, '#FFB02E', ee); });
+      if (ee > 0.01) [-1, 1].forEach(function (sd) { glow(c, hd.x + dir * hw * 0.36 + sd * hw * 0.42 * (sd === -dir ? 0.82 : 1), hd.y - H * 0.34 * 0.06, H * 0.05, '#FFB02E', ee); });
       c.restore();
       // 앞팔 + 방망이(휘두를 때 잔상)
       if (sw > 0.05 && sw < 1) { c.globalCompositeOperation = 'lighter'; for (i = 1; i <= 4; i++) dkClub(c, hx, hy, C - dir * 0.22 * i * (1 - sw * 0.5), clubL, a * 0.16 * (5 - i) / 4, 0.85); c.globalCompositeOperation = 'source-over'; }
