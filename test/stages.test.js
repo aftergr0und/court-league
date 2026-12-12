@@ -1,0 +1,195 @@
+'use strict';
+// 스테이지(12/12): 갈래 길 해금, 한 번에 하나, 첫 클리어 큰 보상, ELO와 무관, 마스터·정복자 티어.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createApp } = require('../src/server');
+const cfg = require('../src/config');
+const league = require('../src/league');
+const stages = require('../src/stages');
+const bots = require('../src/bots');
+
+async function boot() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'court-stage-'));
+  const clock = { t: Date.UTC(2026, 11, 12, 3, 0, 0) };
+  const app = createApp({ dataFile: path.join(dir, 'league.json'), adminPassword: 'pw', now: () => clock.t });
+  await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  const call = async (method, url, { body, token, admin } = {}) => {
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) headers['x-token'] = token;
+    if (admin) headers['x-admin-token'] = admin;
+    const res = await fetch(base + url, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    return { status: res.status, json: await res.json().catch(() => ({})) };
+  };
+  const admin = (await call('POST', '/api/admin/login', { body: { password: 'pw' } })).json.adminToken;
+  const addUser = async (name) => {
+    const r = (await call('POST', '/api/admin/players', { admin, body: { name } })).json;
+    const token = (await call('POST', '/api/login', { body: { playerId: r.player.id, pin: r.tempPin } })).json.token;
+    return { id: r.player.id, token };
+  };
+  // 스테이지 경기를 시작하고, 결과를 원하는 쪽으로 정한 뒤 끝까지 시간을 보냅니다.
+  const play = async (user, stageId, win) => {
+    const r = await call('POST', `/api/stages/${stageId}/start`, { token: user.token });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    const m = app.store.data.matches.find((x) => x.id === r.json.match.id);
+    m.winnerId = win ? m.a : m.b;
+    clock.t = m.sim.endsAt + 1000;
+    await call('GET', '/api/state');
+    return (await call('GET', `/api/matches/${m.id}/summary`, { token: user.token })).json;
+  };
+  const close = () => new Promise((r) => app.server.close(r));
+  return { app, clock, call, admin, addUser, play, close };
+}
+
+test('티어: 다이아 위에 마스터(1250)·정복자(1400)가 있다', () => {
+  assert.deepEqual(cfg.TIERS.map((t) => t.id), ['bronze', 'silver', 'gold', 'platinum', 'diamond', 'master', 'conqueror']);
+  assert.equal(league.tierOf(1249).name, '다이아 1');
+  assert.equal(league.tierOf(1250).name, '마스터 3');
+  assert.equal(league.tierOf(1350).name, '마스터 1');
+  assert.equal(league.tierOf(1400).name, '정복자 3');
+  assert.equal(league.tierOf(1500).name, '정복자 1');
+  assert.equal(league.tierOf(3000).id, 'conqueror');
+  assert.equal(league.tierIndex(3000), 20);
+});
+
+test('스테이지 구성: 장 7개, 기존 랭크 팀 + 새 팀, 길이 이어져 있고 보상은 뒤로 갈수록 커진다', () => {
+  assert.deepEqual(stages.CHAPTERS.map((c) => c.id), ['bronze', 'silver', 'gold', 'platinum', 'diamond', 'master', 'conqueror']);
+  const ids = stages.STAGES.map((s) => s.id);
+  for (const b of bots.DEFS) assert.ok(ids.includes(b.id), `랭크 팀 ${b.id}도 스테이지에 있어야 해요`);
+  assert.ok(stages.NEW_DEFS.length >= 15);
+  assert.equal(stages.STAGES.length, bots.DEFS.length + stages.NEW_DEFS.length);
+  // 처음에 열린 건 첫 스테이지 하나뿐이고, 모든 스테이지는 차례로 깨면 결국 열린다
+  const cleared = new Set();
+  assert.deepEqual(stages.STAGES.filter((s) => stages.statusOf(s, cleared) === 'open').map((s) => s.id), ['pebble']);
+  for (const s of stages.STAGES) { assert.ok(stages.isUnlocked(s, cleared), `${s.id}가 열려야 해요`); cleared.add(s.id); }
+  // 장별 첫 클리어 보상(평균)은 장마다 커지고, 보스는 그 장에서 가장 크다
+  let prevAvg = 0;
+  for (const ch of stages.CHAPTERS) {
+    const list = stages.STAGES.filter((s) => s.chapter === ch.id);
+    const avg = list.reduce((a, s) => a + s.reward.currency, 0) / list.length;
+    assert.ok(avg > prevAvg, `${ch.id} 보상이 앞 장보다 커야 해요`);
+    prevAvg = avg;
+    const boss = list.find((s) => s.boss);
+    assert.ok(boss, `${ch.id}에 보스가 있어야 해요`);
+    assert.equal(Math.max(...list.map((s) => s.reward.currency)), boss.reward.currency);
+  }
+  // 첫 클리어 보상은 일반 경기 승리 보상(약 150~300)보다 훨씬 크다
+  assert.ok(stages.getStage('pebble').reward.currency >= 500);
+  assert.ok(stages.getStage('eternal').reward.currency >= 20000);
+});
+
+test('브론즈~골드는 한 팀을 깨면 여러 팀이 열리고, 플래티넘·다이아는 한 팀씩 열린다', () => {
+  const branchy = stages.STAGES.filter((s) => ['bronze', 'silver', 'gold'].includes(s.chapter) && !s.boss);
+  const opens = (id) => stages.STAGES.filter((s) => s.from.includes(id)).length;
+  assert.equal(opens('pebble'), 3);
+  assert.ok(branchy.filter((s) => opens(s.id) >= 2).length >= 10);
+  for (const s of stages.STAGES.filter((x) => ['platinum', 'diamond'].includes(x.chapter))) assert.equal(s.from.length, 1);
+  // 마스터·정복자: 관문을 깨면 도전 팀이 한꺼번에 열린다
+  assert.equal(opens('maelstrom'), 5);
+  assert.equal(opens('dragonlord'), 4);
+  // 마스터 이상 새 팀은 기존 팀보다 능력치가 높다
+  const olympus = stages.getStage('olympus').team.ovr.team;
+  for (const id of ['valkyrie', 'colossus', 'dragonlord', 'eternal']) assert.ok(stages.getStage(id).team.ovr.team > olympus, id);
+});
+
+test('스테이지 경기: 잠긴 곳은 못 하고, 한 번에 하나만, 첫 클리어 보상은 한 번, ELO는 그대로', async () => {
+  const t = await boot();
+  try {
+    const A = await t.addUser('에이');
+    const list = (await t.call('GET', '/api/stages', { token: A.token })).json;
+    assert.equal(list.total, stages.STAGES.length);
+    assert.equal(list.cleared, 0);
+    assert.deepEqual(list.open, ['pebble']);
+    assert.equal(list.active, null);
+
+    // 잠긴 스테이지
+    const locked = await t.call('POST', '/api/stages/squirrel/start', { token: A.token });
+    assert.equal(locked.status, 403);
+    assert.equal(locked.json.code, 'stage_locked');
+
+    // 한 번에 하나: 진행 중이면 다른 스테이지(같은 스테이지도) 시작 불가
+    const r1 = await t.call('POST', '/api/stages/pebble/start', { token: A.token });
+    assert.equal(r1.status, 200);
+    assert.equal(r1.json.match.stage, 'pebble');
+    assert.equal(r1.json.firstClear, true);
+    const busy = await t.call('POST', '/api/stages/pebble/start', { token: A.token });
+    assert.equal(busy.status, 409);
+    assert.equal(busy.json.code, 'stage_in_progress');
+    assert.equal(busy.json.matchId, r1.json.match.id);
+    const mid = (await t.call('GET', '/api/stages', { token: A.token })).json;
+    assert.equal(mid.active.id, r1.json.match.id);
+    assert.equal(mid.active.stageName, stages.getStage('pebble').team.name);
+
+    // 이기게 정하고 끝냄
+    const m1 = t.app.store.data.matches.find((x) => x.id === r1.json.match.id);
+    m1.winnerId = m1.a;
+    t.clock.t = m1.sim.endsAt + 1000;
+    await t.call('GET', '/api/state');
+    const sum = (await t.call('GET', `/api/matches/${m1.id}/summary`, { token: A.token })).json;
+    const pebble = stages.getStage('pebble');
+    assert.equal(sum.won, true);
+    assert.equal(sum.elo, null);
+    assert.equal(sum.reward, pebble.reward.currency);
+    assert.equal(sum.effort, pebble.reward.effort);
+    assert.equal(sum.stage.firstClear, true);
+    assert.deepEqual(sum.stage.unlocked.map((s) => s.id).sort(), ['puddle', 'sledge', 'squirrel']);
+
+    const me = (await t.call('GET', '/api/me', { token: A.token })).json.me;
+    assert.equal(me.rating, cfg.START_RATING, 'ELO는 그대로');
+    assert.equal(me.currency, cfg.ECONOMY.startCurrency + pebble.reward.currency);
+    const st = (await t.call('GET', '/api/state')).json;
+    assert.equal(st.ranking.find((r) => r.playerId === A.id).games, 0, '순위 경기 수에 들어가지 않음');
+
+    const after = (await t.call('GET', '/api/stages', { token: A.token })).json;
+    assert.equal(after.cleared, 1);
+    assert.equal(after.active, null);
+    assert.deepEqual(after.open.sort(), ['puddle', 'sledge', 'squirrel']);
+    assert.equal(after.chapters[0].stages.find((s) => s.id === 'pebble').status, 'cleared');
+
+    // 다시 깨면 작은 보상만
+    const again = await t.play(A, 'pebble', true);
+    assert.equal(again.stage.firstClear, false);
+    assert.equal(again.reward, pebble.replayReward.currency);
+    assert.equal(again.effort, pebble.replayReward.effort);
+
+    // 지면 노력만 조금, 클리어 아님
+    const lost = await t.play(A, 'squirrel', false);
+    assert.equal(lost.won, false);
+    assert.equal(lost.reward, 0);
+    assert.equal(lost.effort, stages.REPLAY.effortLoss);
+    const s2 = (await t.call('GET', '/api/stages', { token: A.token })).json;
+    assert.equal(s2.chapters[0].stages.find((s) => s.id === 'squirrel').status, 'open');
+    // 그다음에 이기면 첫 클리어 보상
+    const win = await t.play(A, 'squirrel', true);
+    assert.equal(win.stage.firstClear, true);
+    assert.equal(win.reward, stages.getStage('squirrel').reward.currency);
+
+    // 관리자 무효 처리하면 보상이 되돌려진다
+    const wid = win.matchId;
+    const cur = (await t.call('GET', '/api/me', { token: A.token })).json.me.currency;
+    const v = await t.call('POST', `/api/admin/matches/${wid}/void`, { admin: t.admin });
+    assert.equal(v.status, 200, JSON.stringify(v.json));
+    {
+      const cur2 = (await t.call('GET', '/api/me', { token: A.token })).json.me.currency;
+      assert.equal(cur2, cur - stages.getStage('squirrel').reward.currency);
+    }
+
+    // 중계 정보에 스테이지 표시
+    const rp = (await t.call('GET', `/api/matches/${m1.id}/replay`)).json;
+    assert.equal(rp.match.stage, 'pebble');
+    assert.equal(rp.match.bName, pebble.team.name);
+  } finally { await t.close(); }
+});
+
+test('보스는 정해진 팀 수만큼 깨야 열린다', () => {
+  const breeze = stages.getStage('breeze');
+  assert.equal(breeze.need, 2);
+  assert.equal(stages.statusOf(breeze, new Set(['chalk'])), 'locked');
+  assert.equal(stages.statusOf(breeze, new Set(['chalk', 'tidepool'])), 'open');
+  const colossus = stages.getStage('colossus');
+  assert.equal(stages.statusOf(colossus, new Set(['ironclad', 'valkyrie', 'leviathan', 'thunderforge'])), 'locked');
+  assert.equal(stages.statusOf(colossus, new Set(['ironclad', 'valkyrie', 'leviathan', 'thunderforge', 'labyrinth'])), 'open');
+});

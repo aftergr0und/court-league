@@ -34,10 +34,11 @@ test('티어 경계값', () => {
   assert.equal(tierOf(1099).name, '플래티넘 1');
   assert.equal(tierOf(1100).name, '다이아 3');
   assert.equal(tierOf(1200).name, '다이아 1');
-  assert.equal(tierOf(2500).id, 'diamond');
+  assert.equal(tierOf(1249).name, '다이아 1');
+  assert.equal(tierOf(2500).id, 'conqueror'); // (12/12 다이아 위에 마스터·정복자)
   assert.deepEqual(nextTierOf(520), { id: 'bronze', name: '브론즈 2', min: 550, remaining: 30 });
   assert.deepEqual(nextTierOf(630), { id: 'silver', name: '실버 3', min: 650, remaining: 20 });
-  assert.equal(nextTierOf(1250), null);
+  assert.equal(nextTierOf(1500), null);
 });
 
 test('한 경기: 승자 +K/2, 패자 -K/2, 순위와 승패가 반영된다', () => {

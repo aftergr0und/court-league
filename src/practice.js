@@ -43,12 +43,14 @@ const DEFS = [
 const mid = (r) => Math.round((r[0] + r[1]) / 2);
 
 // 등급 범위의 중간값으로 잠재능력치를 만듭니다(상점 rollStats와 같은 구조).
-function midStats(position, grade) {
+// boost(스테이지 마스터·정복자 팀): 주·보조 능력치에 더하는 값(최대치 200에서 잘려요). 있으면 관통력도 등급 최대치.
+function midStats(position, grade, boost = 0) {
   const g = volley.balance.grades[grade];
-  const main = mid(g.main), sub = mid(g.sub);
+  const cap = (v) => Math.min(volley.balance.stats.max, v + boost);
+  const main = cap(mid(g.main)), sub = cap(mid(g.sub));
   if (position === 'S') return { defense: sub, speed: main, attack: sub, penetration: 0 };
   if (position === 'L') return { defense: main, speed: sub, attack: mid(volley.balance.lowAttack), penetration: 0, agility: main };
-  return { defense: sub, speed: sub, attack: main, penetration: Math.floor(mid(g.pen)) };
+  return { defense: sub, speed: sub, attack: main, penetration: boost ? g.pen[1] : Math.floor(mid(g.pen)) };
 }
 
 // 팀 하나를 엔진이 바로 쓰는 모양으로 만듭니다.
@@ -58,16 +60,21 @@ function build(def, prefix = BOT_PREFIX) {
     const [name, traitKey] = def.members[pos];
     const made = athletes.makeAthlete({
       id: `${prefix}${def.id}_${pos}`, ownerId: 'bot', name, position: pos,
-      potentialStats: midStats(pos, def.grade), level: def.level, exp: 0, createdAt: 0,
+      potentialStats: midStats(pos, def.grade, def.boost || 0), level: def.level, exp: 0, createdAt: 0,
       grade: def.grade, traitKey: traitKey || null,
     });
     if (made.error) throw new Error(`연습 팀 ${def.id}/${pos}: ${made.error}`);
+    // 추가 특성(한계 돌파와 같은 칸, 패시브·능력치 특성만 효과가 있어요): 스테이지 상위 팀용
+    if (def.extras && def.extras[pos]) {
+      made.athlete.extraTraitKey = def.extras[pos];
+      if (!athletes.extraTraitKeyOf(made.athlete)) throw new Error(`연습 팀 ${def.id}/${pos}: 추가 특성 ${def.extras[pos]}을(를) 쓸 수 없어요.`);
+    }
     byPos[pos] = made.athlete;
   }
   const info = {};
   for (const pos of athletes.POSITIONS) {
     const a = byPos[pos];
-    info[pos] = { name: a.name, level: a.level, grade: a.grade, trait: athletes.traitOf(a), style: athletes.styleOf(a) };
+    info[pos] = { name: a.name, level: a.level, grade: a.grade, trait: athletes.traitOf(a), extraTrait: athletes.extraTraitOf(a), style: athletes.styleOf(a) };
   }
   const roster = athletes.rosterFromLineup(byPos);
   return {

@@ -68,7 +68,8 @@ test('티어 차이 판정: 세부 티어(브론즈 3 = 0 … 다이아 1 = 14)�
   assert.equal(league.tierIndex(550), 1); // 브론즈 2
   assert.equal(league.tierIndex(650), 3); // 실버 3
   assert.equal(league.tierIndex(1100), 12); // 다이아 3
-  assert.equal(league.tierIndex(2000), 14); // 다이아 1
+  assert.equal(league.tierIndex(1200), 14); // 다이아 1
+  assert.equal(league.tierIndex(2000), 20); // 정복자 1 (12/12 추가)
   assert.equal(league.isTierGap(500, 800), true); // 브론즈 3 vs 골드 3(6단계)
   assert.equal(league.isTierGap(500, 700), true); // 브론즈 3 vs 실버 2(4단계)
   assert.equal(league.isTierGap(500, 650), false); // 브론즈 3 vs 실버 3(3단계)

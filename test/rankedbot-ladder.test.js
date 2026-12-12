@@ -42,8 +42,10 @@ test('사다리: 필수 테마가 모두 있고, 모든 팀에 테마·한 줄 �
   assert.ok(bots.TEAMS.filter((t) => t.theme === 'hunt').some((t) => t.traits.S === 'hunt_set' && t.traits.L === 'poacher' && t.traits.WS === 'hunt_exec'));
 });
 
-test('사다리: 모든 티어에 서로 다른 테마의 상대가 3팀 이상', () => {
-  for (const tier of cfg.TIERS) {
+test('사다리: 브론즈~다이아 티어마다 서로 다른 테마의 상대가 3팀 이상, 사다리 꼭대기는 마스터', () => {
+  // (12/12 마스터·정복자 추가: 그 위 강한 팀들은 스테이지 전용이에요)
+  assert.equal(league.tierOf(bots.TEAMS[bots.TEAMS.length - 1].rating, cfg.TIERS, cfg.TIER_DIVISIONS).id, 'master');
+  for (const tier of cfg.TIERS.filter((t) => t.id !== 'master' && t.id !== 'conqueror')) {
     const mine = bots.TEAMS.filter((t) => league.tierOf(t.rating, cfg.TIERS, cfg.TIER_DIVISIONS).id === tier.id);
     assert.ok(new Set(mine.map((t) => t.theme)).size >= 3, `${tier.id}: ${mine.map((t) => t.id).join(',')}`);
   }

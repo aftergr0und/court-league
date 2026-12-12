@@ -16,6 +16,7 @@ const marketLib = require('./market'); // 예전 공용 시장(읽기 전용 보
 const shopLib = require('./shop');
 const practiceLib = require('./practice'); // 연습 상대(고정 임시 팀 5개)
 const botsLib = require('./bots'); // 랭크 가상 상대(고정 점수 사다리)
+const stagesLib = require('./stages'); // 스테이지(PvP와 따로, 가상 팀을 차례로 깨는 모드)
 const { resetLeague, clearReplays } = require('./reset');
 
 class HttpError extends Error {
@@ -75,8 +76,13 @@ function createApp(opts = {}) {
   const pinFailures = new Map(); // 사용자ID -> { n, reset } (로그인 PIN 시도 제한)
 
   const findPlayer = (id) => db.players.find((p) => p.id === id);
-  const isAnyBot = (id) => practiceLib.isBotId(id) || botsLib.isRankedBotId(id); // 연습 상대 또는 랭크 가상 상대
-  const botTeamOf = (id) => (practiceLib.isBotId(id) ? practiceLib.teamOfBot(id) : botsLib.botOf(id));
+  const isAnyBot = (id) => practiceLib.isBotId(id) || botsLib.isRankedBotId(id) || stagesLib.isStageBotId(id); // 연습·랭크 가상·스테이지 상대
+  const botTeamOf = (id) => (practiceLib.isBotId(id) ? practiceLib.teamOfBot(id) : stagesLib.isStageBotId(id) ? stagesLib.teamOfStageBot(id) : botsLib.botOf(id));
+  // 내가 깬 스테이지(Set): 끝난 스테이지 경기 중 내가 이긴 것. exceptId 경기는 빼고 셉니다(보상 계산용).
+  const stageClearsOf = (playerId, exceptId) => new Set(db.matches
+    .filter((m) => m.stage && m.status === 'done' && m.a === playerId && m.winnerId === playerId && m.id !== exceptId)
+    .map((m) => m.stage));
+  const openStageMatchOf = (playerId) => db.matches.find((m) => m.stage && m.a === playerId && (m.status === 'waiting' || m.status === 'playing')) || null;
   const nameOf = (id) => {
     if (isAnyBot(id)) { const t = botTeamOf(id); return t ? t.name : '가상 상대'; }
     return findPlayer(id) ? findPlayer(id).name : '(알 수 없음)';
@@ -169,6 +175,26 @@ function createApp(opts = {}) {
   function applyMatchEconomy(m) {
     if (m.econApplied) return;
     if (kindOf(m) !== 'volley' || !m.sim || !m.sim.eloSnapshot || !m.winnerId) { m.econApplied = true; return; }
+    if (m.stage) { // 스테이지: 첫 클리어는 큰 보상, 이미 깬 스테이지는 조금, 지면 노력만
+      const me = findPlayer(m.a), st = stagesLib.getStage(m.stage);
+      if (me && st) {
+        const won = m.winnerId === m.a;
+        const first = won && !stageClearsOf(me.id, m.id).has(st.id);
+        m.stageFirst = first;
+        const name = st.team.name;
+        if (first) {
+          recordTx(me, { amount: st.reward.currency, kind: 'stage_reward', matchId: m.id, note: `스테이지 첫 클리어 보상 · ${name}` });
+          recordTx(me, { unit: 'effort', amount: st.reward.effort, kind: 'match_effort', matchId: m.id, note: `스테이지 첫 클리어 노력 · ${name}` });
+        } else if (won) {
+          if (st.replayReward.currency) recordTx(me, { amount: st.replayReward.currency, kind: 'stage_reward', matchId: m.id, note: `스테이지 다시 클리어 · ${name}` });
+          recordTx(me, { unit: 'effort', amount: st.replayReward.effort, kind: 'match_effort', matchId: m.id, note: `스테이지 다시 클리어 노력 · ${name}` });
+        } else {
+          recordTx(me, { unit: 'effort', amount: stagesLib.REPLAY.effortLoss, kind: 'match_effort', matchId: m.id, note: `스테이지 패배 노력 · ${name}` });
+        }
+      }
+      m.econApplied = true;
+      return;
+    }
     if (m.practice) { // 연습 경기: 재화 없음, 내 쪽 노력만 절반 비율로
       const me = findPlayer(m.a);
       if (me) {
@@ -200,7 +226,7 @@ function createApp(opts = {}) {
   // 지급 기록은 지우지 않고, 반대 금액의 "되돌림" 거래를 추가로 남깁니다(원본에는 reversedByTxId만 표시).
   function reverseMatchEconomy(m) {
     if (!m.econApplied) return;
-    const toReverse = db.transactions.filter((t) => t.matchId === m.id && (t.kind === 'match_win_reward' || t.kind === 'match_loss_reward' || t.kind === 'match_effort') && !t.reversedByTxId);
+    const toReverse = db.transactions.filter((t) => t.matchId === m.id && (t.kind === 'match_win_reward' || t.kind === 'match_loss_reward' || t.kind === 'stage_reward' || t.kind === 'match_effort') && !t.reversedByTxId);
     for (const tx of toReverse) {
       const p = findPlayer(tx.userId);
       if (!p) continue;
@@ -360,7 +386,7 @@ function createApp(opts = {}) {
     const v = {
       id: m.id, role, status: m.status, otherId, otherName: nameOf(otherId),
       createdAt: m.createdAt, joinedAt: m.joinedAt || null,
-      kind: kindOf(m), practice: m.practice || null, rbot: m.rbot || null,
+      kind: kindOf(m), practice: m.practice || null, rbot: m.rbot || null, stage: m.stage || null,
       expiresAt: m.status === 'waiting' ? m.createdAt + cfg.WAITING_TTL_MS : m.sim ? m.sim.endsAt : (m.joinedAt || m.createdAt) + cfg.PLAYING_TTL_MS,
       // 승자는 경기가 끝나기 전에는 내려 주지 않습니다.
       sim: m.sim ? { startAt: m.sim.startAt, endsAt: m.sim.endsAt, durationMs: m.sim.durationMs } : null,
@@ -405,7 +431,7 @@ function createApp(opts = {}) {
       },
       volley: { stats: volley.balance.stats, positions: volley.POSITIONS, hp: volley.balance.hp, setPoints: volley.balance.rules.setPoints, defaultRoster: volley.defaultRoster() },
       live: db.matches.filter((m) => m.status === 'playing' && m.sim && now() < m.sim.endsAt)
-        .map((m) => ({ id: m.id, aName: nameOf(m.a), bName: nameOf(m.b), startAt: m.sim.startAt, endsAt: m.sim.endsAt, practice: m.practice || undefined, rbot: m.rbot || undefined })),
+        .map((m) => ({ id: m.id, aName: nameOf(m.a), bName: nameOf(m.b), startAt: m.sim.startAt, endsAt: m.sim.endsAt, practice: m.practice || undefined, rbot: m.rbot || undefined, stage: m.stage || undefined })),
       players: db.players.filter((p) => p.active).map((p) => (p.autoAccept ? { id: p.id, name: p.name, autoAccept: true } : { id: p.id, name: p.name })),
       ranking: lg.ranking.map((r) => Object.assign({}, r, { ovr: athletesLib.teamOvr(rosterOf(r.playerId)).team })), // ovr: 팀 종합 능력치(출전 3명 평균)
       champion: withName(lg.champion),
@@ -823,6 +849,43 @@ function createApp(opts = {}) {
     return { match: matchView(m, me.id) };
   });
 
+  // 스테이지(12/12): 내 진행 상황과 도전. 스테이지 경기는 ELO·순위와 상관없고, 한 번에 하나만 진행할 수 있어요.
+  route('GET', '/api/stages', ({ req }) => {
+    const me = requirePlayer(req);
+    const cleared = stageClearsOf(me.id);
+    const active = openStageMatchOf(me.id);
+    const chapters = stagesLib.view(cleared);
+    const total = stagesLib.STAGES.length;
+    const current = stagesLib.STAGES.filter((s) => stagesLib.statusOf(s, cleared) === 'open').map((s) => s.id);
+    return {
+      chapters, cleared: cleared.size, total, open: current,
+      active: active ? Object.assign(matchView(active, me.id), { stageName: active.stage && stagesLib.getStage(active.stage) ? stagesLib.getStage(active.stage).team.name : null }) : null,
+      replay: { currencyRate: stagesLib.REPLAY.currencyRate, effortWin: stagesLib.REPLAY.effortWin, effortLoss: stagesLib.REPLAY.effortLoss },
+    };
+  });
+  route('POST', '/api/stages/:id/start', ({ req, params }) => {
+    const me = requirePlayer(req);
+    const st = stagesLib.getStage(params.id);
+    if (!st) throw new HttpError(404, '스테이지를 찾을 수 없어요.', 'no_stage');
+    const cleared = stageClearsOf(me.id);
+    if (!stagesLib.isUnlocked(st, cleared)) throw new HttpError(403, '아직 열리지 않은 스테이지예요.', 'stage_locked');
+    const active = openStageMatchOf(me.id);
+    if (active) {
+      const err = new HttpError(409, '진행 중인 스테이지가 끝나야 다음 스테이지에 도전할 수 있어요.', 'stage_in_progress');
+      err.extra = { matchId: active.id };
+      throw err;
+    }
+    const open = db.matches.filter(isOpen);
+    if (open.filter((m) => m.a === me.id).length >= cfg.MAX_OPEN_MATCHES) {
+      throw new HttpError(409, `동시에 만들 수 있는 경기는 ${cfg.MAX_OPEN_MATCHES}개까지예요.`, 'too_many');
+    }
+    const m = { id: newId('m'), kind: 'volley', stage: st.id, a: me.id, b: st.team.botId, status: 'playing', createdAt: now(), joinedAt: now(), autoJoined: true, attempts: 0 };
+    db.matches.push(m);
+    startVolley(m);
+    store.save();
+    return { match: matchView(m, me.id), firstClear: !cleared.has(st.id) };
+  });
+
   function loadMatch(id) {
     const m = db.matches.find((x) => x.id === id);
     if (!m) throw new HttpError(404, '경기를 찾을 수 없어요.', 'no_match');
@@ -911,7 +974,7 @@ function createApp(opts = {}) {
     const startAt = now() + cfg.SIM_START_DELAY_MS;
     // 경기 보상 계산에 쓸 스냅샷: 시작 시점의 ELO와 출전 선수 ID(결과가 끝난 뒤 ELO/소유권이 바뀌어도 영향받지 않게).
     const lg = computeNow();
-    const botTeam = m.practice ? practiceLib.getTeam(m.practice) : m.rbot ? botsLib.getBot(m.rbot) : null; // 연습/랭크 가상 경기의 B편(선수가 아니라 고정 팀)
+    const botTeam = m.practice ? practiceLib.getTeam(m.practice) : m.rbot ? botsLib.getBot(m.rbot) : m.stage ? stagesLib.getStage(m.stage).team : null; // 연습/랭크 가상 경기의 B편(선수가 아니라 고정 팀)
     // 랭크 가상 상대는 고정 점수를 상대 점수로 씁니다(연습 상대는 점수 없음).
     const eloSnapshot = { a: lg.stats.get(m.a).rating, b: m.rbot ? botTeam.rating : botTeam ? null : lg.stats.get(m.b).rating };
     const lineupA = findPlayer(m.a).lineup, lineupB = botTeam ? null : findPlayer(m.b).lineup;
@@ -940,7 +1003,7 @@ function createApp(opts = {}) {
     return {
       serverNow: now(),
       match: {
-        practice: m.practice || null, rbot: m.rbot || null, id: m.id, aId: m.a, bId: m.b, aName: nameOf(m.a), bName: nameOf(m.b),
+        practice: m.practice || null, rbot: m.rbot || null, stage: m.stage || null, id: m.id, aId: m.a, bId: m.b, aName: nameOf(m.a), bName: nameOf(m.b),
         startAt: m.sim.startAt, endsAt: m.sim.endsAt, durationMs: m.sim.durationMs, finished,
         winnerId: finished ? m.winnerId : null, status: m.status,
       },
@@ -967,7 +1030,7 @@ function createApp(opts = {}) {
     const last = sets[sets.length - 1] || [0, 0];
     const score = side === 'a' ? [last[0], last[1]] : [last[1], last[0]];
     const reward = db.transactions
-      .filter((t) => t.matchId === m.id && t.userId === me.id && (t.kind === 'match_win_reward' || t.kind === 'match_loss_reward') && !t.reversedByTxId)
+      .filter((t) => t.matchId === m.id && t.userId === me.id && (t.kind === 'match_win_reward' || t.kind === 'match_loss_reward' || t.kind === 'stage_reward') && !t.reversedByTxId)
       .reduce((s, t) => s + t.amount, 0);
     const effortOf = (uid) => db.transactions
       .filter((t) => t.matchId === m.id && t.userId === uid && t.kind === 'match_effort' && !t.reversedByTxId)
@@ -994,7 +1057,16 @@ function createApp(opts = {}) {
       mvp = { pos: m.sim.mvp.pos, contrib: m.sim.mvp.contrib, name: info && info.name ? info.name : null, mine: mvSide === side };
     }
     const tierGap = pm ? !!pm.gap : !!(m.sim.eloSnapshot && m.sim.eloSnapshot.b != null && league.isTierGap(m.sim.eloSnapshot.a, m.sim.eloSnapshot.b, cfg));
-    return { matchId: m.id, finished: true, practice: m.practice || null, rbot: m.rbot || null, tierGap, won, score, sets, elo, reward, effort: effortOf(me.id), opponentEffort: effortOf(side === 'a' ? m.b : m.a), players, opponentName: nameOf(side === 'a' ? m.b : m.a), mvp, tactic: m.sim.tactics ? m.sim.tactics[side === 'a' ? 0 : 1] : null };
+    // 스테이지: 첫 클리어였는지, 이번에 새로 열린 스테이지(이 경기 전까지 깬 것 기준)
+    let stage = null;
+    if (m.stage && stagesLib.getStage(m.stage)) {
+      const st = stagesLib.getStage(m.stage);
+      const before = stageClearsOf(m.a, m.id);
+      const unlocked = m.stageFirst ? stagesLib.unlockedBy(st.id, before).map((s) => ({ id: s.id, name: s.team.name, chapter: s.chapter })) : [];
+      const ch = stagesLib.CHAPTERS.find((c) => c.id === st.chapter);
+      stage = { id: st.id, no: st.no, name: st.team.name, chapter: st.chapter, chapterName: ch ? ch.name : '', boss: st.boss, final: st.final, firstClear: !!m.stageFirst, unlocked };
+    }
+    return { matchId: m.id, finished: true, practice: m.practice || null, rbot: m.rbot || null, stage, tierGap, won, score, sets, elo, reward, effort: effortOf(me.id), opponentEffort: effortOf(side === 'a' ? m.b : m.a), players, opponentName: nameOf(side === 'a' ? m.b : m.a), mvp, tactic: m.sim.tactics ? m.sim.tactics[side === 'a' ? 0 : 1] : null };
   });
 
   // 취소(시작한 사람) / 거절(신청받은 사람, 입장 전)

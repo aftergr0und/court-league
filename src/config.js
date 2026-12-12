@@ -20,6 +20,9 @@ module.exports = {
     { id: 'gold', name: '골드', min: 800 },
     { id: 'platinum', name: '플래티넘', min: 950 },
     { id: 'diamond', name: '다이아', min: 1100 },
+    // (12/12 Song 요청: 다이아 위에 마스터·정복자. 간격은 똑같이 150점)
+    { id: 'master', name: '마스터', min: 1250 },
+    { id: 'conqueror', name: '정복자', min: 1400 },
   ],
   TIER_DIVISIONS: 3,
   // 티어 차이 규칙(12/11 Song 요청): 경기 전 점수 기준 큰 티어(브론즈 0 … 다이아 4)가 minGap단계 이상 벌어지면

@@ -1,0 +1,258 @@
+'use strict';
+
+// 스테이지(12/12 Song 요청): PvP와 따로, 고정된 가상 팀을 차근차근 이기며 나아가는 모드.
+// - 브론즈~골드: 한 팀을 이기면 여러 팀이 열려요(갈래 길). 장(챕터) 끝의 보스는 정해진 팀들을 이겨야 열려요.
+// - 플래티넘~다이아: 개성 있는 팀과 한 팀씩 차례로 붙어요(일렬).
+// - 마스터~정복자: 관문 팀을 넘으면 기존 팀보다 강한 도전 팀들이 한꺼번에 열리고, 모두 이기면 보스가 열려요.
+// 스테이지 경기는 ELO·순위에 영향이 없고, 한 번에 하나만 진행할 수 있어요. 그래서 첫 클리어 보상이 매우 커요.
+// 팀은 랭크 가상 상대(bots.js)를 그대로 쓰고, 스테이지 전용 팀(NEW_DEFS)을 더했어요.
+// 진행 상황은 따로 저장하지 않고 끝난 스테이지 경기(m.stage, 내가 이긴 경기)로 매번 계산해요.
+
+const practice = require('./practice');
+const bots = require('./bots');
+const athletes = require('./athletes');
+
+const STAGE_PREFIX = 'stg:';
+const isStageBotId = (id) => typeof id === 'string' && id.startsWith(STAGE_PREFIX);
+
+// 장(챕터). reward: 첫 클리어 기본 보상(장 안에서 뒤로 갈수록 최대 +60%, 보스는 ×1.5).
+const CHAPTERS = [
+  { id: 'bronze', name: '브론즈', tier: 'bronze', mode: 'branch', desc: '한 팀을 이기면 여러 팀이 열려요. 마음에 드는 길로 가세요.', reward: { currency: 500, effort: 40 } },
+  { id: 'silver', name: '실버', tier: 'silver', mode: 'branch', desc: '갈래 길이 넓어져요. 보스를 열려면 두 팀을 이겨야 해요.', reward: { currency: 1000, effort: 60 } },
+  { id: 'gold', name: '골드', tier: 'gold', mode: 'branch', desc: '골드 마지막 갈림길. 개성이 뚜렷한 팀들이 기다려요.', reward: { currency: 1600, effort: 80 } },
+  { id: 'platinum', name: '플래티넘', tier: 'platinum', mode: 'linear', desc: '이제부터는 한 팀씩. 팀마다 무기가 달라요.', reward: { currency: 2600, effort: 110 } },
+  { id: 'diamond', name: '다이아', tier: 'diamond', mode: 'linear', desc: 'S급 선수와 4단계 특성을 가진 팀들과 차례로 붙어요.', reward: { currency: 4000, effort: 150 } },
+  { id: 'master', name: '마스터', tier: 'master', mode: 'challenge', desc: '랭크 상대보다 강한 팀들. 관문을 넘으면 도전 팀이 모두 열려요.', reward: { currency: 6500, effort: 200 } },
+  { id: 'conqueror', name: '정복자', tier: 'conqueror', mode: 'challenge', desc: '가장 강한 팀들. 모두 이기면 영원의 왕좌가 열려요.', reward: { currency: 10000, effort: 300 } },
+];
+
+// 스테이지 전용 팀(랭크 상대에는 없음). boost·extras는 마스터 이상 팀을 기존 팀보다 강하게 만드는 값이에요.
+const NEW_DEFS = [
+  // 브론즈
+  { id: 'puddle', name: '웅덩이 첨벙단', theme: 'splash', themeName: '물장구', tagline: '비 온 뒤 웅덩이에서 연습해요. 넘어져도 즐거워요.',
+    grade: 'C', level: 3, tactic: 'balanced',
+    members: { S: ['첨벙 세터', null], L: ['장화 리베로', 's1_agile'], WS: ['물방울 윙', null] } },
+  { id: 'lunchbox', name: '도시락 배구회', theme: 'lunch', themeName: '점심시간', tagline: '점심시간마다 모여서 한 판. 손발이 꽤 잘 맞아요.',
+    grade: 'C', level: 10, tactic: 'balanced',
+    members: { S: ['젓가락 세터', 's1_guard'], L: ['보온병 리베로', 's1_dash'], WS: ['주먹밥 윙', 's1_power'] } },
+  // 실버
+  { id: 'lantern', name: '등불 야간조', theme: 'night', themeName: '야간 훈련', tagline: '밤늦게까지 훈련하는 끈기의 팀. 긴 랠리에 강해요.',
+    grade: 'C', level: 20, tactic: 'defense',
+    members: { S: ['초롱 세터', 's1_guard'], L: ['새벽 리베로', 'stamina'], WS: ['반딧불 윙', 's1_power'] } },
+  // 골드
+  { id: 'beehive', name: '꿀벌 군단', theme: 'swarm', themeName: '벌떼', tagline: '쉴 새 없이 몰려드는 벌떼 수비. 빈틈이 없어요.',
+    grade: 'B', level: 22, tactic: 'balanced',
+    members: { S: ['여왕벌 세터', 's2_tempo'], L: ['일벌 리베로', 'safehands'], WS: ['침 스파이커', 's2_runner'] } },
+  { id: 'jester', name: '광대 극단', theme: 'trick', themeName: '환영', tagline: '웃는 얼굴로 속여요. 페인트와 속공이 번갈아 나와요.',
+    grade: 'B', level: 18, tactic: 'trick',
+    members: { S: ['광대 세터', 'mind_game'], L: ['외발자전거', 's2_acrobat'], WS: ['저글러 윙', 'storm_runner'] } },
+  { id: 'glacier', name: '빙하 수비대', theme: 'ice', themeName: '빙하', tagline: '얼음벽처럼 차갑고 단단해요. 파도처럼 버텨요.',
+    grade: 'A', level: 18, tactic: 'defense',
+    members: { S: ['빙벽 세터', 's2_core'], L: ['만년설 리베로', 'tide_guard'], WS: ['고드름 윙', 's2_slugger'] } },
+  // 다이아
+  { id: 'eclipse', name: '일식 사냥단', theme: 'hunt', themeName: '사냥꾼', tagline: '해가 가려지면 사냥이 시작돼요. 세 명 모두 헌터예요.',
+    grade: 'S', level: 28, tactic: 'attack',
+    members: { S: ['월식 몰이꾼', 'hunt_set'], L: ['그늘 덫꾼', 'poacher'], WS: ['일식 헌터', 'hunt_exec'] } },
+  // 마스터 (기존 최강 팀보다 능력치 +8, 관통 최대, 추가 패시브)
+  { id: 'valkyrie', name: '발키리 전사단', theme: 'sky', themeName: '천공', tagline: '하늘에서 내려온 전사들. 스카이 스파이크가 쉬지 않고 떨어져요.',
+    grade: 'S', level: 30, tactic: 'attack', boost: 8,
+    members: { S: ['전령 세터', 'aurora_set'], L: ['방패 처녀', 'iron_wall_dig'], WS: ['창공의 창', 'sky_spike'] },
+    extras: { S: 'precision', L: 'safehands', WS: 'blaster' } },
+  { id: 'leviathan', name: '리바이어던', theme: 'tide', themeName: '해일', tagline: '심해의 괴수. 받고 또 받다가 혜성 같은 한 방을 꽂아요.',
+    grade: 'S', level: 30, tactic: 'defense', boost: 8,
+    members: { S: ['해류 세터', 'zero_tempo'], L: ['심해 수문장', 'tidal_dig'], WS: ['비늘 스파이커', 'comet_spike'] },
+    extras: { S: 'calm_hand', L: 'stamina', WS: 'blaster' } },
+  { id: 'thunderforge', name: '뇌신의 대장간', theme: 'flame', themeName: '화염', tagline: '벼락으로 달군 캐논. 지친 상대를 골라 부숴요.',
+    grade: 'S', level: 30, tactic: 'attack', boost: 8,
+    members: { S: ['벼락 몰이꾼', 'hunt_set'], L: ['모루 수호자', 'last_stand'], WS: ['뇌신의 망치', 'cannon'] },
+    extras: { S: 'playmaker', L: 'digger', WS: 'blaster' } },
+  { id: 'labyrinth', name: '미궁 마술단', theme: 'trick', themeName: '환영', tagline: '들어오면 길을 잃어요. 제로 템포와 그림자 걸음의 미로.',
+    grade: 'S', level: 30, tactic: 'trick', boost: 8,
+    members: { S: ['미궁의 주인', 'zero_tempo'], L: ['그림자 안내자', 'shadow_step'], WS: ['미노타우로스', 'hunt_exec'] },
+    extras: { S: 'trickster', L: 'quickstep', WS: 'clutch' } },
+  { id: 'colossus', name: '거신 수비대', theme: 'bastion', themeName: '철옹', tagline: '마스터의 보스. 산처럼 서서 막고, 대포처럼 되받아쳐요.',
+    grade: 'S', level: 30, tactic: 'defense', boost: 12,
+    members: { S: ['거신의 손', 'wall'], L: ['거신의 발', 'absolute_guard'], WS: ['거신의 주먹', 'cannon'] },
+    extras: { S: 'calm_hand', L: 'safehands', WS: 'blaster' } },
+  // 정복자 (능력치 +16 이상)
+  { id: 'dragonlord', name: '용왕 근위대', theme: 'dragon', themeName: '용', tagline: '정복자의 관문. 용의 숨결 같은 혜성 스파이크를 막아 보세요.',
+    grade: 'S', level: 30, tactic: 'attack', boost: 32,
+    members: { S: ['용의 눈', 'aurora_set'], L: ['용린 수문장', 'absolute_guard'], WS: ['용의 숨결', 'comet_spike'] },
+    extras: { S: 'playmaker', L: 'anchor', WS: 'clutch' } },
+  { id: 'celestial', name: '천상 합창단', theme: 'heaven', themeName: '천상', tagline: '완벽한 화음. 토스·디그·스파이크가 한 박자도 어긋나지 않아요.',
+    grade: 'S', level: 30, tactic: 'balanced', boost: 40,
+    members: { S: ['지휘 천사', 'aurora_set'], L: ['수호 천사', 'iron_wall_dig'], WS: ['심판 천사', 'sky_spike'] },
+    extras: { S: 'calm_hand', L: 'safehands', WS: 'clutch' } },
+  { id: 'abyss', name: '심연의 군주', theme: 'abyss', themeName: '심연', tagline: '끝없이 받아 내는 심연. 버티다 보면 캐논이 날아와요.',
+    grade: 'S', level: 30, tactic: 'defense', boost: 40,
+    members: { S: ['심연의 손', 'zero_tempo'], L: ['심연의 벽', 'tidal_dig'], WS: ['심연의 포', 'cannon'] },
+    extras: { S: 'playmaker', L: 'digger', WS: 'clutch' } },
+  { id: 'nemesis', name: '네메시스', theme: 'hunt', themeName: '사냥꾼', tagline: '복수의 여신. 가장 약한 한 명을 끝까지 노려요.',
+    grade: 'S', level: 30, tactic: 'attack', boost: 44,
+    members: { S: ['응징의 토스', 'hunt_set'], L: ['추적의 덫', 'poacher'], WS: ['복수의 화살', 'hunt_exec'] },
+    extras: { S: 'playmaker', L: 'quickstep', WS: 'clutch' } },
+  { id: 'ragnarok', name: '라그나로크', theme: 'chaos', themeName: '종말', tagline: '모든 것이 무너지는 날. 속임수와 혜성이 함께 와요.',
+    grade: 'S', level: 30, tactic: 'trick', boost: 44,
+    members: { S: ['황혼의 세터', 'zero_tempo'], L: ['최후의 방패', 'last_stand'], WS: ['종말의 혜성', 'comet_spike'] },
+    extras: { S: 'trickster', L: 'anchor', WS: 'clutch' } },
+  { id: 'eternal', name: '영원의 왕좌', theme: 'throne', themeName: '왕좌', tagline: '마지막 스테이지. 모든 능력치가 한계에 닿은 왕좌의 팀이에요.',
+    grade: 'S', level: 30, tactic: 'balanced', boost: 60,
+    members: { S: ['왕좌의 성벽', 'wall'], L: ['왕좌의 방패', 'absolute_guard'], WS: ['왕좌의 혜성', 'comet_spike'] },
+    extras: { S: 'playmaker', L: 'anchor', WS: 'clutch' } },
+];
+
+// 스테이지 순서와 길. from: 이 팀들 중 need개(기본 1)를 이기면 열려요. 비어 있으면 처음부터 열려 있어요.
+// linear 장은 from을 비우면 바로 앞 스테이지가 자동으로 들어가요.
+const PATH = [
+  // 브론즈
+  { id: 'pebble', chapter: 'bronze', from: [] },
+  { id: 'squirrel', chapter: 'bronze', from: ['pebble'] },
+  { id: 'sledge', chapter: 'bronze', from: ['pebble'] },
+  { id: 'puddle', chapter: 'bronze', from: ['pebble'] },
+  { id: 'sprout', chapter: 'bronze', from: ['squirrel', 'puddle'] },
+  { id: 'cushion', chapter: 'bronze', from: ['squirrel', 'sledge'] },
+  { id: 'kennel', chapter: 'bronze', from: ['sledge', 'puddle'] },
+  { id: 'lunchbox', chapter: 'bronze', from: ['sprout', 'cushion'] },
+  { id: 'reflex', chapter: 'bronze', from: ['cushion', 'kennel'] },
+  { id: 'harbor', chapter: 'bronze', from: ['sprout', 'kennel'] },
+  { id: 'chalk', chapter: 'bronze', from: ['lunchbox', 'reflex'] },
+  { id: 'tidepool', chapter: 'bronze', from: ['reflex', 'harbor'] },
+  { id: 'breeze', chapter: 'bronze', from: ['chalk', 'tidepool'], need: 2, boss: true },
+  // 실버
+  { id: 'meadow', chapter: 'silver', from: ['breeze'] },
+  { id: 'clutchers', chapter: 'silver', from: ['breeze'] },
+  { id: 'bulwark', chapter: 'silver', from: ['breeze'] },
+  { id: 'lantern', chapter: 'silver', from: ['meadow', 'clutchers'] },
+  { id: 'ember', chapter: 'silver', from: ['meadow', 'bulwark'] },
+  { id: 'circus', chapter: 'silver', from: ['clutchers', 'bulwark'] },
+  { id: 'ironwood', chapter: 'silver', from: ['lantern', 'ember'] },
+  { id: 'gearworks', chapter: 'silver', from: ['ember', 'circus'] },
+  { id: 'phoenix', chapter: 'silver', from: ['ironwood', 'gearworks'], need: 2, boss: true },
+  // 골드
+  { id: 'wolfpack', chapter: 'gold', from: ['phoenix'] },
+  { id: 'redwave', chapter: 'gold', from: ['phoenix'] },
+  { id: 'beehive', chapter: 'gold', from: ['phoenix'] },
+  { id: 'tsunami', chapter: 'gold', from: ['wolfpack', 'redwave'] },
+  { id: 'jester', chapter: 'gold', from: ['redwave', 'beehive'] },
+  { id: 'umbra', chapter: 'gold', from: ['wolfpack', 'beehive'] },
+  { id: 'glacier', chapter: 'gold', from: ['tsunami', 'umbra'] },
+  { id: 'rampart', chapter: 'gold', from: ['tsunami', 'jester', 'umbra', 'glacier'], need: 3, boss: true },
+  // 플래티넘 (한 팀씩)
+  { id: 'granite', chapter: 'platinum', from: ['rampart'] },
+  { id: 'sandstone', chapter: 'platinum' },
+  { id: 'crimson', chapter: 'platinum' },
+  { id: 'ace', chapter: 'platinum' },
+  { id: 'forge', chapter: 'platinum' },
+  { id: 'aurora', chapter: 'platinum' },
+  { id: 'gale', chapter: 'platinum' },
+  { id: 'maestro', chapter: 'platinum', boss: true },
+  // 다이아 (한 팀씩)
+  { id: 'mechanica', chapter: 'diamond' },
+  { id: 'comet', chapter: 'diamond' },
+  { id: 'phantom', chapter: 'diamond' },
+  { id: 'citadel', chapter: 'diamond' },
+  { id: 'eclipse', chapter: 'diamond' },
+  { id: 'tempest', chapter: 'diamond' },
+  { id: 'olympus', chapter: 'diamond', boss: true },
+  // 마스터: 관문 → 도전 팀 5개(순서 자유) → 보스
+  { id: 'maelstrom', chapter: 'master', from: ['olympus'], gate: true },
+  { id: 'thunderforge', chapter: 'master', from: ['maelstrom'] },
+  { id: 'valkyrie', chapter: 'master', from: ['maelstrom'] },
+  { id: 'ironclad', chapter: 'master', from: ['maelstrom'] },
+  { id: 'labyrinth', chapter: 'master', from: ['maelstrom'] },
+  { id: 'leviathan', chapter: 'master', from: ['maelstrom'] },
+  { id: 'colossus', chapter: 'master', from: ['ironclad', 'valkyrie', 'leviathan', 'thunderforge', 'labyrinth'], need: 5, boss: true },
+  // 정복자: 관문 → 도전 팀 4개 → 마지막 스테이지
+  { id: 'dragonlord', chapter: 'conqueror', from: ['colossus'], gate: true },
+  { id: 'ragnarok', chapter: 'conqueror', from: ['dragonlord'] },
+  { id: 'celestial', chapter: 'conqueror', from: ['dragonlord'] },
+  { id: 'nemesis', chapter: 'conqueror', from: ['dragonlord'] },
+  { id: 'abyss', chapter: 'conqueror', from: ['dragonlord'] },
+  { id: 'eternal', chapter: 'conqueror', from: ['celestial', 'abyss', 'nemesis', 'ragnarok'], need: 4, boss: true, final: true },
+];
+
+// 다시 도전(이미 깬 스테이지) 보상: 첫 클리어 재화의 이 비율, 노력은 고정. 지면 노력만 조금.
+const REPLAY = { currencyRate: 0.05, effortWin: 15, effortLoss: 7, lossEffortFirst: 10 };
+
+const newById = new Map(NEW_DEFS.map((d) => [d.id, d]));
+const chapterById = new Map(CHAPTERS.map((c) => [c.id, c]));
+const round50 = (n) => Math.round(n / 50) * 50;
+
+function defOf(id) {
+  if (newById.has(id)) return newById.get(id);
+  const d = bots.DEFS.find((x) => x.id === id);
+  if (!d) throw new Error(`스테이지 팀 ${id}이(가) 없어요.`);
+  return d;
+}
+
+// 스테이지 목록을 만듭니다(순서 = PATH 순서).
+const STAGES = [];
+{
+  const byChapter = {};
+  PATH.forEach((p) => { (byChapter[p.chapter] = byChapter[p.chapter] || []).push(p); });
+  let prev = null;
+  PATH.forEach((p, i) => {
+    const ch = chapterById.get(p.chapter);
+    if (!ch) throw new Error(`장 ${p.chapter}이(가) 없어요.`);
+    const def = defOf(p.id);
+    const team = practice.build(Object.assign({ desc: def.tagline }, def), STAGE_PREFIX);
+    const inCh = byChapter[p.chapter];
+    const k = inCh.indexOf(p), f = inCh.length > 1 ? k / (inCh.length - 1) : 0;
+    const mul = (1 + 0.6 * f) * (p.boss ? 1.5 : 1);
+    const from = p.from || (prev ? [prev.id] : []);
+    const st = {
+      id: p.id, no: i + 1, chapter: p.chapter, boss: !!p.boss, gate: !!p.gate, final: !!p.final,
+      from, need: Math.min(p.need || 1, from.length || 1),
+      reward: { currency: round50(ch.reward.currency * mul), effort: Math.round(ch.reward.effort * mul / 5) * 5 },
+      team: Object.assign(team, { theme: def.theme, themeName: def.themeName, tagline: def.tagline, boost: def.boost || 0 }),
+    };
+    st.replayReward = { currency: round50(st.reward.currency * REPLAY.currencyRate), effort: REPLAY.effortWin };
+    STAGES.push(st);
+    prev = p;
+  });
+  const ids = new Set(STAGES.map((s) => s.id));
+  if (ids.size !== STAGES.length) throw new Error('스테이지 ID가 겹쳐요.');
+  for (const s of STAGES) for (const f of s.from) if (!ids.has(f)) throw new Error(`스테이지 ${s.id}의 선행 ${f}이(가) 없어요.`);
+}
+const stageById = new Map(STAGES.map((s) => [s.id, s]));
+
+const getStage = (id) => stageById.get(id) || null;
+const teamOfStageBot = (id) => { const s = isStageBotId(id) ? getStage(id.slice(STAGE_PREFIX.length)) : null; return s ? s.team : null; };
+
+// 깬 스테이지 목록(Set) → 각 스테이지 상태: cleared / open / locked
+function statusOf(stage, cleared) {
+  if (cleared.has(stage.id)) return 'cleared';
+  if (!stage.from.length) return 'open';
+  const n = stage.from.filter((f) => cleared.has(f)).length;
+  return n >= stage.need ? 'open' : 'locked';
+}
+const isUnlocked = (stage, cleared) => statusOf(stage, cleared) !== 'locked';
+// 이 스테이지를 깨면 새로 열리는 스테이지(지금 기준)
+function unlockedBy(stageId, cleared) {
+  const after = new Set(cleared); after.add(stageId);
+  return STAGES.filter((s) => !cleared.has(s.id) && s.id !== stageId && statusOf(s, cleared) === 'locked' && statusOf(s, after) === 'open');
+}
+
+// 화면용 팀 요약
+function teamView(t) {
+  return {
+    name: t.name, theme: t.theme, themeName: t.themeName, tagline: t.tagline, grade: t.grade, level: t.level, tactic: t.tactic, ovr: t.ovr, boost: t.boost || 0,
+    members: Object.fromEntries(athletes.POSITIONS.map((pos) => [pos, { name: t.info[pos].name, trait: t.info[pos].trait, extraTrait: t.info[pos].extraTrait || null }])),
+  };
+}
+
+// 내 진행 상황 전체(장별로 묶음)
+function view(cleared) {
+  const nameOf = (id) => (getStage(id) ? getStage(id).team.name : id);
+  return CHAPTERS.map((ch) => {
+    const list = STAGES.filter((s) => s.chapter === ch.id).map((s) => ({
+      id: s.id, no: s.no, boss: s.boss, gate: s.gate, final: s.final,
+      status: statusOf(s, cleared), from: s.from.map((f) => ({ id: f, name: nameOf(f), cleared: cleared.has(f) })), need: s.need,
+      reward: s.reward, replayReward: s.replayReward, team: teamView(s.team),
+    }));
+    const done = list.filter((s) => s.status === 'cleared').length;
+    return { id: ch.id, name: ch.name, tier: ch.tier, mode: ch.mode, desc: ch.desc, total: list.length, cleared: done, unlocked: list.some((s) => s.status !== 'locked'), stages: list };
+  });
+}
+
+module.exports = { STAGE_PREFIX, isStageBotId, CHAPTERS, NEW_DEFS, STAGES, REPLAY, getStage, teamOfStageBot, statusOf, isUnlocked, unlockedBy, view };

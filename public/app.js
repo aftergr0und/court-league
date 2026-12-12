@@ -33,7 +33,8 @@
    * 단계마다 실루엣이 달라요: 원 → 육각형 → 방패 → 마름모 → 보석 → 왕관. 브론즈·실버·골드는 갈매기표 1·2·3개. */
   var TIER_ART = {
     bronze: ['#E3A170', '#9C5A2C'], silver: ['#D3DBE2', '#7A8794'], gold: ['#FFD866', '#C08A0E'],
-    platinum: ['#7FE8DC', '#12857B'], diamond: ['#9FB2FF', '#3445D6'], champion: ['#2A2F2D', '#0B0E0D']
+    platinum: ['#7FE8DC', '#12857B'], diamond: ['#9FB2FF', '#3445D6'], master: ['#D9A6FF', '#7A2BC2'], conqueror: ['#FF8A7A', '#A3122A'],
+    champion: ['#2A2F2D', '#0B0E0D']
   };
   var tierUid = 0;
   function tierChev(n) {
@@ -46,6 +47,9 @@
     else if (id === 'gold') body = '<path d="M16 2.5 L27.5 6.5 V15 C27.5 22 22.5 27 16 29.8 C9.5 27 4.5 22 4.5 15 V6.5 Z" ' + f + '/>' + tierChev(3);
     else if (id === 'platinum') body = '<path d="M16 1.8 L30.2 16 L16 30.2 L1.8 16 Z" ' + f + '/><path d="M16 8.5 L23.5 16 L16 23.5 L8.5 16 Z" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/><circle cx="16" cy="16" r="2.2" fill="#fff"/>';
     else if (id === 'diamond') body = '<path d="M9 4.5 H23 L30 12.5 L16 29.5 L2 12.5 Z" ' + f + '/><path d="M2.6 12.5 H29.4 M9 4.5 L12.2 12.5 L16 28.5 L19.8 12.5 L23 4.5 M12.2 12.5 L16 4.8 L19.8 12.5" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1.3" stroke-linejoin="round"/>';
+    // 마스터: 여섯 갈래 별 + 가운데 보석 / 정복자: 뾰족한 방패에 금관 (12/12)
+    else if (id === 'master') body = '<path d="M16 1.5 L19.6 9.8 L28.6 8.7 L23.2 16 L28.6 23.3 L19.6 22.2 L16 30.5 L12.4 22.2 L3.4 23.3 L8.8 16 L3.4 8.7 L12.4 9.8 Z" ' + f + ' stroke="' + art[1] + '" stroke-width=".8" stroke-linejoin="round"/><path d="M16 10.5 L20.5 16 L16 21.5 L11.5 16 Z" fill="#fff"/>';
+    else if (id === 'conqueror') body = '<path d="M16 2 L29.5 7.5 L27 21 L16 30.5 L5 21 L2.5 7.5 Z" ' + f + '/><path d="M16 4.6 L26.8 9 L24.7 19.8 L16 27.4 L7.3 19.8 L5.2 9 Z" fill="none" stroke="#FFD866" stroke-opacity=".75" stroke-width="1"/><path d="M9.8 19.5 L10.4 11.8 L13.5 14.6 L16 9.6 L18.5 14.6 L21.6 11.8 L22.2 19.5 Z" fill="#FFD866" stroke="#FFD866" stroke-width=".8" stroke-linejoin="round"/><rect x="9.8" y="20.6" width="12.4" height="2" rx="1" fill="#FFD866"/>';
     else if (id === 'champion') body = '<circle cx="16" cy="16" r="14" ' + f + '/><circle cx="16" cy="16" r="13" fill="none" stroke="#E8B931" stroke-width="1.2"/><path d="M8.5 21 L9.3 11.5 L13 14.8 L16 9 L19 14.8 L22.7 11.5 L23.5 21 Z" fill="#E8B931" stroke="#E8B931" stroke-width="1" stroke-linejoin="round"/><rect x="8.5" y="22.3" width="15" height="2.2" rx="1.1" fill="#E8B931"/>';
     else body = '<circle cx="16" cy="16" r="13" ' + f + '/>' + tierChev(1);
     return '<svg class="temb' + (cls ? ' ' + cls : '') + '" viewBox="0 0 32 32" role="img" aria-label="' + esc(name || id) + '"><title>' + esc(name || id) + '</title>' +
@@ -143,11 +147,11 @@
     var h = location.hash.replace(/^#/, ''), i = h.indexOf('=');
     var name = i >= 0 ? h.slice(0, i) : h, id = i >= 0 ? decodeURIComponent(h.slice(i + 1)) : '';
     if (name === 'market') name = 'shop'; // 예전 주소
-    if (['ranking', 'match', 'shop', 'team', 'player', 'traits', 'admin', 'watch'].indexOf(name) < 0) name = 'ranking';
+    if (['ranking', 'match', 'stage', 'shop', 'team', 'player', 'traits', 'admin', 'watch'].indexOf(name) < 0) name = 'ranking';
     return { name: name, id: id };
   }
   function updateTabs(name) {
-    ['ranking', 'match', 'shop', 'team', 'player', 'traits'].forEach(function (n) {
+    ['ranking', 'match', 'stage', 'shop', 'team', 'player', 'traits'].forEach(function (n) {
       var a = $('#tab-' + n);
       if (n === name || (n === 'match' && name === 'watch')) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
@@ -175,6 +179,7 @@
       return;
     }
     if (v.name === 'match') return renderMatch();
+    if (v.name === 'stage') return renderStage();
     if (v.name === 'traits') return renderTraits();
     if (v.name === 'shop') return renderShop();
     if (v.name === 'team') return renderTeam();
@@ -353,6 +358,114 @@
     api('/api/practice').then(function (p) { state.practice = p; var b2 = $('#practice-list'); if (b2) b2.innerHTML = practiceHtml(p); }).catch(handleErr);
   }
 
+  /* ---------- 스테이지 (12/12) ----------
+   * 장(브론즈~정복자)마다 카드 지도로 보여 줘요. 브론즈~골드는 갈래 길, 플래티넘·다이아는 한 줄, 마스터·정복자는 관문 → 도전 팀들 → 보스.
+   * 같은 줄(layer)은 앞 줄 팀을 이겨야 열려요. 스테이지 경기는 한 번에 하나만 할 수 있어요. */
+  var STAGE_MODE = { branch: '갈래 길', linear: '한 팀씩', challenge: '도전' };
+  function renderStage() {
+    if (!state.me) {
+      view.innerHTML = '<div class="empty"><span>스테이지에 도전하려면 먼저 로그인하세요.</span><button type="button" class="btn primary" data-act="open-picker">로그인 / 처음 시작하기</button></div>';
+      return;
+    }
+    view.innerHTML = '<div id="stage-root">' + (state.stages ? '' : '<p class="empty">불러오는 중…</p>') + '</div>';
+    if (state.stages) paintStages();
+    loadStages();
+  }
+  var stagesReq = null;
+  function loadStages() {
+    if (stagesReq) return stagesReq;
+    stagesReq = api('/api/stages').then(function (p) { state.stages = p; if (parseHash().name === 'stage') paintStages(); })
+      .catch(handleErr).then(function () { stagesReq = null; });
+    return stagesReq;
+  }
+  // 장 안에서의 줄 번호: 앞 장에서 이어지거나 처음이면 0, 아니면 (같은 장 선행 팀 중 가장 깊은 줄 + 1)
+  function stageLayers(ch) {
+    var depth = {}, inCh = {};
+    ch.stages.forEach(function (s) { inCh[s.id] = true; });
+    ch.stages.forEach(function (s) {
+      var d = 0;
+      s.from.forEach(function (f) { if (inCh[f.id] && depth[f.id] != null) d = Math.max(d, depth[f.id] + 1); });
+      depth[s.id] = d;
+    });
+    var rows = [];
+    ch.stages.forEach(function (s) { (rows[depth[s.id]] = rows[depth[s.id]] || []).push(s); });
+    return rows.filter(Boolean);
+  }
+  function stageTraits(t) {
+    return ['S', 'L', 'WS'].map(function (pos) {
+      var x = t.members[pos]; if (!x) return '';
+      var tr = [x.trait && x.trait.label, x.extraTrait && x.extraTrait.label].filter(Boolean).join('+');
+      return tr ? '<span class="stg-tr"><b>' + pos + '</b> ' + esc(tr) + '</span>' : '';
+    }).join('');
+  }
+  function stageLockText(s) {
+    var names = s.from.map(function (f) { return (f.cleared ? '✓ ' : '') + f.name; });
+    if (s.from.length <= 1) return esc(names[0] || '') + '을(를) 이기면 열려요';
+    if (s.need >= s.from.length) return esc(names.join(', ')) + '을(를) 모두 이기면 열려요';
+    if (s.need === 1) return esc(names.join(' 또는 ')) + '을(를) 이기면 열려요';
+    var got = s.from.filter(function (f) { return f.cleared; }).length;
+    return esc(names.join(', ')) + ' 중 ' + s.need + '팀을 이기면 열려요 (' + got + '/' + s.need + ')';
+  }
+  function stageCard(s, p) {
+    var t = s.team, act = p.active, mineActive = act && act.stage === s.id;
+    var tag = s.final ? '<span class="stg-tag fin">FINAL</span>' : s.boss ? '<span class="stg-tag boss">BOSS</span>' : s.gate ? '<span class="stg-tag gate">관문</span>' : '';
+    var head = '<div class="stg-top"><span class="stg-no">' + s.no + '</span>' + tag +
+      (s.status === 'cleared' ? '<span class="stg-st ok">✓ 클리어</span>' : s.status === 'locked' ? '<span class="stg-st">🔒</span>' : mineActive ? '<span class="stg-st live">진행 중</span>' : '<span class="stg-st new">도전 가능</span>') + '</div>';
+    var name = '<div class="stg-name"><strong>' + esc(t.name) + '</strong> ' + gradeBadge(t.grade) + '</div>' +
+      '<div class="muted stg-meta">Lv ' + t.level + ' · 종합 ' + t.ovr.team + (t.themeName ? ' · <b>' + esc(t.themeName) + '</b>' : '') + (t.boost ? ' · <span class="stg-boost">강화 +' + t.boost + '</span>' : '') + '</div>';
+    if (s.status === 'locked') {
+      return '<article class="stg-card locked">' + head + name + '<p class="stg-lock">' + stageLockText(s) + '</p>' +
+        '<p class="stg-rw">첫 클리어 <b class="money">+' + num(s.reward.currency) + '</b> · 노력 <b class="eff">+' + num(s.reward.effort) + '</b></p></article>';
+    }
+    var btn;
+    if (mineActive) btn = '<a class="btn primary small" href="#watch=' + encodeURIComponent(act.id) + '">경기 보기</a>';
+    else if (s.status === 'cleared') btn = '<button type="button" class="btn small" data-act="stage" data-id="' + esc(s.id) + '"' + (act ? ' disabled' : '') + '>다시 도전</button>';
+    else btn = '<button type="button" class="btn primary small" data-act="stage" data-id="' + esc(s.id) + '"' + (act ? ' disabled' : '') + '>도전</button>';
+    var rw = s.status === 'cleared'
+      ? '<p class="stg-rw muted">다시 깨면 +' + num(s.replayReward.currency) + ' · 노력 +' + num(s.replayReward.effort) + '</p>'
+      : '<p class="stg-rw">첫 클리어 <b class="money">+' + num(s.reward.currency) + '</b> · 노력 <b class="eff">+' + num(s.reward.effort) + '</b></p>';
+    return '<article class="stg-card ' + s.status + (s.boss ? ' boss' : '') + (mineActive ? ' live' : '') + '">' + head + name +
+      '<p class="stg-tag-line muted">' + esc(t.tagline || '') + '</p><div class="stg-trs">' + stageTraits(t) + '</div>' + rw + '<div class="stg-act">' + btn + '</div></article>';
+  }
+  function paintStages() {
+    var root = $('#stage-root'), p = state.stages; if (!root || !p) return;
+    // 다시 그려도 펼쳐 둔 장은 그대로 두어요
+    var openNow = state.stageOpen || {};
+    Array.prototype.forEach.call(root.querySelectorAll('details[data-ch]'), function (d) { openNow[d.dataset.ch] = d.open; });
+    state.stageOpen = openNow;
+    var cur = null; // 지금 도전할 수 있는 스테이지가 있는 첫 장
+    p.chapters.forEach(function (ch) { if (!cur && ch.stages.some(function (s) { return s.status === 'open'; })) cur = ch.id; });
+    var f = p.total ? p.cleared / p.total : 0;
+    var head = '<section class="card stg-head"><div class="stg-prog"><span><b>' + p.cleared + '</b> / ' + p.total + ' 스테이지</span><span class="muted">' + Math.round(f * 100) + '%</span></div>' +
+      '<div class="stg-bar"><i style="width:' + (f * 100).toFixed(1) + '%"></i></div>' +
+      (p.active
+        ? '<div class="stg-active"><span><span class="live-dot"></span>진행 중 · <strong>' + esc(p.active.stageName || p.active.otherName) + '</strong></span><a class="btn primary small" href="#watch=' + encodeURIComponent(p.active.id) + '">경기 보기</a></div>' +
+          '<p class="hint">스테이지는 한 번에 하나만 진행할 수 있어요. 이 경기가 끝나면 다음 도전이 열려요.</p>'
+        : '<p class="hint">스테이지는 한 번에 하나씩 도전해요. 처음 이기면 큰 보상, 이미 깬 곳은 작은 보상을 받아요. 점수(ELO)는 바뀌지 않아요.</p>') +
+      '</section>';
+    var body = p.chapters.map(function (ch) {
+      var open = openNow[ch.id] != null ? openNow[ch.id] : ch.id === cur;
+      var rows = stageLayers(ch);
+      var inner = ch.unlocked
+        ? '<p class="muted stg-desc">' + esc(ch.desc) + '</p>' + rows.map(function (row, i) {
+          return (i ? '<div class="stg-link" aria-hidden="true">▼</div>' : '') + '<div class="stg-row n' + Math.min(row.length, 3) + '">' + row.map(function (s) { return stageCard(s, p); }).join('') + '</div>';
+        }).join('')
+        : '<p class="muted stg-desc">앞 장의 보스를 이기면 열려요. ' + esc(ch.desc) + '</p>';
+      return '<details class="stg-ch t-' + esc(ch.tier) + (ch.unlocked ? '' : ' locked') + '" data-ch="' + esc(ch.id) + '"' + (open ? ' open' : '') + '>' +
+        '<summary>' + tierIcon(ch.tier, ch.name) + '<strong>' + esc(ch.name) + '</strong><span class="chip">' + esc(STAGE_MODE[ch.mode] || '') + '</span>' +
+        '<span class="muted stg-cnt">' + ch.cleared + '/' + ch.total + (ch.cleared === ch.total ? ' ✓' : '') + '</span></summary>' + inner + '</details>';
+    }).join('');
+    root.innerHTML = head + body;
+  }
+  // 경기 결과 카드 위쪽: 스테이지 첫 클리어·새로 열린 스테이지
+  function stageResultHtml(sm) {
+    var st = sm.stage; if (!st) return '';
+    if (!sm.won) return '<p class="stg-res muted">스테이지 ' + st.no + ' · ' + esc(st.name) + ' 도전 실패. 선수단을 다듬고 다시 도전해 보세요.</p>';
+    if (!st.firstClear) return '<p class="stg-res">스테이지 ' + st.no + ' · ' + esc(st.name) + ' 다시 클리어!</p>';
+    return '<div class="stg-res first"><strong>' + (st.final ? '👑 모든 스테이지 정복!' : st.boss ? '🏆 ' + esc(st.chapterName) + ' 보스 격파!' : '🎉 첫 클리어!') + '</strong> 스테이지 ' + st.no + ' · ' + esc(st.name) +
+      (st.unlocked && st.unlocked.length ? '<div class="muted">새로 열림: ' + st.unlocked.map(function (u) { return esc(u.name); }).join(', ') + '</div>' : '') + '</div>';
+  }
+
   function openCard(m) {
     var conf = state.confirm && state.confirm.id === m.id ? state.confirm : null;
     var id = esc(m.id), other = esc(m.otherName);
@@ -367,7 +480,7 @@
     var teamTag = '<span class="team-chip" style="background:' + myTeam.c + ';color:' + myTeam.ink + '">' + esc(myTeam.label) + ' 팀</span>';
     if (m.status === 'playing' && m.sim) {
       var started = m.sim.startAt <= Date.now() + (state.clockOffset || 0);
-      return '<article class="card"><div class="om-head"><span class="chip">' + (m.practice ? '연습 · ' : m.rbot ? '랭크 · ' : '') + (started ? '경기 중' : '곧 시작') + '</span><strong>상대: ' + other + '</strong>' + teamTag + '</div>' +
+      return '<article class="card"><div class="om-head"><span class="chip">' + (m.practice ? '연습 · ' : m.rbot ? '랭크 · ' : m.stage ? '스테이지 · ' : '') + (started ? '경기 중' : '곧 시작') + '</span><strong>상대: ' + other + '</strong>' + teamTag + '</div>' +
         '<p class="muted">경기는 서버가 진행해요. 끝나면 점수가 반영돼요.</p>' +
         '<div class="acts"><a class="btn primary" href="#watch=' + id + '">경기 보기</a></div></article>';
     }
@@ -1491,7 +1604,8 @@ function loadTraits() {
         '<p class="elo" id="w-elo">' + (realOver ? '점수를 반영하는 중…' : '실제 경기는 아직 진행 중이에요. 점수는 경기가 끝나면 반영돼요.') + '</p></section>' +
         '<div class="acts">' +
         // 내가 뛴 경기면 같은 상대에게 바로 다시 신청할 수 있어요.
-        (M.rbot ? (mine ? '<button type="button" class="btn primary" data-act="rbot" data-id="' + esc(M.rbot) + '">같은 상대와 다시</button>' : '') :
+        (M.stage ? (mine ? (lost ? '<button type="button" class="btn primary" data-act="stage" data-id="' + esc(M.stage) + '">다시 도전</button>' : '') + '<a class="btn' + (lost ? '' : ' primary') + '" href="#stage">스테이지로</a>' : '') :
+        M.rbot ? (mine ? '<button type="button" class="btn primary" data-act="rbot" data-id="' + esc(M.rbot) + '">같은 상대와 다시</button>' : '') :
         M.practice ? (mine ? '<button type="button" class="btn primary" data-act="practice" data-id="' + esc(M.practice) + '">같은 연습 상대와 다시</button>' : '') :
           state.me && (state.me.id === M.aId || state.me.id === M.bId) ? '<a class="btn primary" href="#match=' + encodeURIComponent(state.me.id === M.aId ? M.bId : M.aId) + '">같은 상대와 다시 경기</a>' : '') +
         '<a class="btn" href="#match">경기 화면으로</a><a class="btn" href="#ranking">순위 보기</a></div>';
@@ -1509,7 +1623,7 @@ function loadTraits() {
           var rec = state.data && state.data.recent.filter(function (x) { return x.id === M.id; })[0];
           var el = $('#w-elo');
           if (el && M.rbot) return; // 가상 상대 경기는 아래 경기 요약(summary)의 ELO로 채워요
-          if (el) el.textContent = M.practice ? '연습 경기 · ELO는 그대로예요' : rec ?rec.winnerName + ' +' + rec.delta + '점 · ' + rec.loserName + ' -' + rec.delta + '점 (ELO)' : '점수가 반영됐어요.';
+          if (el) el.textContent = M.practice ? '연습 경기 · ELO는 그대로예요' : M.stage ? '스테이지 경기 · ELO는 그대로예요' : rec ?rec.winnerName + ' +' + rec.delta + '점 · ' + rec.loserName + ' -' + rec.delta + '점 (ELO)' : '점수가 반영됐어요.';
           if (state.me) loadMe();
         });
         if (state.me && (state.me.id === M.aId || state.me.id === M.bId)) {
@@ -1552,7 +1666,7 @@ function loadTraits() {
       var nameCell = '<span class="' + (lbL && lbL.done ? 'lb-name' : '') + '">' + esc(p.name) + '</span>' + (ugTxt && ugTxt !== '+0' ? '<small class="muted lb-gain">' + esc(ugTxt) + '</small>' : '') + (readyNow ? '<small class="lb-ready">◆ 한계 돌파 가능!</small>' : '');
       return '<tr><td>' + esc(p.pos) + '</td><td class="nm">' + nameCell + '</td><td>' + p.contrib + '</td><td>+' + p.exp + '</td><td>' + lv + '</td></tr>';
     }).join('');
-    return '<section class="card"><h2>내 경기 결과</h2>' +
+    return '<section class="card"><h2>내 경기 결과</h2>' + stageResultHtml(sm) +
       '<p class="lastres"><strong>' + (sm.won ? '승리' : '패배') + '</strong> · ' + sm.score[0] + ' : ' + sm.score[1] + ' (vs ' + esc(sm.opponentName) + ')</p>' +
       '<div class="me-stats">' +
       (sm.elo ? '<span><small>ELO</small><b class="dl ' + (sm.elo.delta >= 0 ? 'pos' : 'neg') + '">' + signed(sm.elo.delta) + '</b> <em class="muted">→ ' + sm.elo.ratingAfter + '</em></span>' : '') +
@@ -1693,6 +1807,14 @@ function loadTraits() {
     }
     if (act === 'open-change-pin') { state.picker = { step: 'changepin', player: null, err: '', force: false }; renderPicker(); return; }
     if (act === 'retry') { loadState().then(render); return; }
+    if (act === 'stage') {
+      var doneS = busy(b, '준비 중…');
+      api('/api/stages/' + encodeURIComponent(id) + '/start', { method: 'POST' }).then(function (r) {
+        state.autoWatched[r.match.id] = true; state.meInfo = null;
+        location.hash = '#watch=' + encodeURIComponent(r.match.id);
+      }).catch(function (err) { doneS(); handleErr(err); if (err.code === 'stage_in_progress') loadStages(); });
+      return;
+    }
     if (act === 'match-mode') { state.matchMode = b.dataset.mode; lsSet('court-match-mode', state.matchMode); showMatchMode(); return; }
     if (act === 'last-sum') {
       if (state.lastSum && state.lastSum.id === id) { state.lastSum = null; updateMatchParts(); return; }
@@ -2102,6 +2224,7 @@ if (act === 'lg-edit') { state.legendEdit = state.legendEdit === id ? null : id;
     if (document.hidden) return;
     state.tick += 1;
     var name = parseHash().name;
+    if (name === 'stage' && state.me && state.stages && state.stages.active && state.tick % 2 === 0) loadStages(); // 진행 중인 스테이지가 끝나면 바로 반영
     if (name === 'match' && state.me) {
       loadMe().then(function () { updateMatchParts(); });
     } else if (state.me && name !== 'admin' && name !== 'watch' && state.tick % 2 === 0) {
