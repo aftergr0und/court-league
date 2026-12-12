@@ -71,26 +71,49 @@ test('등급 확률: 대량으로 만들면 C45/B32/A20/S3에 가깝고, D급은
   near('C', 0.36); near('B', 0.32); near('A', 0.2); near('S', 0.12);
 });
 
-test('S급: 그 포지션의 활성 캐릭터 풀에서만 나오고, 이미 가졌거나 풀이 비면 A급으로 대신한다', () => {
+test('S급: 캐릭터 풀(관리자 캐릭터 + 자동 캐릭터, 특성당 한 명)에서만 나오고, 그 포지션 캐릭터를 다 가졌으면 A급으로 대신한다', () => {
+  const pool = shop.legendPool(LEGENDS);
   let sCount = 0;
+  const seenIds = new Set();
   for (let i = 0; i < 4000; i++) {
     const s = gen('u', i, 0, i % 3);
     if (s.grade === 'S') {
-      sCount += 1;
-      const lg = LEGENDS.find((l) => l.id === s.legendId);
+      sCount += 1; seenIds.add(s.legendId);
+      const lg = pool.find((l) => l.id === s.legendId);
+      assert.ok(lg, '풀에 있는 캐릭터');
       assert.equal(lg.position, s.position);
       assert.equal(s.name, lg.name);
       assert.equal(s.traitKey, lg.traitKey);
     }
   }
   assert.ok(sCount > 40, 'S가 충분히 나왔는지');
+  assert.ok(seenIds.has('lg_t_s') && [...seenIds].some((id) => id.startsWith('lg_auto_')), '관리자 캐릭터와 자동 캐릭터가 섞여 나옴');
+  const allS = new Set(pool.filter((l) => l.position === 'S').map((l) => l.id));
   for (let i = 0; i < 4000; i++) {
-    assert.notEqual(gen('u', i, 0, 0, []).grade, 'S', '풀이 비면 S는 없음');
-    assert.notEqual(gen('u', i, 0, 0, LEGENDS.map((l) => Object.assign({}, l, { active: false }))).grade, 'S', '비활성 캐릭터는 안 나옴');
-    assert.notEqual(gen('u', i, 0, 0, LEGENDS, new Set(['lg_t_s'])).grade, 'S', '이미 가진 캐릭터는 안 나옴');
+    assert.notEqual(gen('u', i, 0, 0, LEGENDS, allS).grade, 'S', '그 포지션 캐릭터를 다 가졌으면 S는 없음');
+    const off = gen('u', i, 0, 0, LEGENDS.map((l) => Object.assign({}, l, { active: false })));
+    assert.notEqual(off.legendId, 'lg_t_s', '비활성 캐릭터는 안 나옴');
+    assert.notEqual(gen('u', i, 0, 0, LEGENDS, new Set(['lg_t_s'])).legendId, 'lg_t_s', '이미 가진 캐릭터는 안 나옴');
   }
   // S 대신 A로 바뀐 슬롯도 같은 시드로 항상 같아요
-  assert.deepEqual(gen('u', 12, 0, 0, []), gen('u', 12, 0, 0, []));
+  assert.deepEqual(gen('u', 12, 0, 0, LEGENDS, allS), gen('u', 12, 0, 0, LEGENDS, allS));
+});
+
+test('S급 풀: 3·4스텝 특성(도깨비 리그 전용 제외)마다 정확히 한 명, 관리자 캐릭터가 같은 특성 자동 캐릭터보다 우선, 예시 캐릭터는 빠짐', () => {
+  const ex = shop.exampleLegends(0);
+  const pool = shop.legendPool(LEGENDS.concat(ex));
+  const keys = pool.map((l) => l.traitKey);
+  assert.equal(new Set(keys).size, keys.length, '특성 중복 없음');
+  const elig = Object.keys(T).filter((k) => T[k].step >= 3 && T[k].step <= 4 && T[k].theme !== 'dokkaebi');
+  assert.deepEqual(keys.slice().sort(), elig.slice().sort());
+  assert.equal(pool.find((l) => l.traitKey === 'zero_tempo').id, 'lg_t_s');
+  assert.ok(pool.every((l) => !l.id.startsWith('lg_example_')));
+  for (const l of shop.AUTO_LEGENDS) {
+    const n = [...l.name].length;
+    assert.ok(n >= 2 && n <= 4, l.name + ' 이름 2~4글자');
+    assert.ok(T[l.traitKey].pos.includes(l.position), l.name + ' 포지션');
+    assert.equal(athletes.gradeOfStats(l.position, l.potentialStats), 'S', l.name + ' S급 능력치');
+  }
 });
 
 test('생성 규칙: 능력치는 등급 범위 안, 레벨은 START_LEVEL, 특성은 등급 규칙(A급 3스텝은 패시브만)을 따른다', () => {
@@ -98,6 +121,7 @@ test('생성 규칙: 능력치는 등급 범위 안, 레벨은 START_LEVEL, 특�
   const total = { C: 0, B: 0, A: 0 };
   for (let i = 0; i < 6000; i++) {
     const s = gen('rule', i, i % 3, i % SH.slots, []);
+    if (s.grade === 'S') continue; // S급은 캐릭터 풀에서 나와요(위 테스트)
     const g = G[s.grade];
     const p = s.potentialStats;
     assert.equal(s.level, progression.START_LEVEL);
@@ -538,7 +562,7 @@ test('S급 구매: 캐릭터 풀에서 나온 S 슬롯을 사면 legendId·특�
     // 이 사람에게 S 세터 슬롯(0번)에 S급이 나오는 구간을 찾아요.
     const base = Math.floor(t.clock.t / SH.periodMs);
     let w = base;
-    while (gen(u.id, w, 0, 0, t.app.store.data.legends).grade !== 'S') w += 1;
+    for (let sl = gen(u.id, w, 0, 0, t.app.store.data.legends); !(sl.grade === 'S' && sl.legendId === lg.id); sl = gen(u.id, w, 0, 0, t.app.store.data.legends)) w += 1;
     // 재화는 시계를 옮기기 전에 지급해요(S가 나오는 구간이 하루 넘게 뒤면 관리자 세션이 만료돼 지급이 실패할 수 있어요)
     const g = await t.grant(u.id, 5000);
     assert.equal(g.status, 200, JSON.stringify(g.json));
@@ -621,17 +645,19 @@ test('관리자 S급 캐릭터 지급: 레벨·legendId·특성이 맞고 소유
   } finally { await t.close(); }
 });
 
-test('S 풀이 비어 있으면 S 슬롯은 A급으로 나온다(서버 기본값 legends: [])', async () => {
+test('관리자 캐릭터가 없어도(legends: []) 자동 캐릭터로 S급이 나온다', async () => {
   const t = await boot();
   try {
     const u = await t.addUser('유저');
     assert.deepEqual(t.app.store.data.legends, []);
     const base = Math.floor(t.clock.t / SH.periodMs);
-    for (let w = base; w < base + 300; w++) {
+    let sN = 0;
+    for (let w = base; w < base + 120; w++) {
       t.clock.t = w * SH.periodMs;
       const s = (await t.call('GET', '/api/shop', { token: u.token })).json;
-      assert.ok(s.slots.every((x) => x.grade !== 'S'));
+      for (const x of s.slots) if (x.grade === 'S') { sN++; assert.ok(String(x.athlete.legendId).startsWith('lg_auto_')); }
     }
+    assert.ok(sN > 10, 'S ' + sN);
   } finally { await t.close(); }
 });
 

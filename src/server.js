@@ -1336,7 +1336,7 @@ function createApp(opts = {}) {
     requireAdmin(req);
     const p = findPlayer(params.id);
     if (!p) throw new HttpError(404, '선수를 찾을 수 없어요.', 'no_player');
-    const lg = findLegend(body && body.legendId);
+    const lg = findLegend(body && body.legendId) || shopLib.AUTO_LEGENDS.find((l) => l.id === (body && body.legendId)); // (12/13) 자동 S급 캐릭터도 지급할 수 있어요
     if (!lg) throw new HttpError(404, '없는 캐릭터예요.', 'no_legend');
     let level = progression.START_LEVEL;
     if (body.level !== undefined && body.level !== null && body.level !== '') {

@@ -6,6 +6,7 @@
 // 상점 상태는 저장하지 않고 매번 다시 계산합니다: 같은 (사용자, 30분 구간, 새로고침 횟수, 슬롯)이면 항상 같은 선수가 나와요.
 // 저장되는 것은 player.shop = { window, rerolls, bought: [슬롯...], boughtLegends: [S급 캐릭터 ID...] }뿐입니다.
 
+const { AUTO_LEGENDS } = require('./auto-legends');
 const cfg = require('./config');
 const volley = require('./volley');
 const { Rng } = require('./volley/rng');
@@ -116,6 +117,16 @@ function rerollCost(rerolls) {
  * @param {Set<string>} [o.ownedLegendIds] 이 사람이 이미 가진 캐릭터 ID(상점에서 빼요)
  * @returns 구매 시 선수를 만들 수 있는 명세 { slot, grade, position, name, story, level, potentialStats, traitKey, wsStyle, legendId?, price }
  */
+// (12/13) S급 캐릭터 풀 = 관리자가 만든 캐릭터(먼저 만든 순) + 자동 캐릭터(src/auto-legends.js). 특성 하나당 한 명만 들어가요.
+//   예전 예시 캐릭터(lg_example_*)는 자동 캐릭터로 바뀌면서 상점에 더 나오지 않아요(이미 가진 선수는 그대로).
+function legendPool(dbLegends) {
+  const out = [], seen = new Set();
+  const custom = (dbLegends || []).filter((l) => l && l.active !== false && !/^lg_example_/.test(l.id)).slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  for (const l of custom) { if (seen.has(l.traitKey)) continue; seen.add(l.traitKey); out.push(l); }
+  for (const l of AUTO_LEGENDS) if (!seen.has(l.traitKey)) { seen.add(l.traitKey); out.push(l); }
+  return out;
+}
+
 function generateSlot({ userId, window, rerolls, slot, legends, ownedLegendIds }) {
   const rng = new Rng(fnv(`${userId}|${window}|${rerolls}|${slot}`));
   const posRoll = rng.float();
@@ -125,7 +136,7 @@ function generateSlot({ userId, window, rerolls, slot, legends, ownedLegendIds }
   let legend = null;
   if (grade === 'S') {
     const owned = ownedLegendIds || new Set();
-    const pool = (legends || []).filter((l) => l.active !== false && l.position === position && !owned.has(l.id));
+    const pool = legendPool(legends).filter((l) => l.position === position && !owned.has(l.id));
     if (pool.length) legend = pool[Math.floor(legendRoll * pool.length)];
     else grade = 'A'; // 풀이 비었거나 이미 다 가졌으면 S 대신 A
   }
@@ -321,5 +332,5 @@ function exampleLegends(t) {
 module.exports = {
   SLOT_POSITIONS, fnv, rollStats, rollTraitKey, priceOf, releasePrice, rerollCost,
   generateSlot, generateSlots, stateOf, athleteFromSpec, slotView, shopView, athleteInfo,
-  makeLegend, updateLegend, legendView, legendWarning, exampleLegends,
+  makeLegend, updateLegend, legendView, legendWarning, exampleLegends, legendPool, AUTO_LEGENDS,
 };
