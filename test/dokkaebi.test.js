@@ -92,8 +92,7 @@ test('도깨비 리그: 10단계 일렬, 골드 보스를 깨면 열리고, 마�
   assert.equal(boss.team.info.WS.trait.key, 'dokkaebi');
   assert.equal(boss.rewardAthlete.grade, 'S+');
   assert.equal(boss.rewardAthlete.traitKey, 'dokkaebi');
-  // 보스가 리그에서 가장 강한 팀(종합 능력치), 마지막 세 팀은 1단계보다 훨씬 강해요(난이도는 시뮬레이션으로 맞춤)
-  assert.equal(Math.max(...list.map((s) => s.team.ovr.team)), boss.team.ovr.team);
+  // 마지막 세 팀은 1단계보다 훨씬 강해요. 보스 난이도는 종합 능력치가 아니라 시뮬레이션 승률(최선 한계 돌파 조합 약 15%)로 맞춰요(12/13 Song)
   for (const s of list.slice(7)) assert.ok(s.team.ovr.team > list[0].team.ovr.team + 40, s.id);
   // 골드 보스 전에는 잠겨 있고, 깨면 1단계만 열려요
   const before = new Set(stages.STAGES.filter((s) => s.id !== 'rampart' && ['bronze', 'silver', 'gold'].includes(s.chapter)).map((s) => s.id));
