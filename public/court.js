@@ -2405,6 +2405,18 @@
     var rise = dkEase(u / 950), fy = h * 0.5 + S * 0.22 + h * 0.6 * (1 - rise), fS = S * (0.72 + 0.22 * rise) * (1 + (pk > 0 ? 0.04 * smooth(pk / 200) : 0));
     var eye = smooth((u - 650) / 220), rage = smooth((u - PEAK + 150) / 200) * (1 - 0.5 * smooth((u - 1900) / 400));
     var fx = wide ? w * 0.3 : w / 2 + (wisp ? 0 : -dir * w * 0.12 * smooth((u - 700) / 400));
+    // (12/13) 더 화려하게 ⓐ 얼굴 뒤: 천천히 도는 거대한 빛살 + 겹겹이 도는 금빛 문양 고리 + 피크에 모여드는 속도선
+    c.save(); c.globalCompositeOperation = 'lighter';
+    var rayE = smooth((u - 300) / 600) * env * (0.55 + 0.45 * smooth((u - PEAK + 200) / 250)), RR = Math.max(w, h) * 1.1;
+    if (rayE > 0.01) {
+      c.beginPath(); for (i = 0; i < 18; i++) { var a0 = u / 3200 + i * 0.349, aw = 0.035 + 0.025 * rnd(i + 40); c.moveTo(fx, fy); c.lineTo(fx + Math.cos(a0 - aw) * RR, fy + Math.sin(a0 - aw) * RR); c.lineTo(fx + Math.cos(a0 + aw) * RR, fy + Math.sin(a0 + aw) * RR); c.closePath(); }
+      var rg = c.createRadialGradient(fx, fy, fS * 0.2, fx, fy, RR * 0.7); rg.addColorStop(0, colorA(wisp ? DK.wisp2 : DK.gold2, 0.4 * rayE)); rg.addColorStop(0.5, colorA(acc, 0.12 * rayE)); rg.addColorStop(1, colorA(acc, 0)); c.fillStyle = rg; c.fill();
+      for (i = 0; i < 4; i++) { var rI = fS * (1.0 + i * 0.28) * (0.85 + 0.15 * rise), rr2 = u / (2200 - i * 350) * (i % 2 ? -1 : 1), nn = 12 + i * 6; c.globalAlpha = rayE * (0.6 - i * 0.12); c.strokeStyle = i % 2 ? acc : DK.gold2; c.lineWidth = i ? 1.2 : 2; c.setLineDash([fS * 0.08, fS * 0.05]); c.lineDashOffset = -u / 20 * (i % 2 ? 1 : -1); c.beginPath(); c.arc(fx, fy, rI, 0, 6.283); c.stroke(); c.setLineDash([]);
+        for (var q = 0; q < nn; q++) { var aq = rr2 + q * 6.283 / nn; glow(c, fx + Math.cos(aq) * rI, fy + Math.sin(aq) * rI, fS * 0.022, i % 2 ? acc : DK.gold2, rayE * 0.9); } }
+      c.globalAlpha = 1;
+    }
+    if (pk > -260 && pk < 200) { var sl = Math.sin(Math.PI * clamp((pk + 260) / 460, 0, 1)) * env; for (i = 0; i < 36; i++) { var an = i * 0.1745 + rnd(i + 7) * 0.1, r1 = Math.max(w, h) * (0.75 - 0.5 * clamp((pk + 260) / 460, 0, 1)) * (0.8 + 0.4 * rnd(i + 3)), ln = Math.max(w, h) * (0.06 + 0.1 * rnd(i + 5)); taper(c, fx + Math.cos(an) * (r1 + ln), fy + Math.sin(an) * (r1 + ln), fx + Math.cos(an) * r1, fy + Math.sin(an) * r1, 3, 0.4, i % 3 ? acc : '#FFFFFF', 0.7 * sl); } }
+    c.restore();
     c.save(); c.globalCompositeOperation = 'lighter';
     var hr = fS * 0.78, rot = u / 1800;
     c.globalAlpha = 0.55 * env * rise; c.strokeStyle = DK.gold; c.lineWidth = 2;
@@ -2457,6 +2469,29 @@
       }
     }
     c.restore();
+    // (12/13) 더 화려하게 ⓑ 피크: 하얀 섬광 → 겹겹이 퍼지는 충격 고리 → 사방으로 터지는 불꽃(꼬리)·별 반짝임 → 사선 빛 띠. 이후 하늘에 도깨비불 불꽃놀이
+    c.save(); c.globalCompositeOperation = 'lighter';
+    var pT = wisp ? u - 1300 : pk;
+    if (pT > -30 && pT < 160) { c.fillStyle = colorA('#FFFFFF', 0.7 * (1 - clamp((pT + 30) / 190, 0, 1))); c.fillRect(-40, -40, w + 80, h + 80); }
+    if (pT > 0 && pT < 1100) {
+      var bk = easeOut(pT / 700), ba = 1 - pT / 1100, bcx = fx, bcy = fy - fS * 0.05;
+      for (i = 0; i < 4; i++) { var dI = pT - i * 70; if (dI <= 0) continue; var e3 = easeOut(dI / 800); c.globalAlpha = Math.max(0, 1 - dI / 900) * (0.9 - i * 0.15); c.strokeStyle = i % 2 ? acc : (i ? DK.gold2 : '#FFFFFF'); c.lineWidth = 3.2 - i * 0.6; c.beginPath(); c.ellipse(bcx, bcy, fS * (0.3 + 2.4 * e3), fS * (0.24 + 1.7 * e3), 0, 0, 6.283); c.stroke(); }
+      c.globalAlpha = 1;
+      for (i = 0; i < 70; i++) { var pa = rnd(i + 101) * 6.283, pv = fS * (0.6 + 2.4 * rnd(i + 103)), pq = 1 - Math.exp(-pT / 260), pxx = bcx + Math.cos(pa) * pv * pq * 1.3, pyy = bcy + Math.sin(pa) * pv * pq + pT * pT * fS * 0.0000009;
+        var col = i % 3 === 0 ? '#FFFFFF' : i % 3 === 1 ? acc : (wisp ? DK.wispDeep : DK.gold2);
+        glow(c, pxx, pyy, fS * (0.012 + 0.02 * rnd(i + 107)), col, ba);
+        if (i % 2 === 0) taper(c, pxx, pyy, pxx - Math.cos(pa) * fS * 0.22 * ba, pyy - Math.sin(pa) * fS * 0.16 * ba, 2.6, 0.3, col, 0.85 * ba);
+        if (i % 7 === 0) spark4(c, pxx, pyy, fS * 0.05 * (0.6 + rnd(i + 3)), '#FFFFFF', ba * Math.max(0, Math.sin(pT / 50 + i))); }
+      var bu = pT - 60, band = Math.sin(Math.PI * clamp(bu / 650, 0, 1));
+      if (band > 0.01) { var bw = w * 0.2, bx = -0.3 * w + 1.6 * w * easeOut(bu / 650), skw = h * 0.35; [[bw, 0.55, acc], [bw * 0.14, 0.9, '#FFFFFF'], [bw * 0.4, 0.35, DK.gold2]].forEach(function (b2) { var x0 = bx - b2[0] / 2, gg = c.createLinearGradient(x0, 0, x0 + b2[0], 0); gg.addColorStop(0, colorA(b2[2], 0)); gg.addColorStop(0.5, colorA(b2[2], b2[1] * band)); gg.addColorStop(1, colorA(b2[2], 0)); c.fillStyle = gg; c.beginPath(); c.moveTo(x0 + skw, 0); c.lineTo(x0 + b2[0] + skw, 0); c.lineTo(x0 + b2[0] - skw, h); c.lineTo(x0 - skw, h); c.closePath(); c.fill(); }); }
+    }
+    for (i = 0; i < 5; i++) { // 불꽃놀이: 피크 뒤 화면 곳곳에서 터지는 도깨비불·금빛 불꽃
+      var fT = pT - 260 - i * 190; if (fT < 0 || fT > 900) continue;
+      var fxx = w * (0.12 + 0.76 * rnd(i + 201)), fyy = h * (0.18 + 0.3 * rnd(i + 203)), fq = 1 - Math.exp(-fT / 200), fa2 = 1 - fT / 900, fc = i % 2 ? acc : (wisp ? DK.wisp2 : DK.gold2);
+      glow(c, fxx, fyy, fS * 0.25 * (1 - fq * 0.5), fc, fa2 * 0.6 * (1 - smooth(fT / 300)));
+      for (var jj = 0; jj < 16; jj++) { var fa3 = jj * 0.3927 + rnd(i * 17 + jj), fr2 = fS * (0.25 + 0.2 * rnd(jj + i)) * fq, px2 = fxx + Math.cos(fa3) * fr2, py2 = fyy + Math.sin(fa3) * fr2 + fT * fT * fS * 0.0000006; glow(c, px2, py2, fS * 0.018, fc, fa2); if (jj % 2) taper(c, px2, py2, px2 - Math.cos(fa3) * fS * 0.08 * fa2, py2 - Math.sin(fa3) * fS * 0.08 * fa2, 2, 0.3, fc, 0.7 * fa2); }
+    }
+    c.restore();
     // ④ 이름: 큰 한글(금빛/푸른 그라데이션 + 검은 테두리)이 내려찍히듯 들어오고, 위에 '— 도깨비 수호신 —'
     var nu = u - (wisp ? 1300 : PEAK - 40), na = smooth(nu / 120) * (1 - smooth((u - (L - 450)) / 350));
     if (na > 0.01) {
@@ -2499,16 +2534,22 @@
     var p = st.players[o.p], px = p ? p.x : o.x0;
     if (layer === 'back') {
       // (12/13) 거대한 도깨비의 상체가 땅을 흔들며 솟아올라(상대 쪽을 바라봄) 관절 달린 팔로 방망이를 치켜들었다가, 타격 순간 공을 향해 내리쳐요
-      var since = d + DK_GIANT_PRE, rise = dkEase(since / 620), fade = 1 - smooth((d - 220) / 520), a = smooth(since / 120) * fade; if (a <= 0.01) return;
+      var since = d + DK_GIANT_PRE, rq = clamp(since / 600, 0, 1), rise = 1 + 2.4 * Math.pow(rq - 1, 3) + 1.4 * Math.pow(rq - 1, 2), fade = 1 - smooth((d - 220) / 520), a = smooth(since / 120) * fade; if (a <= 0.01) return;
       var H = Math.min(s * 5.4, (this.ground - 6) / 1.2), gy = this.ground, R = this;
       var quake = 1 - smooth((since - 520) / 260), slamQ = d >= 0 && d < 260 ? 1 - d / 260 : 0, fl = Math.floor(t / 26);
       var jx = (rnd(fl) - 0.5) * s * (0.4 * quake + 0.3 * slamQ), jy = (rnd(fl + 5) - 0.5) * s * (0.25 * quake + 0.2 * slamQ);
       var gx = this.X(px - dir * 1.6) + jx, sink = (1 - rise) * H * 0.85 + jy;
       var shY = gy - H * 0.6 + sink;
       // 방망이 자세: 솟는 동안 앞으로 늘어뜨림 → 치켜듦(-450~-150ms) → 내려침(-150~0ms)
-      var wu = dkEase((d + 450) / 300), sw = d < -150 ? 0 : dkEase((d + 150) / 150), ft = d <= 0 ? 0 : easeOut(d / 140), lean = -0.32 * (1 - sw) - 0.1 * wu * (1 - sw) + 0.14 * sw + 0.08 * ft; // ft: 공을 친 뒤 바닥 쪽으로 끝까지 내려치는 마무리
+      var wu = dkEase((d + 480) / 280), hold = d > -230 && d < -170 ? Math.sin((d + 230) / 60 * Math.PI) : 0; // 치켜들기 + 정점에서 힘을 모으는 떨림
+      var acc3 = function (x) { x = clamp(x, 0, 1); return x * x * x * (x * (x * 6 - 15) + 10); }; // 처음엔 느리고 가운데서 확 빨라지는 휘두르기
+      var s1 = acc3((d + 200) / 190), s2 = acc3((d + 160) / 155), s3 = acc3((d + 125) / 125), sw = s2; // 위팔 → 아래팔 → 방망이 순서(채찍)
+      var ftRaw = d <= 0 ? 0 : clamp(d / 520, 0, 1), ft = d <= 0 ? 0 : (1 - Math.exp(-d / 55)) * (1 + 0.28 * Math.sin(d / 60) * Math.exp(-d / 160)); // 끝까지 내려친 뒤 반동하며 멈춤
+      var lean = -0.3 * (1 - s1) - 0.16 * wu * (1 - s1) + 0.24 * s1 + 0.1 * ft - 0.06 * ftRaw + 0.012 * hold;
+      var bob = -H * 0.035 * wu * (1 - s1) + H * 0.05 * (d > 0 ? Math.sin(Math.PI * clamp(d / 260, 0, 1)) : 0); // 치켜들 때 몸을 펴고, 내려친 뒤 무게가 실려 가라앉아요
+      shY += bob; // ft: 공을 친 뒤 바닥 쪽으로 끝까지 내려치는 마무리
       var hit = this.replay.ballAt(o.hitT + 1), hbx = (hit && hit.vis !== false && isFinite(hit.x)) ? this.X(hit.x) : gx + dir * H, hby = (hit && isFinite(hit.y)) ? this.Y(hit.y) - s * 0.2 : gy - H * 0.7;
-      var L1 = H * 0.22, L2 = H * 0.21, aw = H * 0.09;
+      var L1 = H * 0.3, L2 = H * 0.29, aw = H * 0.085;
       // 오른쪽을 본다고 놓고 계산한 뒤 dir로 뒤집어요(P: 몸 기준 좌표 → 화면, A: 각도 → 화면 각도)
       var P = function (dx, dy) { var cl = Math.cos(lean), sl = Math.sin(lean), rx = dx * cl - dy * sl, ry = dx * sl + dy * cl; return { x: gx + dir * rx, y: gy + ry }; };
       var A = function (th) { return (dir > 0 ? th : Math.PI - th) + dir * lean; };
@@ -2517,7 +2558,7 @@
       // 내려칠 때 손 위치(앞팔 끝)에서 공까지 → 방망이 각도·길이
       var a1s = A(0.35), a2s = A(0.55), hsx = shF.x + Math.cos(a1s) * L1 + Math.cos(a2s) * L2, hsy = shF.y + Math.sin(a1s) * L1 + Math.sin(a2s) * L2;
       var cAng = Math.atan2(hby - hsy, (hbx - hsx) * dir), clubL = clamp(Math.hypot(hbx - hsx, hby - hsy), H * 0.38, H * 0.66);
-      var A1 = A(lerp(lerp(1.2, -0.3, wu), 0.35, sw) + 0.45 * ft), A2 = A(lerp(lerp(0.3, -1.35, wu), 0.55, sw) + 0.5 * ft), C = A(lerp(lerp(-0.6, -2.35, wu), cAng, sw) + (Math.max(cAng + 0.5, 1.0) - cAng) * ft - lean);
+      var A1 = A(lerp(lerp(1.2, -0.45, wu), 0.35, s1) + 0.5 * ft + 0.03 * hold), A2 = A(lerp(lerp(0.3, -1.7, wu), 0.55, s2) + 0.55 * ft + 0.05 * hold), C = A(lerp(lerp(-0.6, -2.75, wu), cAng, s3) + (Math.max(cAng + 0.6, 1.1) - cAng) * ft - lean);
       var ex = shF.x + Math.cos(A1) * L1, ey = shF.y + Math.sin(A1) * L1, hx = ex + Math.cos(A2) * L2, hy = ey + Math.sin(A2) * L2;
       // 뒷팔: 솟는 동안 땅을 짚고 밀어 올렸다가, 다 올라오면 주먹을 허리춤에
       var gp = P(-H * 0.5, 0), fp = P(-H * 0.3, shY - gy + H * 0.36), tk = smooth((rise - 0.6) / 0.35), tbx = lerp(gp.x, fp.x, tk), tby = lerp(gp.y - s * 0.1, fp.y, tk);
@@ -2557,7 +2598,7 @@
       if (ee > 0.01) [-1, 1].forEach(function (sd) { glow(c, hd.x + dir * hw * 0.36 + sd * hw * 0.42 * (sd === -dir ? 0.82 : 1), hd.y - H * 0.34 * 0.06, H * 0.05, '#FFB02E', ee); });
       c.restore();
       // 앞팔 + 방망이(휘두를 때 잔상)
-      if (sw > 0.05 && sw < 1) { c.globalCompositeOperation = 'lighter'; for (i = 1; i <= 4; i++) dkClub(c, hx, hy, C - dir * 0.22 * i * (1 - sw * 0.5), clubL, a * 0.16 * (5 - i) / 4, 0.85); c.globalCompositeOperation = 'source-over'; }
+      if (s3 > 0.02 && d < 90) { c.globalCompositeOperation = 'lighter'; var spd = d < 0 ? Math.sin(Math.PI * s3) : 1 - d / 90; for (i = 1; i <= 7; i++) dkClub(c, hx - Math.cos(A2) * L2 * 0.04 * i, hy - Math.sin(A2) * L2 * 0.04 * i, C - dir * 0.13 * i * spd, clubL, a * 0.2 * spd * (8 - i) / 7, 0.9); c.globalCompositeOperation = 'source-over'; }
       dkClub(c, hx, hy, C, clubL, a, smooth((d + 450) / 400));
       limb(shF.x, shF.y, ex, ey, hx, hy, aw, 1);
       c.restore(); // 땅 가림 해제
@@ -2792,9 +2833,11 @@
     var w = this.w, h = this.h, v = u - CS_PEAK, i, ea = fa * smooth((v + 300) / 300);
     if (ea <= 0.01) return;
     if (layer === 0) {
-      var fx = cx + dir * w * 0.36, fS = Math.min(h * 0.62, w * 0.3), fy = h * 0.52 + (1 - easeOut((u - 100) / 500)) * h * 0.4;
-      c.save(); c.globalCompositeOperation = 'source-over'; dkHead(c, fx, fy, fS, { eye: smooth((v + 120) / 200), rage: smooth(v / 200) * 0.8, a: 0.85 * ea }); c.restore();
-      [-1, 1].forEach(function (sd) { glow(c, fx + sd * fS * 0.19, fy - fS * 0.06, fS * 0.12, '#FFB02E', smooth((v + 120) / 200) * ea); });
+      // (12/13 Song) 도깨비 자체는 S+ 도깨비만의 것이라, 여기는 실루엣 뒤에 금빛 단청 문양 고리만 돌아요
+      var fx = cx + dir * w * 0.36, fS = Math.min(h * 0.62, w * 0.3), fy = h * 0.5 + (1 - easeOut((u - 100) / 500)) * h * 0.3, rr0 = fS * 0.55 * (0.8 + 0.2 * easeOut((u - 100) / 600));
+      for (i = 0; i < 3; i++) { var rot = u / (1600 - i * 300) * (i % 2 ? -1 : 1), rI = rr0 * (1 + i * 0.22); c.globalAlpha = ea * (0.7 - i * 0.18); c.strokeStyle = i === 1 ? pal.acc : DK.gold2; c.lineWidth = i === 0 ? 2.4 : 1.4; c.beginPath(); c.arc(fx, fy, rI, 0, 6.283); c.stroke();
+        c.beginPath(); for (var jj = 0; jj < 16 + i * 8; jj++) { var aa = rot + jj * 6.283 / (16 + i * 8); c.moveTo(fx + Math.cos(aa) * rI, fy + Math.sin(aa) * rI); c.lineTo(fx + Math.cos(aa) * rI * (1.06 + 0.04 * (jj % 2)), fy + Math.sin(aa) * rI * (1.06 + 0.04 * (jj % 2))); } c.stroke(); }
+      c.globalAlpha = 1; glow(c, fx, fy, rr0 * 1.4, pal.main, 0.35 * ea); glow(c, fx, fy, rr0 * 0.5, '#FFFFFF', 0.25 * ea * smooth((v + 60) / 120) * (1 - smooth(v / 500)));
       for (i = 0; i < 8; i++) { var an = u / 700 + i * 0.785, rr = fS * 0.75; var wx = fx + Math.cos(an) * rr, wy = fy + Math.sin(an) * rr * 0.6; glow(c, wx, wy, fS * 0.1, DK.wispDeep, 0.6 * ea); dkFlame(c, wx, wy, fS * 0.035, u, 130 + i, [DK.wispDeep, DK.wisp, '#FFFFFF'], ea); }
       return;
     }
