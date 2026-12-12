@@ -19,6 +19,7 @@
   // (12/13 Song) 180km/h 이상 강스파이크가 상대 코트 바닥에 꽂히는 순간: 거의 멈춘 듯한 슬로우(core 동안 factor) 뒤 부드럽게 원래 속도로.
   //   착지 core(0~80ms)를 약 1초, 앞뒤 완급까지 합쳐 실제로 약 2초 정도 머물러요.
   var SLAM_KMH = 180, SLAM_SLOW = { pre: 1, core0: 0, core1: 90, post: 380, factor: 0.1 }; // (12/13 Song) 착지 전에는 그대로, 바닥에 닿는 순간부터 슬로우
+  var SLOT_X = 200; // (12/13) 위쪽 표시가 다음 표시에 자리를 넘기며 사라지는 시간(ms)
   var SMASH_HOLD = 160, SMASH_WARP_MS = 620; // (12/13) 180km/h 이상 타격: 히트스탑(ms)과 공간 왜곡 연출 길이
   var CUE_MS = 1500, LONG_RALLY = 18, HOT_RALLY = 12, NET_FX_MS = 750, DOWN_FX_MS = 1300;
   var MEGA_IMPACT_MS = 1100;
@@ -341,6 +342,15 @@
       self.killBlocks.forEach(function (k) { if (q.t >= k.t - 200 && q.t < k.t + KB_MS - 150) q.t = k.t + KB_MS - 150; });
     });
     this.cues.sort(function (a, b) { return a.t - b.t; });
+    // (12/13) 화면 위쪽 한 자리(구속 숫자·KILL BLOCK·SUPER DIG·SMASH·상황 배너)는 '나중에 나온 것'이 차지해요.
+    //   먼저 있던 표시는 새 표시가 나오는 순간 SLOT_X(ms)에 걸쳐 사라지고, 새 표시가 끝나도 다시 나타나지 않아요(깜빡임 방지).
+    var sl = [];
+    this.touches.forEach(function (e) { if (e.action === 'serve' || (e.action === 'spike' && e.kmh != null && !(e.skill === 'dokkaebi' && e.variant === 'wisp'))) sl.push(e.t); });
+    this.megaImpacts.forEach(function (im) { sl.push(im.t + 40); });
+    this.superDigs.forEach(function (d) { sl.push(d.t); });
+    this.killBlocks.forEach(function (k) { sl.push(k.t); });
+    this.cues.forEach(function (q) { sl.push(q.t); });
+    this.slotT = sl.sort(function (a, b) { return a - b; });
     this.finalPoint = this.winner != null && this.points.length ? this.points[this.points.length - 1] : null;
     // 예전(비 S급) 특성 컷신(캐논·서브 마스터·파괴자·스나이퍼·클러치 등)은 없앴어요. sfx.js가 읽는 rp.cannons는 빈 목록으로 남겨요.
     this.cannons = [];
@@ -512,6 +522,13 @@
     if (u < hold + cm) { var q = (u - hold) / cm; return hold * (1 - q * q * q * (q * (q * 6 - 15) + 10)); } // 더 부드러운 곡선(smootherstep)
     return 0;
   }
+  // 시각 t0에 시작한 위쪽 표시가 지금(t) 얼마나 남았는지(1 = 그대로, 0 = 사라짐): t0 뒤에 다른 표시가 시작했으면 그때부터 사라져요
+  Replay.prototype.slotCut = function (t0, t) {
+    var L = this.slotT; if (!L) return 1;
+    var lo = 0, hi = L.length; while (lo < hi) { var m = (lo + hi) >> 1; if (L[m] <= t0 + 1) lo = m + 1; else hi = m; }
+    if (lo >= L.length || L[lo] > t) return 1;
+    return clamp(1 - (t - L[lo]) / SLOT_X, 0, 1);
+  };
   Replay.prototype.displayT = function (t) {
     var hs = this.hitStops, i = lastIdx(hs, t), lag = 0, hold = null;
     for (var k = i; k >= 0; k--) {
@@ -1399,12 +1416,14 @@
     }
     c.save(); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); this.drawTension(st); c.restore();
     // 배너는 화면 위쪽 한 자리에 하나만: 세트 종료 > KILL BLOCK > SUPER DIG > SMASH
-    var bnSet = st.setFx && st.setFx.age > 150, bnKb = st.killBlock && st.killBlock.age > 0 && st.killBlock.age < BN_MS, bnDig = st.dig && st.dig.age > 0 && st.dig.age < BN_MS;
-    if (st.impact && st.impact.mega && !bnSet && !bnKb && !bnDig) this.drawMegaText(st.impact);
-    if (bnDig && !bnSet && !bnKb) this.drawDigText(st.dig, st);
-    if (bnKb && !bnSet) this.drawKillBlockText(st.killBlock, st);
-    var cueOn = st.cue && !st.setFx;
-    if (cueOn) { c.save(); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); this.drawCue(st.cue); c.restore(); }
+    //   (12/13) 겹치면 나중에 나온 배너가 이기고, 먼저 있던 배너는 부드럽게 사라진 뒤 다시 나오지 않아요(Replay.slotCut)
+    var bnSet = st.setFx && st.setFx.age > 150, bnKb = st.killBlock && st.killBlock.age > 0 && st.killBlock.age < BN_MS, bnDig = st.dig && st.dig.age > 0 && st.dig.age < BN_MS, rpl = this.replay;
+    var fMega = st.impact && st.impact.mega ? rpl.slotCut(st.t - st.impact.age + 40, st.t) : 0, fDig = bnDig ? rpl.slotCut(st.t - st.dig.age, st.t) : 0, fKb = bnKb ? rpl.slotCut(st.t - st.killBlock.age, st.t) : 0;
+    if (fMega > 0 && !bnSet) this.drawMegaText(st.impact, fMega);
+    if (fDig > 0 && !bnSet) this.drawDigText(st.dig, fDig);
+    if (fKb > 0 && !bnSet) this.drawKillBlockText(st.killBlock, fKb);
+    var cueOn = st.cue && !st.setFx, fCue = cueOn ? rpl.slotCut(st.t - st.cue.age, st.t) : 0;
+    if (fCue > 0) { c.save(); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); st.cue.fade = fCue; this.drawCue(st.cue); c.restore(); }
     // 작전 타임만 가운데에 짧은 글자로(기세·역전 배너는 스코어보드 아래 한 줄로 대체)
     if (st.timeout && !st.setFx && !cueOn && !bnKb && !bnDig) this.drawTimeout(st.timeout, st.t - st.timeout.t);
     // 득점 섬광·세트 종료 글자(화면 기준, 흔들림·확대와 무관)
@@ -3852,7 +3871,7 @@
   Renderer.prototype.banner = function (o) {
     var age = o.age, dur = Math.min(o.dur, BN_MS * (o.size > 1 ? 1.27 : 1));
     if (age < 0 || age >= dur) return;
-    var a = smooth(age / BN_IN) * (1 - smooth((age - (dur - BN_OUT)) / BN_OUT));
+    var a = smooth(age / BN_IN) * (1 - smooth((age - (dur - BN_OUT)) / BN_OUT)) * (o.fade == null ? 1 : o.fade);
     if (a <= 0.01) return;
     var c = this.ctx, w = this.w, h = this.h, compact = this.compact();
     // 좁은 화면(스코어바가 캔버스 밖)은 화면 폭 기준, 넓은 화면은 위에 겹친 스코어바 아래로
@@ -3916,7 +3935,7 @@
     var mk = CUE_STYLE[q.kind]; if (!mk) return;
     var o = mk(this, q);
     if (q.deuce) o.info += ' · DEUCE';
-    o.age = q.age; o.dur = CUE_MS; o.team = q.team; // 듀스는 팀이 없어 가운데
+    o.age = q.age; o.dur = CUE_MS; o.team = q.team; o.fade = q.fade; // 듀스는 팀이 없어 가운데
     this.banner(o);
   };
 
@@ -4228,9 +4247,10 @@
   };
   // 서브 구속(스파이크 구속과 같은 자리·형식): 숫자 + 단위, 아래에 서브 종류 글자 한 줄(상자 없음)
   Renderer.prototype.drawServeSpeed = function (st) {
-    if (st.setFx || st.timeout || st.cue || (st.dig && st.dig.age > 0) || (st.impact && st.impact.mega) || (st.killBlock && st.killBlock.age > 0)) return; // 배너와 겹치지 않게
+    if (st.setFx || st.timeout) return;
     var c = this.ctx, s = this.s, sp = st.serveFx, sty = SERVE_STYLE[sp.type] || { label: '서브', col: '#E9EEF7' };
-    var fade = clamp((SPEED_SHOW_MS - sp.age) / SPEED_FADE_MS, 0, 1);
+    var fade = clamp((SPEED_SHOW_MS - sp.age) / SPEED_FADE_MS, 0, 1) * this.replay.slotCut(st.t - sp.age, st.t);
+    if (fade <= 0.01) return;
     if (this.speedCompact()) return this.mobileSpeed(sp.kmh, { core: '#FFFFFF', mid: sty.col, edge: sty.col }, clamp((sp.kmh - 35) / 85, 0, 1), sty.label, sp.age, fade);
     var pop = sp.age < 140 ? 1 + 0.2 * (1 - sp.age / 140) : 1;
     var cx = this.w / 2, ty = Math.max(106, this.h * 0.32), big = Math.max(13, s * 0.62), lab = Math.max(9, Math.min(12, s * 0.3));
@@ -4674,16 +4694,16 @@
   };
 
   // SUPER DIG·SAVE 배너
-  Renderer.prototype.drawDigText = function (dg) {
-    this.banner({
+  Renderer.prototype.drawDigText = function (dg, fd) {
+    this.banner({ fade: fd,
       age: dg.age, dur: DIG_MS, team: dg.team, title: dg.save ? 'SAVE' : 'SUPER DIG',
       info: dg.save ? 'PIERCE ' + (dg.stage || 3) : dg.kmh + ' km/h',
       col: dg.save ? SHIELD_COL[dg.stage >= 4 ? 4 : 3].main : this.kbCol(dg.team)
     });
   };
   // SMASH 배너(착지 직후). 이어지는 상황 배너(착지 + MEGA_IMPACT_MS - 150) 전에 사라져요
-  Renderer.prototype.drawMegaText = function (im) {
-    this.banner({ age: im.age - 40, dur: MEGA_IMPACT_MS - 190, team: im.dir > 0 ? 0 : 1, title: 'SMASH', info: im.kmh ? Math.round(im.kmh) + ' km/h' : '', col: '#FFA24D' });
+  Renderer.prototype.drawMegaText = function (im, fd) {
+    this.banner({ fade: fd, age: im.age - 40, dur: MEGA_IMPACT_MS - 190, team: im.dir > 0 ? 0 : 1, title: 'SMASH', info: im.kmh ? Math.round(im.kmh) + ' km/h' : '', col: '#FFA24D' });
   };
   /* ===== 타격감(접촉 공통): 화면 킥 · 공 찌그러짐 · 짧은 섬광 — 모두 st.hits(접촉 뒤 경과 ms)만으로 그려요 ===== */
   // 방향 킥: 힘이 향하는 쪽으로 최대 6px 밀렸다가 140ms 안에 급격히 돌아와요(살짝 되튐). 여러 개면 가장 큰 것 하나.
@@ -4767,9 +4787,10 @@
       }
       c.restore();
     }
-    if (st.setFx || st.timeout || st.cue || (st.dig && st.dig.age > 0) || (st.impact && st.impact.mega) || (st.killBlock && st.killBlock.age > 0)) return; // 배너가 떠 있으면 구속 숫자는 숨겨 겹치지 않게
-    // 구속 표시(상단 중앙): 숫자 + 단위만. 라벨·막대·POWER SPIKE 문구는 없앴어요.
-    var fade = clamp((SPEED_SHOW_MS - sp.age) / SPEED_FADE_MS, 0, 1);
+    if (st.setFx || st.timeout) return;
+    // 구속 표시(상단 중앙): 숫자 + 단위만. 다음 표시(배너·다음 구속)가 나오면 자리를 넘기고 다시 나오지 않아요
+    var fade = clamp((SPEED_SHOW_MS - sp.age) / SPEED_FADE_MS, 0, 1) * this.replay.slotCut(st.t - sp.age, st.t);
+    if (fade <= 0.01) return;
     if (this.speedCompact()) return this.mobileSpeed(sp.kmh, col, power, sp.quick ? 'QUICK' : sp.kmh >= MEGA_KMH ? 'SMASH' : '', sp.age, fade, sp.vx > 0 ? 1 : sp.vx < 0 ? -1 : 0);
     var pop = sp.age < 140 ? 1 + 0.2 * (1 - sp.age / 140) : 1;
     var cx = this.w / 2, ty = Math.max(106, this.h * 0.32), big = Math.max(13, s * 0.62);
@@ -5478,8 +5499,8 @@
   // 킬 블록 색: 팀 빛 색(검정·흰색 팀은 회색빛이 약해서 밝은 흰빛으로)
   Renderer.prototype.kbCol = function (k) { var t = this.th[k]; return t.key === 'black' || t.key === 'white' ? '#F2F6FF' : t.glow; };
   // KILL BLOCK 배너
-  Renderer.prototype.drawKillBlockText = function (kb) {
-    this.banner({ age: kb.age, dur: KB_MS, team: kb.team, title: 'KILL BLOCK', info: this.th[kb.team].label, col: this.kbCol(kb.team) });
+  Renderer.prototype.drawKillBlockText = function (kb, fd) {
+    this.banner({ fade: fd, age: kb.age, dur: KB_MS, team: kb.team, title: 'KILL BLOCK', info: this.th[kb.team].label, col: this.kbCol(kb.team) });
   };
   // 팔다리 공용 그리기(서 있는 몸·슬라이딩 몸이 같이 씀). A = 전체 투명도(잔상용)
   Renderer.prototype.limbLeg = function (ax, ay, tx, ty, px, py, team, bodyCol, rimCol, far, fdir, A) {
