@@ -579,6 +579,10 @@
     cover: function (t) { smp(t, 'touch', 0.6, 1); bubble(t, 420, 0.35, 2.6); bell(t + 0.04, N[5], 0.13, 0.7); bell(t + 0.11, N[8], 0.13, 0.9); },
     // 범실(아웃·네트·토스 실수): 힘 빠지는 '뿌우웅'
     miss: function (t) { bubble(t, 520, 0.25, 0.5); bubble(t + 0.12, 380, 0.25, 0.5); bell(t + 0.05, N[1], 0.07, 0.6, 0.3); },
+    // 세트·매치 포인트 방어(SAVED 배너): 짧게 '착' 잠기는 두 음
+    saved: function (t) { noise(t, 0.035, 0.14, 'highpass', 4200, 0.8, master); zing(t, 3100, 0.09); bell(t + 0.02, N[3], 0.1, 0.55, 0.5); bell(t + 0.11, N[7], 0.09, 0.8, 0.7); },
+    // 듀스: 똑같은 두 번의 맑은 울림(팽팽한 균형)
+    deuce: function (t) { kick(t, 0.18, true); bell(t, N[5], 0.11, 0.6, 0.6); kick(t + 0.17, 0.18, true); bell(t + 0.17, N[5], 0.11, 0.9, 0.7); },
     setWin: function (t) { chord(t + 0.3, [0, 2, 4, 7], 0.13, 1.8, 0.06); cheer(t + 0.2, 'cheer_big', 0.6, 2.6); }
   };
 
@@ -703,7 +707,12 @@
     (rp.effects || []).forEach(function (e) { if (e.kind === 'penetration') L.push({ t: e.t, fn: 'pierce', e: e }); });
     (rp.netHits || []).forEach(function (e) { L.push({ t: e.t, fn: 'net', e: e }); });
     (rp.downs || []).forEach(function (e) { L.push({ t: e.t, fn: 'down', e: e }); });
-    (rp.cues || []).forEach(function (e) { if (e.kind === 'rally') L.push({ t: e.t, fn: 'rally', e: e }); });
+    // 상황 배너 소리(ACE는 아래 득점 소리에 이미 있어요). SAVED는 득점 '띵-동'과 겹치지 않게 조금 뒤에
+    (rp.cues || []).forEach(function (e) {
+      if (e.kind === 'rally') L.push({ t: e.t, fn: 'rally', e: e });
+      else if (e.kind === 'saved') L.push({ t: e.t + 420, fn: 'saved', e: e });
+      else if (e.kind === 'deuce') L.push({ t: e.t + 60, fn: 'deuce', e: e });
+    });
     (rp.timeouts || []).forEach(function (e) { L.push({ t: e.t, fn: 'whistle', long: false }); });
     (rp.setEnds || []).forEach(function (e) { L.push({ t: e.t, fn: 'whistle', long: true }); if (e.t < (rp.durationMs || 1e12) - 200) L.push({ t: e.t + 1, fn: 'setWin', e: e }); });
     (rp.momentum || []).forEach(function (e) { if (e.on && e.fresh !== false) L.push({ t: e.t + 200, fn: 'momentum', e: e }); });
