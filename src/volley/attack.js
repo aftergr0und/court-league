@@ -101,6 +101,20 @@ function launch(ctx, { by, from, tMs, typeKey, kind, sigmaMul = 1, depthRange = 
       if (Math.hypot(v, (-from.y + 0.5 * g * Tv * Tv) / Tv) <= speedStat) { vh = v; T = Tv; break; }
     }
   }
+  // (12/13) 도깨비 방망이: 최저 구속(skill.minLaunch, m/s)을 보장해요. 같은 자리에 더 빠르게 꽂을 수 없으면(네트) 엔드라인 쪽으로 더 깊이 꽂아요.
+  if (skill && skill.minLaunch && Math.hypot(vh, (-from.y + 0.5 * g * T * T) / T) < skill.minLaunch) {
+    const end = dir > 0 ? cfg.court.length - 0.4 - from.x : from.x - 0.4, netY = cfg.court.netHeight + 0.3; // 거대한 도깨비의 강타는 높게 띄우는 실수가 없어요
+    let best = null;
+    for (let u2 = Math.max(0.5, ut); u2 <= Math.max(ut, end) + 1e-9 && !(best && best.ok); u2 += 0.25) {
+      const cap = Math.min(60, phys.maxSpeedOverNet(from.y, un, u2, netY, g));
+      for (let v = Math.max(4, vh); v <= cap + 1e-9; v += 0.25) {
+        const Tv = u2 / v, sp = Math.hypot(v, (-from.y + 0.5 * g * Tv * Tv) / Tv);
+        if (!best || sp > best.sp) best = { v, u: u2, T: Tv, sp, ok: sp >= skill.minLaunch };
+        if (sp >= skill.minLaunch) break;
+      }
+    }
+    if (best) { vh = best.v; ut = best.u; T = best.T; }
+  }
   const seg = { t0: Math.round(tMs), x0: from.x, y0: from.y, vx: dir * vh, vy: (-from.y + 0.5 * g * T * T) / T };
   const flight = phys.judgeFlight(seg, dir, cfg.court, g);
   const launchSpeed = Math.hypot(seg.vx, seg.vy);
@@ -239,7 +253,7 @@ function spike(ctx, team, tossInfo, anchorMs) {
       skills.use(ctx, atker, lead, { variant });
       if (variant === 'club') {
         typeKey = 'spike_strong';
-        skill = { key: 'dokkaebi', variant, by: atker, speedMul: T.club.speedMul, dmgMul: T.club.dmgMul, blockMul: T.club.blockMul, oppReceivePenalty: T.club.oppReceivePenalty, penetration: T.club.penetration };
+        skill = { key: 'dokkaebi', variant, by: atker, minLaunch: T.club.minKmh / 3.6, speedMul: T.club.speedMul, dmgMul: T.club.dmgMul, blockMul: T.club.blockMul, oppReceivePenalty: T.club.oppReceivePenalty, penetration: T.club.penetration };
       } else {
         typeKey = 'spike_normal';
         skill = { key: 'dokkaebi', variant, by: atker, blockMul: 0, wisp: T.wisp };
@@ -289,10 +303,20 @@ function spike(ctx, team, tossInfo, anchorMs) {
 
   const sigmaMul = (1 + (tossInfo.quick ? 0 : (1 - readiness) * 0.6)) * (tossInfo.quality === 'unstable' ? 1.3 : 1);
   // 스카이 스파이크: 타점이 jumpMul배 높아져요. 토스도 그 높이까지 올라가도록 다시 그려서 중계 화면이 어긋나지 않게 해요.
-  const fromY = jumpY != null ? jumpY : cfg.heights.spike;
-  if (jumpY != null && tossInfo.tossSeg) {
+  // (12/13) 도깨비 방망이: 뒤쪽 먼 자리에서는 4.2m 타점으로 최저 구속을 낼 수 없어요(네트). 거대한 도깨비가 공을 더 높은 곳에서 내리치게 타점을 올려요.
+  let clubY = null;
+  if (skill && skill.minLaunch) {
+    const un = (cfg.court.netX - tossInfo.spotX) * DIR[team], endU = (DIR[team] > 0 ? cfg.court.length - 0.4 - tossInfo.spotX : tossInfo.spotX - 0.4), g = cfg.gravity;
+    for (let y = cfg.heights.spike; y <= 8 + 1e-9; y += 0.25) {
+      const geo = Math.min(60, phys.maxSpeedOverNet(y, un, endU, cfg.court.netHeight + 0.3, g)), Tg = endU / geo;
+      clubY = y; if (Math.hypot(geo, (-y + 0.5 * g * Tg * Tg) / Tg) >= skill.minLaunch + 0.5) break;
+    }
+    if (clubY <= cfg.heights.spike + 1e-9) clubY = null;
+  }
+  const fromY = jumpY != null ? jumpY : clubY != null ? clubY : cfg.heights.spike;
+  if ((jumpY != null || clubY != null) && tossInfo.tossSeg) {
     const ts = tossInfo.tossSeg;
-    const v = phys.aim({ x: ts.x0, y: ts.y0 }, { x: tossInfo.spotX, y: jumpY }, (tossInfo.contactMs - ts.t0) / 1000, cfg.gravity);
+    const v = phys.aim({ x: ts.x0, y: ts.y0 }, { x: tossInfo.spotX, y: fromY }, (tossInfo.contactMs - ts.t0) / 1000, cfg.gravity);
     tossInfo.tossSeg = { t0: ts.t0, x0: ts.x0, y0: ts.y0, vx: v.vx, vy: v.vy };
   }
   const shot = launch(ctx, { by: atker, from: { x: tossInfo.spotX, y: fromY }, tMs: tossInfo.contactMs, typeKey, kind, sigmaMul, skill });
