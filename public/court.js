@@ -11,7 +11,7 @@
   // 초강력 스파이크(110km/h 이상이 상대 코트 바닥에 꽂힘) 연출: 간단한 착지 이펙트 + 짧은 히트스탑(확대·슬로우 모션 없음)
   var MEGA_KMH = 110;
   // 히트스탑: 임팩트 순간 화면 시각을 hold(ms)만큼 붙잡았다가 HS_CATCH(ms)에 걸쳐 따라잡아요(Replay.displayT)
-  var HS_HOLD = { hit: 60, smash: 90, land: 110, block: 100, dig: 80 }, HS_CATCH = 380, HS_MAX = 120, HIT_STOP_KMH = 90;
+  var HS_HOLD = { hit: 60, smash: 90, land: 110, block: 150, dig: 120 }, HS_CATCH = 560, HS_MAX = 120, HIT_STOP_KMH = 90; // (12/13) 멈춤은 조금 길게, 따라잡기는 길고 부드럽게
   // v16 4스텝 액티브 컷신: 화면 연출 CS_LEN(ms). 그동안 코트 화면은 히트스탑처럼 발동 순간에 멈췄다가 CS_CATCH에 걸쳐 따라잡아요.
   //   (v18) 3박자 컷신 1.7초: 빌드업 0~520 → 피크 520~1250 → 페이드 1250~1700. app.js가 rp.csLen(= CS_LEN)만큼 재생 시계를 멈춰요.
   var CS_LEN = 1700, CS_HOLD = CS_LEN, CS_CATCH = 1300, HS_SPAN = CS_HOLD + CS_CATCH;
@@ -19,7 +19,7 @@
   // (12/13 Song) 180km/h 이상 강스파이크가 상대 코트 바닥에 꽂히는 순간: 거의 멈춘 듯한 슬로우(core 동안 factor) 뒤 부드럽게 원래 속도로.
   //   착지 core(0~80ms)를 약 1초, 앞뒤 완급까지 합쳐 실제로 약 2초 정도 머물러요.
   var SLAM_KMH = 180, SLAM_SLOW = { pre: 1, core0: 0, core1: 90, post: 380, factor: 0.1 }; // (12/13 Song) 착지 전에는 그대로, 바닥에 닿는 순간부터 슬로우
-  var SMASH_HOLD = 130, SMASH_WARP_MS = 560; // (12/13) 180km/h 이상 타격: 히트스탑(ms)과 공간 왜곡 연출 길이
+  var SMASH_HOLD = 160, SMASH_WARP_MS = 620; // (12/13) 180km/h 이상 타격: 히트스탑(ms)과 공간 왜곡 연출 길이
   var CUE_MS = 1500, LONG_RALLY = 18, HOT_RALLY = 12, NET_FX_MS = 750, DOWN_FX_MS = 1300;
   var MEGA_IMPACT_MS = 1100;
   // SUPER DIG: 95km/h 이상 스파이크를 PERFECT로 받아낸 순간(연출만, 판정과 무관)
@@ -331,9 +331,9 @@
     this.hitStops = [];
     // (v19) 스매시 히트스탑 제거: 강한 스파이크 타격(hardHits)과 초강력 스파이크 착지(megaImpacts)는 더 이상 화면을 멈추지 않아요.
     //   킬 블록과 SUPER DIG·SAVE는 그대로예요.
-    this.killBlocks.forEach(function (k) { self.hitStops.push({ t: k.t, hold: HS_HOLD.block }); });
-    this.superDigs.forEach(function (d) { self.hitStops.push({ t: d.t, hold: HS_HOLD.dig }); });
-    this.smashHits.forEach(function (h) { self.hitStops.push({ t: h.t + 1, hold: SMASH_HOLD, cm: 300 }); });
+    this.killBlocks.forEach(function (k) { self.hitStops.push({ t: k.t + 8, hold: HS_HOLD.block, kind: 'block' }); });
+    this.superDigs.forEach(function (d) { self.hitStops.push({ t: d.t + 8, hold: HS_HOLD.dig, kind: 'dig' }); });
+    this.smashHits.forEach(function (h) { self.hitStops.push({ t: h.t + 12, hold: SMASH_HOLD, kind: 'smash' }); }); // 공이 라켓을 막 떠난 순간(12ms 뒤)에 멈춰요
     this.hitStops.sort(function (a, b) { return a.t - b.t; });
     // 배너는 한 번에 하나: KILL BLOCK·SUPER DIG 배너가 떠 있는 동안 생긴 상황 배너는 그 배너가 빠진 뒤에 이어서 띄워요
     this.cues.forEach(function (q) {
@@ -509,15 +509,17 @@
     if (u < 0) return 0;
     if (u < hold) return u;
     cm = cm || HS_CATCH;
-    if (u < hold + cm) return hold * (1 - smooth((u - hold) / cm));
+    if (u < hold + cm) { var q = (u - hold) / cm; return hold * (1 - q * q * q * (q * (q * 6 - 15) + 10)); } // 더 부드러운 곡선(smootherstep)
     return 0;
   }
   Replay.prototype.displayT = function (t) {
-    var hs = this.hitStops, i = lastIdx(hs, t), lag = 0;
+    var hs = this.hitStops, i = lastIdx(hs, t), lag = 0, hold = null;
     for (var k = i; k >= 0; k--) {
       var u = t - hs[k].t; if (u >= HS_SPAN) break;
       var l = lagOf(u, hs[k].hold, hs[k].cm); if (l > lag) lag = l;
+      if (hs[k].kind && u >= 0 && u < hs[k].hold + 140 && (!hold || u < hold.u)) hold = { u: u, hold: hs[k].hold, kind: hs[k].kind, t: hs[k].t };
     }
+    this.hsNow = { raw: t, disp: t - lag, hold: hold };
     return t - lag;
   };
   // (v17) 재생 시각이 t0 → t1로 자연스럽게 흐르는 동안 지나친 첫 4스텝 컷신(t0 < c.t ≤ t1). 없으면 null.
@@ -1202,6 +1204,12 @@
       var ph = st.t / (st.impact && st.impact.mega ? 6 : 16);
       sx = Math.sin(ph * 2.3) * amp; sy = Math.cos(ph * 3.1) * amp * 0.6;
     }
+    // (12/13) 히트스탑으로 화면이 멈춘 동안: 실제 시간으로 떨리는 화면(멈춘 그림이 죽어 보이지 않게) — 처음 세게, 금방 잦아들어요
+    var hsH = this.holdNow(st);
+    if (hsH) {
+      var hk = Math.max(0, 1 - hsH.u / (hsH.hold + 60)), hA = s * (hsH.kind === 'smash' ? 0.32 : hsH.kind === 'block' ? 0.28 : 0.22) * hk * hk, hph = hsH.u / 11;
+      if (hA > amp) { amp = hA; sx = Math.sin(hph * 2.7) * hA; sy = Math.cos(hph * 3.3) * hA * 0.7; }
+    }
     if (st.sk && st.sk.booms) { // (v25) 지면 폭발 짧은 흔들림(최대 4px, 150ms). 다른 흔들림보다 클 때만
       for (var bki = 0; bki < st.sk.booms.length; bki++) { var bkm = st.sk.booms[bki], bkp = BOOM_SHAKE[bkm.b.key]; if (bkp && bkm.age >= 0 && bkm.age < 150) { var bkv = bkp * (1 - bkm.age / 150); if (bkv > amp) { amp = bkv; sx = Math.sin(st.t / 9 * 2.3) * bkv; sy = Math.cos(st.t / 9 * 3.1) * bkv * 0.6; } } }
     }
@@ -1362,6 +1370,7 @@
     if (st.impact && st.impact.mega && !ownBoom) this.drawMegaImpact2(st.impact);
 
     this.drawSmashWarp(st); // (12/13) 180km/h 이상 타격 순간의 공간 왜곡
+    this.drawHoldFrame(st); // (12/13) 히트스탑 임팩트 프레임
     // (12/13) 강스파이크 착지 슬로우: 가장자리를 어둡게 + 착지점에 하얀 섬광이 길게 남아요
     var slm = this.replay.slamSlow ? this.replay.slamSlow(st.t) : 1;
     if (slm < 0.999) {
@@ -2530,11 +2539,36 @@
     for (var i = 0; i < list.length; i++) { if (list[i].variant === 'wisp') this.dkWisp(st, list[i], layer); else this.dkGiant(st, list[i], layer); }
   };
   // (12/13) 180km/h 이상 스파이크를 치는 순간: 타점에서 공기가 찌그러지듯 퍼지는 굴절 고리(화면을 고리 모양으로 살짝 늘이고 줄여요) + 가운데가 볼록해지는 렌즈 + 섬광
+  // 지금 히트스탑으로 멈춰 있으면 { u: 멈춘 뒤 실제 경과(ms), hold, kind } (같은 프레임의 displayT 결과일 때만)
+  Renderer.prototype.holdNow = function (st) {
+    var h = this.replay.hsNow; if (!h || !h.hold || Math.abs(h.disp - st.t) > 0.5) return null;
+    return h.hold;
+  };
+  // (12/13) 히트스탑 임팩트 프레임: 멈추는 순간 타점에서 하얀 섬광 + 사방으로 뻗는 집중선, 화면 가장자리가 살짝 어두워져요. 멈춤이 풀리며 사라져요
+  Renderer.prototype.drawHoldFrame = function (st) {
+    var hh = this.holdNow(st); if (!hh) return;
+    var c = this.ctx, s = this.s, u = hh.u, a = u < hh.hold ? 1 - 0.35 * (u / hh.hold) : Math.max(0, 0.65 * (1 - (u - hh.hold) / 140)); if (a <= 0.01) return;
+    var b = this.replay.ballAt(st.t), x = b && b.vis !== false && isFinite(b.x) ? this.X(b.x) : this.w / 2, y = b && isFinite(b.y) ? this.Y(b.y) - s * 0.2 : this.h / 2, i;
+    var col = hh.kind === 'block' ? '#FFD34D' : hh.kind === 'dig' ? '#7FE3FF' : '#FFFFFF';
+    c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
+    if (u < 70) { c.globalAlpha = 1; glow(c, x, y, s * (1.4 + u / 40), '#FFFFFF', 0.85 * (1 - u / 70)); }
+    glow(c, x, y, s * 1.6, col, 0.45 * a);
+    var R0 = s * (2.2 + 1.2 * Math.min(1, u / 120)), R1 = Math.max(this.w, this.h) * 0.5, fl = Math.floor(u / 45);
+    c.strokeStyle = col; c.beginPath();
+    for (i = 0; i < 18; i++) { var an = i * 0.349 + rnd(i + fl * 31) * 0.18, r0 = R0 * (1 + 0.6 * rnd(i + fl * 7)), r1 = r0 + R1 * (0.12 + 0.2 * rnd(i + fl * 13)); c.moveTo(x + Math.cos(an) * r0, y + Math.sin(an) * r0); c.lineTo(x + Math.cos(an) * r1, y + Math.sin(an) * r1); }
+    c.lineWidth = 1.1; c.globalAlpha = 0.3 * a; c.stroke();
+    c.globalCompositeOperation = 'source-over';
+    var vg = c.createRadialGradient(x, y, s * 2, x, y, Math.max(this.w, this.h) * 0.8); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,' + (0.32 * a).toFixed(3) + ')');
+    c.globalAlpha = 1; c.fillStyle = vg; c.fillRect(-this.w, -this.h, this.w * 3, this.h * 3);
+    c.restore();
+  };
   Renderer.prototype.drawSmashWarp = function (st) {
     var L = this.replay.smashHits; if (!L || !L.length) return;
     var c = this.ctx, s = this.s, dpr = this.dpr, cv = this.canvas, i, j;
     for (i = 0; i < L.length; i++) {
-      var h = L[i], age = st.t - h.t; if (age < -2 || age > SMASH_WARP_MS) continue;
+      var h = L[i], hn = this.replay.hsNow, age = st.t - h.t;
+      if (hn && Math.abs(hn.disp - st.t) < 0.5) age = Math.max(age, hn.raw - h.t - 12) * 0.85; // 멈춘 동안에도 실제 시간으로 퍼지게
+      if (age < -2 || age > SMASH_WARP_MS) continue;
       var b = this.replay.ballAt(h.t + 1); if (!b || !isFinite(b.x)) continue;
       var x = this.X(b.x), y = this.Y(b.y) - s * 0.2, k = clamp(age / SMASH_WARP_MS, 0, 1), str = Math.pow(1 - k, 1.4) * (0.8 + 0.2 * clamp((h.kmh - 180) / 60, 0, 1));
       var R = s * (0.9 + 8.5 * easeOut(k)), bw = s * (0.9 + 1.4 * k), X = x * dpr, Y = y * dpr;
