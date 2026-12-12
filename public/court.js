@@ -1381,6 +1381,7 @@
     }
 
     this.drawDokkaebiWorld(st, 'front'); // (v25) 도깨비불 공·방망이 강타·착지
+    this.drawDokMoves(st); // (12/13) 도깨비 선수 전용 스파이크(오픈·퀵)·서브 연출
     // 스파이크 타격 이펙트(섬광·충격파·속도선)와 상단 중앙 구속 표시
     if (st.spike && st.spike.age >= 0) this.drawSpike(st);
     else if (st.serveFx) this.drawServeSpeed(st);
@@ -4796,7 +4797,7 @@
   Renderer.prototype.drawSpike = function (st) {
     var c = this.ctx, C = this.col, s = this.s, sp = st.spike, power = sp.power, col = sp.quick ? quickHeat(power) : heat(power);
     var h = this.handAt(st, sp.p);
-    if (h && sp.quick && sp.age < 110) { // 속공: 때린 손에서 튀는 아주 짧은 번개 몇 줄
+    if (h && sp.quick && sp.age < 110 && !this.isDokS(sp.p)) { // 속공: 때린 손에서 튀는 아주 짧은 번개 몇 줄(도깨비는 전용 연출)
       var qa = 1 - sp.age / 110, nq = 2 + Math.round(power * 2), qL = s * (0.7 + 1.1 * power) * (0.6 + 0.4 * smooth(sp.age / 50)), qf = Math.floor(st.t / 35);
       c.save(); c.lineCap = 'round'; c.lineJoin = 'round'; c.globalAlpha = qa; c.strokeStyle = col.mid; c.lineWidth = 1.5 + power;
       for (var qi = 0; qi < nq; qi++) {
@@ -5527,6 +5528,106 @@
   // (12/13) 도깨비 선수 아우라 v2
   //   back: 몸 뒤로 너울대는 푸른 불꽃 망토(겹친 불꽃 혀) + 은은한 후광, 발밑 단청 법륜(금빛 이중 고리·도는 문양·색 점), 2.4초마다 퍼지는 금빛 파동
   //   front: 꼬리를 끌며 몸을 감싸 도는 도깨비불 3개, 위로 흩날리는 금빛 불씨와 푸른 별빛
+  Renderer.prototype.isDokS = function (pid) { var P = this.replay.players[pid]; return !!(P && P.trait && P.trait.key === 'dokkaebi'); };
+  // (12/13) 도깨비 선수 전용 동작 연출. 판정과 무관, 시각만으로 그려요.
+  //   오픈 스파이크: 타점에 단청 고리 섬광 + 사방으로 튀는 푸른 불꽃 + 공 뒤로 길게 끌리는 푸른 불꽃 꼬리와 금빛 불씨
+  //   퀵 스파이크: 손끝에서 튀는 푸른 도깨비 번개 + 공을 가르는 금빛 사선 한 줄 + 짧은 불꽃 꼬리
+  //   서브: 공을 쥐면 손에 도깨비불이 피어 공을 감싸고, 토스한 공 둘레를 불꽃 셋이 돌며 머리 위에 금빛 부적 고리가 떠요. 때리는 순간 고리가 터지며 불꽃 꼬리
+  Renderer.prototype.drawDokMoves = function (st) {
+    var R = this.replay, c = this.ctx, s = this.s, t = st.t, i, j;
+    if (R._dokIds === undefined) { R._dokIds = []; for (var id in R.players) if (this.isDokS(id)) R._dokIds.push(id); }
+    if (!R._dokIds.length) return;
+    var T = R.touches, top = lastIdx(T, t + 1800);
+    for (var q = top; q >= 0 && q > top - 14; q--) {
+      var e = T[q], d = t - e.t; if (d > 900) break;
+      if (R._dokIds.indexOf(e.p) < 0) continue;
+      if (e.skill === 'dokkaebi') continue; // 도깨비 수호신(방망이·도깨비불)은 자체 연출
+      var isSv = e.action === 'serve', isSp = e.action === 'spike' || (isSv && e.serveType === 'spike');
+      if (!isSv && e.action !== 'spike') continue;
+      c.save();
+      if (isSv && d < 0 && d > -1700) this.dokServeWind(st, e, d);
+      if (d >= 0) this.dokHitFx(st, e, d, isSv ? 'serve' : e.quick ? 'quick' : 'open');
+      c.restore();
+    }
+  };
+  // 공 뒤로 끌리는 푸른 불꽃 꼬리(최근 궤적을 따라)
+  Renderer.prototype.dokTrail = function (t0, t, len, a) {
+    var R = this.replay, c = this.ctx, s = this.s, n = 9, i;
+    c.globalCompositeOperation = 'lighter';
+    for (i = n; i >= 0; i--) {
+      var tt = t - i * len / n; if (tt < t0) continue;
+      var b = R.ballAt(tt); if (!b || !b.vis || !isFinite(b.x)) continue;
+      var x = this.X(b.x), y = this.Y(b.y) - s * 0.2, k = 1 - i / (n + 1);
+      if (i === 0) dkFlame(c, x, y, s * 0.2, t, 3, [DK.wispDeep, DK.wisp, '#FFFFFF'], 0.85 * a);
+      else { c.globalAlpha = 0.4 * k * a; c.fillStyle = i % 3 ? DK.wisp : DK.gold2; c.beginPath(); c.arc(x, y, s * 0.13 * k, 0, 6.283); c.fill(); }
+    }
+    c.globalCompositeOperation = 'source-over';
+  };
+  Renderer.prototype.dokHitFx = function (st, e, d, kind) {
+    var R = this.replay, c = this.ctx, s = this.s, t = st.t, i;
+    var b0 = R.ballAt(e.t + 2); if (!b0 || !isFinite(b0.x)) return;
+    var hx = this.X(b0.x), hy = this.Y(b0.y) - s * 0.2, dir = (e.vx || (this.replay.players[e.p].team === 0 ? 1 : -1)) >= 0 ? 1 : -1;
+    var trailMs = kind === 'quick' ? 380 : 650, life = kind === 'quick' ? 420 : 760;
+    if (d < life) this.dokTrail(e.t + 4, t, kind === 'quick' ? 90 : 160, 1 - smooth(clamp((d - life * 0.6) / (life * 0.4), 0, 1)));
+    c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
+    if (kind === 'quick') {
+      if (d < 160) { // 푸른 도깨비 번개
+        var qa = 1 - d / 160, qf = Math.floor(t / 35);
+        c.globalAlpha = qa; c.strokeStyle = DK.wisp; c.lineWidth = 1.8;
+        for (i = 0; i < 4; i++) { var an = rnd(i * 3.1 + 2) * 6.283, L = s * (0.9 + 0.6 * rnd(i + 5)); bolt(c, hx, hy, hx + Math.cos(an) * L, hy + Math.sin(an) * L, qf + i * 7, s * 0.14, 5); }
+        c.strokeStyle = '#FFFFFF'; c.lineWidth = 0.8; for (i = 0; i < 2; i++) { var an2 = rnd(i * 5.3 + 9) * 6.283; bolt(c, hx, hy, hx + Math.cos(an2) * s * 0.8, hy + Math.sin(an2) * s * 0.8, qf + i * 3, s * 0.1, 4); }
+        glow(c, hx, hy, s * (0.8 + 0.6 * (1 - qa)), DK.wisp, 0.7 * qa);
+      }
+      if (d < 260) { // 금빛 사선
+        var sa = 1 - d / 260, sl = s * 2.4 * easeOut(d / 90);
+        c.globalAlpha = 0.9 * sa; c.strokeStyle = DK.gold2; c.lineWidth = Math.max(1.2, s * 0.07 * sa);
+        c.beginPath(); c.moveTo(hx - dir * sl * 0.6, hy - sl * 0.35); c.lineTo(hx + dir * sl * 0.6, hy + sl * 0.35); c.stroke();
+        c.strokeStyle = '#FFFFFF'; c.lineWidth = Math.max(0.8, s * 0.025 * sa); c.stroke();
+      }
+    } else {
+      if (d < 420) { // 단청 고리 섬광
+        var k = d / 420, a = 1 - k, R1 = s * (0.5 + 2.2 * easeOut(k));
+        if (d < 90) glow(c, hx, hy, s * (1.3 + d / 50), '#FFFFFF', 0.8 * (1 - d / 90));
+        glow(c, hx, hy, s * 1.6, DK.wisp, 0.5 * a);
+        c.globalAlpha = 0.85 * a; c.strokeStyle = DK.gold2; c.lineWidth = Math.max(1, s * 0.08 * a); c.beginPath(); c.arc(hx, hy, R1, 0, 6.283); c.stroke();
+        c.globalAlpha = 0.6 * a; c.strokeStyle = DK.wisp; c.lineWidth = Math.max(1, s * 0.04); c.setLineDash([s * 0.15, s * 0.12]); c.lineDashOffset = -d / 6; c.beginPath(); c.arc(hx, hy, R1 * 0.72, 0, 6.283); c.stroke(); c.setLineDash([]);
+        for (i = 0; i < 8; i++) { // 고리 위 붉은·푸른 점(단청)
+          var an3 = i * 0.785 + d / 300; c.globalAlpha = 0.8 * a; c.fillStyle = i % 2 ? '#FF4A26' : '#5FD4FF'; c.beginPath(); c.arc(hx + Math.cos(an3) * R1, hy + Math.sin(an3) * R1, s * 0.05 * a + 0.6, 0, 6.283); c.fill();
+        }
+      }
+      if (d < 520) { // 사방으로 튀는 푸른 불꽃(공이 나가는 쪽으로 더 많이)
+        var k2 = d / 520;
+        for (i = 0; i < 9; i++) {
+          var an4 = (rnd(i * 2.3 + 1) - 0.5) * 3.6 + (dir > 0 ? 0.35 : Math.PI - 0.35), dist = s * (0.4 + 2.4 * easeOut(k2) * (0.6 + 0.5 * rnd(i + 3)));
+          dkFlame(c, hx + Math.cos(an4) * dist, hy + Math.sin(an4) * dist - s * 0.4 * k2, s * 0.13 * (1 - k2), t, i + 40, [DK.wispDeep, DK.wisp, '#FFFFFF'], 0.9 * (1 - k2));
+        }
+        c.fillStyle = DK.gold2; for (i = 0; i < 12; i++) { var an5 = rnd(i * 4.1 + 7) * 6.283, ds = s * (0.3 + 2.8 * easeOut(k2) * rnd(i + 11)); c.globalAlpha = 0.85 * (1 - k2); c.beginPath(); c.arc(hx + Math.cos(an5) * ds, hy + Math.sin(an5) * ds + s * 0.6 * k2 * k2, Math.max(0.8, s * 0.04), 0, 6.283); c.fill(); }
+      }
+    }
+    c.globalCompositeOperation = 'source-over';
+  };
+  // 도깨비 서브 준비: 공을 쥐면 손에 도깨비불이 피어나 공을 감싸고, 토스 공 둘레를 불꽃 셋이 돌며 머리 위에 금빛 부적 고리가 떠요
+  Renderer.prototype.dokServeWind = function (st, e, d) {
+    var R = this.replay, c = this.ctx, s = this.s, t = st.t, i;
+    var b = R.ballAt(t); if (!b || !b.vis || !isFinite(b.x)) return;
+    var bx = this.X(b.x), by = this.Y(b.y) - s * 0.2, grow = smooth(clamp((d + 1700) / 500, 0, 1)), tossK = b.kind === 'toss' ? 1 : 0;
+    c.globalCompositeOperation = 'lighter';
+    glow(c, bx, by, s * (0.9 + 0.3 * Math.sin(t / 90)), DK.wisp, 0.55 * grow);
+    dkFlame(c, bx, by + s * 0.05, s * 0.2 * grow, t, 61, [DK.wispDeep, DK.wisp, '#FFFFFF'], 0.8 * grow);
+    for (i = 0; i < 3; i++) { // 공 둘레를 도는 불꽃 셋
+      var ph = t / 160 + i * 2.094, rr = s * (0.45 + 0.15 * tossK);
+      dkFlame(c, bx + Math.cos(ph) * rr, by + Math.sin(ph) * rr * 0.6, s * 0.1 * grow, t, 62 + i, [DK.wispDeep, DK.wisp, '#FFFFFF'], 0.85 * grow);
+    }
+    // 서브하는 선수 머리 위 금빛 부적 고리(때리기 직전 가장 밝게)
+    var p = st.players[e.p];
+    if (p) {
+      var px = this.X(p.x), py = this.ground - p.jump * s - s * 3.1, ra = grow * (0.5 + 0.5 * smooth(clamp((d + 500) / 450, 0, 1))), rr2 = s * 0.55;
+      c.globalAlpha = 0.7 * ra; c.strokeStyle = DK.gold2; c.lineWidth = 1.5; c.beginPath(); c.ellipse(px, py, rr2, rr2 * 0.3, 0, 0, 6.283); c.stroke();
+      for (i = 0; i < 6; i++) { var an = i * 1.047 + t / 500; c.globalAlpha = 0.8 * ra; c.fillStyle = i % 2 ? '#FF4A26' : DK.gold2; c.beginPath(); c.arc(px + Math.cos(an) * rr2, py + Math.sin(an) * rr2 * 0.3, s * 0.04, 0, 6.283); c.fill(); }
+      glow(c, px, py, s * 0.6, DK.gold2, 0.25 * ra);
+    }
+    c.globalCompositeOperation = 'source-over';
+  };
   Renderer.prototype.drawDokAura = function (x, footY, hipY, headY, s, t, dep, f, layer) {
     var c = this.ctx, k = dep ? 0.35 : 1, i, g = this.ground, midY = (hipY + headY) / 2, H = g - headY + s * 0.4, br = 0.8 + 0.2 * Math.sin(t / 420);
     c.save();
@@ -5588,11 +5689,11 @@
       var u = clamp((d + 90) / 250, 0, 1), cur = ka(d), cc = cur;
       if (f > 0) { if (cc < a0) cc += 6.283; } else { if (cc > a0) cc -= 6.283; }
       cur = cc;
-      var sv = p.act.action === 'serve', fade = d < 40 ? 1 : 1 - (d - 40) / 70, R = s * (sv ? 0.9 : 0.78) * limbK(), steps = 16, col = sv ? SS_COL.mid : p.flash && p.flash.strong ? '#FF6B81' : team.glow;
+      var sv = p.act.action === 'serve', dkS = this.isDokS(p.id), fade = d < 40 ? 1 : 1 - (d - 40) / 70, R = s * (sv ? 0.9 : 0.78) * limbK(), steps = 16, col = dkS ? DK.wisp : sv ? SS_COL.mid : p.flash && p.flash.strong ? '#FF6B81' : team.glow;
       c.save(); c.lineCap = 'butt';
       for (var i = 0; i < steps; i++) {
         var q0 = i / steps, q1 = (i + 1) / steps, ang0 = a0 + (cur - a0) * q0, ang1 = a0 + (cur - a0) * q1;
-        c.globalAlpha = fade * q1 * 0.85; c.strokeStyle = q1 > 0.75 ? '#FFFFFF' : col; c.lineWidth = s * (0.05 + 0.2 * q1);
+        c.globalAlpha = fade * q1 * 0.85; c.strokeStyle = q1 > 0.75 ? (dkS ? DK.gold2 : '#FFFFFF') : col; c.lineWidth = s * (0.05 + 0.2 * q1);
         c.beginPath(); c.arc(ax, ay, R, ang0, ang1, f < 0); c.stroke();
       }
       c.restore();

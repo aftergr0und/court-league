@@ -141,7 +141,7 @@ const NEW_DEFS = [
     members: { S: ['근위대장 뚝딱', 'dok_ttukttak'], L: ['금빛 감투', 'dok_gamtu'], WS: ['검은 외다리', 'dok_onefoot'] },
     extras: { S: 'dok_prank', L: 'dok_ssireum', WS: 'clutch' } },
   { id: 'dk_boss', name: '도깨비', theme: 'dokkaebi', themeName: '도깨비', tagline: '도깨비 리그의 주인. 도깨비불과 도깨비 방망이를 다루는 S+ 수호신이 직접 나와요.',
-    grade: 'S', level: 30, tactic: 'balanced', boost: 22,
+    grade: 'S', level: 30, tactic: 'balanced', boost: 30, // (12/13 Song: 약간 더 어렵게) 22 → 30
     memberGrades: { WS: 'S+' }, memberStats: { WS: DOKKAEBI_REWARD.potentialStats },
     members: { S: ['도깨비 대왕', 'dok_ttukttak'], L: ['감투 쓴 수문장', 'dok_gamtu'], WS: ['도깨비', 'dokkaebi'] },
     extras: { S: 'calm_hand', L: 'dok_muk' } }, // (12/13 Song: 한계 돌파 S급 3명 기준 약 10~20%) WS clutch 뺌
