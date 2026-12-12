@@ -144,7 +144,7 @@ const NEW_DEFS = [
     grade: 'S', level: 30, tactic: 'balanced', boost: 22,
     memberGrades: { WS: 'S+' }, memberStats: { WS: DOKKAEBI_REWARD.potentialStats },
     members: { S: ['도깨비 대왕', 'dok_ttukttak'], L: ['감투 쓴 수문장', 'dok_gamtu'], WS: ['도깨비', 'dokkaebi'] },
-    extras: { S: 'calm_hand', L: 'dok_muk', WS: 'clutch' } },
+    extras: { S: 'calm_hand', L: 'dok_muk' } }, // (12/13 Song: 한계 돌파 S급 3명 기준 약 10~20%) WS clutch 뺌
   { id: 'eternal', name: '영원의 왕좌', theme: 'throne', themeName: '왕좌', tagline: '마지막 스테이지. 모든 능력치가 한계에 닿은 왕좌의 팀이에요.',
     grade: 'S', level: 30, tactic: 'balanced', boost: 60,
     members: { S: ['왕좌의 성벽', 'wall'], L: ['왕좌의 방패', 'absolute_guard'], WS: ['왕좌의 혜성', 'comet_spike'] },
