@@ -5,7 +5,7 @@
 // 사용법: CourtSfx.tick(replay, 이전 시각, 지금 시각) 을 매 프레임 부르면 그 사이 장면의 소리를 냅니다(화면 연출만, 판정과 무관).
 (function (root) {
   'use strict';
-  var KEY = 'court-sfx', ctx = null, master, punch, verb, noiseBuf, bufs = {}, loading = false, crowd = null;
+  var KEY = 'court-sfx', ctx = null, master, snap, punch, verb, noiseBuf, bufs = {}, loading = false, crowd = null;
   var on = true;
   try { on = localStorage.getItem(KEY) !== 'off'; } catch (e) {}
 
@@ -22,7 +22,11 @@
     ctx = new AC();
     var comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -12; comp.knee.value = 4; comp.ratio.value = 6; comp.attack.value = 0.001; comp.release.value = 0.12;
-    master = ctx.createGain(); master.gain.value = 0.85; master.connect(comp); comp.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = 0.85; master.connect(comp);
+    var lim = ctx.createWaveShaper(), lc = new Float32Array(2048);
+    for (var q = 0; q < 2048; q++) { var v = q / 1023.5 - 1, m = Math.abs(v); lc[q] = m < 0.7 ? v : (v < 0 ? -1 : 1) * (0.7 + 0.25 * Math.tanh((m - 0.7) / 0.25)); }
+    lim.curve = lc; comp.connect(lim); lim.connect(ctx.destination);
+    snap = ctx.createGain(); snap.gain.value = 0.42; snap.connect(lim); // 타격 첫머리는 컴프레서를 거치지 않고 얹어 또렷하게(상한은 리미터가 지켜요)
     // 타격 전용 버스: 살짝 찌그러뜨려(포화) 더 단단하고 크게
     var sh = ctx.createWaveShaper(), curve = new Float32Array(1024);
     for (var i = 0; i < 1024; i++) { var x = i / 511.5 - 1; curve[i] = Math.tanh(2.2 * x) / Math.tanh(2.2); }
@@ -92,6 +96,32 @@
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(fl); fl.connect(g); g.connect(bus || master); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
   }
+  // ---- 타격 공통 3층: 딱(트랜지언트 클릭) + 퍽(사인 저음이 뚝 떨어지는 몸통) + 찰(짧은 노이즈 슬랩) ----
+  //   k = 공 속도 0~1(빠를수록 크고 높고 길게). 같은 타격도 장면 시각으로 살짝 다르게 들려요(±5%).
+  function seed(tm) { var x = Math.sin((tm || 0) * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); }
+  function spd(kmh, lo, span) { return Math.max(0, Math.min(1, ((kmh == null ? lo + span / 2 : kmh) - lo) / span)); }
+  function burst(t, dur, vol, ftype, f, q, off) {
+    var s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = noiseBuf; fl.type = ftype; fl.frequency.value = f; fl.Q.value = q;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.001); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(fl); fl.connect(g); g.connect(master); g.connect(snap); s.start(t, off); s.stop(t + dur + 0.02);
+  }
+  function tone(t, type, f0, f1, sweep, vol, atk, dur, bus) {
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + sweep);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + atk); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(bus || master); g.connect(snap); o.start(t); o.stop(t + dur + 0.02);
+  }
+  // p: { f0, f1: 몸통 음 높이(Hz), d: 몸통 길이, body: 몸통 음량, slap: 노이즈 중심(Hz), sd: 슬랩 길이, sv: 슬랩 음량, click: 클릭 음량 }. 돌려주는 값 = 이번 타격의 음높이 배율
+  function hit(t, tm, p) {
+    var h = seed(tm), v = 0.95 + 0.1 * h;
+    burst(t, 0.007, p.click, 'highpass', 3800 * v, 0.7, h * 0.4);
+    tone(t, 'triangle', 2600 * v, 900 * v, 0.012, p.click * 0.45, 0.001, 0.018);
+    tone(t, 'sine', p.f0 * v, p.f1 * v, p.d * 0.55, p.body, 0.002, p.d, punch);
+    burst(t + 0.001, p.sd, p.sv, 'bandpass', p.slap * v, 0.9, 0.45 * (1 - h));
+    return v;
+  }
+
   // 유리 차임(FM 벨): 반짝이고 맑은 '띵'
   function bell(t, f, vol, dur, wet) {
     dur = dur || 0.9;
@@ -181,13 +211,25 @@
   // ---- 장면별 소리 ----
   var S = {
     serve: function (t, e) {
-      if (e.serveType === 'spike') { kick(t, 0.7); smp(t, 'hit_spike', 0.8, 1.05, { punch: 1 }); smp(t, 'glass', 0.5, 1.1, { wet: 0.4 }); gliss(t + 0.02, 4, 0.12, 0.03, 3); }
-      else if (e.serveType === 'float') { kick(t, 0.35); smp(t, 'hit_med', 0.7, 1.1, { punch: 1 }); bubble(t, 520, 0.35, 2.8); bell(t + 0.03, N[5], 0.12, 0.6); }
-      else { kick(t, 0.2); smp(t, 'hit_med', 0.55, 1.2, { punch: 1 }); bubble(t, 600, 0.3, 2.2); }
+      var p = spd(e.kmh, 40, 90), v;
+      if (e.serveType === 'spike') {
+        duck(t);
+        v = hit(t, e.t, { f0: 180 + 70 * p, f1: 46, d: 0.13 + 0.07 * p, body: 0.55 + 0.25 * p, slap: 2100 + 1100 * p, sd: 0.045, sv: 0.6 + 0.3 * p, click: 0.6 + 0.3 * p });
+        smp(t, 'hit_spike', 0.6 + 0.3 * p, (1.1 - 0.12 * p) * v, { punch: 1 });
+      } else if (e.serveType === 'float') {
+        v = hit(t, e.t, { f0: 160 + 40 * p, f1: 70, d: 0.09, body: 0.4, slap: 1500 + 500 * p, sd: 0.035, sv: 0.45, click: 0.4 });
+        smp(t, 'hit_med', 0.55, 1.12 * v, { punch: 1 });
+      } else {
+        v = hit(t, e.t, { f0: 150, f1: 75, d: 0.08, body: 0.3, slap: 1300, sd: 0.03, sv: 0.32, click: 0.28 });
+        smp(t, 'hit_med', 0.45, 1.2 * v, { punch: 1 });
+      }
     },
+    // 리시브: 팔뚝에 '턱' 감기는 낮은 슬랩. 들어온 공이 빠를수록 무겁게
     receive: function (t, e) {
-      kick(t, 0.25, true); smp(t, 'hit_soft', 0.6, 1.1, { punch: 1 }); bubble(t, 260, 0.45, 2.6);
-      if (e.grade === 'perfect') { smp(t, 'glass', 0.35, 1.3, { wet: 0.5 }); bell(t + 0.02, N[7], 0.12, 0.7); }
+      var p = spd(e.speed == null ? null : e.speed * 3.6, 30, 90);
+      var v = hit(t, e.t, { f0: 125 + 55 * p, f1: 55, d: 0.08 + 0.09 * p, body: 0.35 + 0.35 * p, slap: 850 + 450 * p, sd: 0.04 + 0.02 * p, sv: 0.4 + 0.4 * p, click: 0.2 + 0.4 * p });
+      smp(t, 'hit_soft', 0.45 + 0.35 * p, (1.15 - 0.2 * p) * v, { punch: 1 });
+      if (e.grade === 'perfect') bell(t + 0.04, N[7], 0.07, 0.45);
     },
     set: function (t, e) {
       // 토스: 쨍한 음 없이 가벼운 '휘익'(공이 떠오르는 바람 소리) + 아주 작은 손끝 '톡'. 속공 토스는 더 짧고 빠르게
@@ -198,54 +240,44 @@
       s.connect(fl); fl.connect(g); out(g, 1, 0.15); s.start(t, Math.random() * 0.5); s.stop(t + d + 0.02);
       smp(t, 'touch', 0.25, 1.25);
     },
-    soft: function (t) { smp(t, 'touch', 0.5, 1); bubble(t, 480, 0.35, 2); },
-    // 스파이크: 아주 강한 타격(킥 + 클릭 + 타격 음원, 포화 버스) 위에 속공 번개 / 오픈 폭발
+    soft: function (t, e) { var v = hit(t, e.t, { f0: 190, f1: 110, d: 0.05, body: 0.14, slap: 1500, sd: 0.02, sv: 0.18, click: 0.14 }); smp(t, 'touch', 0.45, v); },
+    // 스파이크: '딱-퍽-찰' 한 덩어리(차임·버블·화음 없이 또렷하게). 구속이 빠를수록 크고 날카롭고 깊게
     spike: function (t, e) {
-      var p = Math.max(0, Math.min(1, ((e.kmh || 60) - 40) / 80));
+      var p = spd(e.kmh, 40, 100);
       duck(t);
-      kick(t, 0.6 + 0.4 * p);
-      smp(t, 'hit_spike', 1, 1.08 - 0.15 * p, { punch: 1 });
-      smp(t, 'glass', 0.35 + 0.3 * p, 1.2, { wet: 0.5 });
-      if (e.quick) {
-        // 번개: 전기 '지직' + 위로 쏟아지는 유리 글리산도
-        cleanZap(t, p);
-        gliss(t + 0.01, 4 + Math.round(p * 4), 0.13 + 0.07 * p, 0.018, 2);
-      } else {
-        // 폭발: 저음 '붐' + 반짝이는 버블·차임이 터져 흩어짐
-        cleanBoom(t + 0.004, p);
-        fizz(t + 0.03, 4 + Math.round(p * 8), 0.18 + 0.12 * p, 0.35, 600);
-        chord(t + 0.02, [0, 2, 4], 0.08 + 0.06 * p, 1.1, 0.01);
-      }
-      if (e.strong) { cleanBoom(t + 0.01, 1, true); kick(t + 0.04, 1, true); chord(t + 0.06, [3, 5, 7, 9], 0.12, 1.6, 0.03); }
+      var v = hit(t, e.t, { f0: 185 + 85 * p, f1: 42, d: 0.12 + 0.11 * p, body: 0.6 + 0.35 * p, slap: 2200 + 1500 * p, sd: 0.04 + 0.02 * p, sv: 0.7 + 0.35 * p, click: 0.7 + 0.35 * p });
+      smp(t, 'hit_spike', 0.75 + 0.25 * p, (1.1 - 0.16 * p) * v, { punch: 1 });
+      if (e.quick) { zing(t + 0.004, 4800 * v, 0.14); zing(t + 0.028, 3900 * v, 0.1); } // 속공: 짧은 전기 '찌직'
+      if (e.strong) tone(t + 0.012, 'sine', 95 * v, 34, 0.16, 0.6, 0.004, 0.26, punch);
     },
-    // 킬 블록: 유리 벽이 '쾅' 하고 깨지는 느낌 + 종소리 + 관중 함성
-    stuff: function (t) {
-      duck(t); kick(t, 1); kick(t + 0.03, 0.8, true);
-      smp(t, 'block', 0.9, 0.9, { punch: 1 }); smp(t, 'shatter', 0.9, 1, { wet: 0.6 }); smp(t + 0.01, 'bell', 0.5, 1.2, { wet: 0.8 });
-      cleanBoom(t + 0.01, 0.7, true);
-      chord(t + 0.05, [0, 2, 4, 7], 0.12, 1.8, 0.035);
+    // 킬 블록: 손바닥 벽에 '쾅' — 낮고 단단한 타격 두 겹 + 짧게 깨지는 소리 + 함성
+    stuff: function (t, e) {
+      duck(t);
+      var v = hit(t, e.t, { f0: 210, f1: 40, d: 0.22, body: 0.9, slap: 1300, sd: 0.07, sv: 1, click: 1 });
+      tone(t + 0.022, 'sine', 135 * v, 36, 0.12, 0.85, 0.003, 0.24, punch);
+      smp(t, 'block', 0.9, 0.9 * v, { punch: 1 }); smp(t + 0.01, 'shatter', 0.35, 1.1, { wet: 0.4 });
       cheer(t + 0.15, 'cheer_big', 0.5, 2.4);
     },
-    blockTouch: function (t) { kick(t, 0.3); smp(t, 'glass', 0.4, 0.9, { wet: 0.4 }); bubble(t, 380, 0.3, 1.8); },
+    blockTouch: function (t, e) {
+      var v = hit(t, e.t, { f0: 170, f1: 70, d: 0.09, body: 0.55, slap: 1650, sd: 0.045, sv: 0.7, click: 0.6 });
+      smp(t, 'block', 0.4, 1.15 * v, { punch: 1 });
+    },
     // SUPER DIG·SAVE: 묵직하게 받아 내고 물방울이 튀며 '성공' 차임이 올라가요
     dig: function (t, e) {
-      duck(t); kick(t, 0.8, true); smp(t, 'hit_soft', 1, 0.85, { punch: 1 });
-      fizz(t + 0.02, 7, 0.25, 0.25, 300);
-      gliss(t + 0.06, 5, 0.14, 0.05, e.save ? 3 : 1);
-      if (e.save) smp(t + 0.02, 'bell', 0.35, 1.5, { wet: 0.8 });
-      cheer(t + 0.1, 'cheer_soft', 0.4, 1.8);
+      duck(t);
+      var p = spd(e.kmh, 60, 90), v = hit(t, e.t, { f0: 170 + 50 * p, f1: 40, d: 0.18 + 0.06 * p, body: 0.75, slap: 1100 + 400 * p, sd: 0.07, sv: 0.85, click: 0.75 });
+      smp(t, 'hit_soft', 1, 0.85 * v, { punch: 1 });
+      gliss(t + 0.11, 4, 0.08, 0.05, e.save ? 3 : 1); // 성공 차임은 타격음 뒤에
+      if (e.save) smp(t + 0.11, 'bell', 0.3, 1.5, { wet: 0.8 });
+      cheer(t + 0.14, 'cheer_soft', 0.4, 1.8);
     },
-    // 스파이크가 바닥에 꽂힘: 깔끔하고 단단한 '쾅' — 저음 킥 + 맑은 '딱' 트랜지언트 + 나무 코트 + 짧게 튀는 물방울
+    // 스파이크가 바닥에 꽂힘: 마룻바닥 '쾅' — 가장 깊은 몸통 + 나무 바닥 음원 + 날카로운 클릭
     spikeFloor: function (t, e) {
       var p = e.p == null ? 0.5 : e.p;
-      duck(t); kick(t, 0.7 + 0.3 * p); kick(t + 0.018, 0.5 + 0.3 * p, true);
-      var o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = 'triangle'; o.frequency.setValueAtTime(2600, t); o.frequency.exponentialRampToValueAtTime(700, t + 0.025);
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35 + 0.2 * p, t + 0.001); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
-      o.connect(g); g.connect(punch); o.start(t); o.stop(t + 0.06);
-      smp(t, 'floor', 0.8 + 0.2 * p, 0.95 - 0.15 * p, { punch: 1 }); smp(t, 'hit_spike', 0.5, 0.8, { punch: 1 });
-      smp(t, 'glass', 0.25 + 0.15 * p, 1.4, { wet: 0.5 });
-      fizz(t + 0.015, 3 + Math.round(4 * p), 0.16, 0.12, 500);
+      duck(t);
+      var v = hit(t, e.t, { f0: 200 + 90 * p, f1: 36, d: 0.17 + 0.12 * p, body: 0.7 + 0.3 * p, slap: 1250 + 700 * p, sd: 0.06 + 0.03 * p, sv: 0.75 + 0.3 * p, click: 0.75 + 0.3 * p });
+      smp(t, 'floor', 0.9 + 0.3 * p, (0.98 - 0.16 * p) * v, { punch: 1 });
+      tone(t + 0.018, 'sine', 125 * v, 38, 0.1, 0.5 + 0.3 * p, 0.003, 0.18 + 0.06 * p, punch); // 바닥이 한 번 더 '쿵'
     },
     // 캐논 스파이크 컷신(약 2초): 낮은 울림이 깔리고 기 모으는 소리가 쭉 차오름 + 유리 차임이 빨라지며 올라감
     cannonPre: function (t) {
@@ -340,9 +372,10 @@
       chord(t + 0.08, [0, 2, 4, 7, 9], 0.13, 2, 0.03);
       cheer(t + 0.12, 'cheer_big', 0.65, 2.6);
     },
-    ground: function (t, k) {
-      kick(t, 0.3 + 0.6 * k, true); smp(t, 'floor', 0.45 + 0.45 * k, 1.1 - 0.2 * k, { punch: 1 });
-      bubble(t + 0.01, 200, 0.3 + 0.2 * k, 1.6);
+    ground: function (t, k, tm) {
+      k = typeof k === 'number' ? k : 0.4;
+      var v = hit(t, tm, { f0: 120 + 60 * k, f1: 48, d: 0.08 + 0.06 * k, body: 0.4 + 0.45 * k, slap: 750 + 500 * k, sd: 0.045, sv: 0.45 + 0.45 * k, click: 0.3 + 0.45 * k });
+      smp(t, 'floor', 0.6 + 0.45 * k, (1.15 - 0.2 * k) * v, { punch: 1 });
     },
     // (v25) 스킬 스파이크 지면 폭발음: 서브 우퍼 쿵 + 노이즈 버스트 + 꼬리, 스킬별 질감. e.key = sky|comet|cannon|hunt|sniper|jserve|blaster, e.p = 세기(0~1)
     boom: function (t, e) {
@@ -528,12 +561,13 @@
     // 서브 에이스: 반짝이는 유리가 위로 쏟아지고 큰 화음 + 함성
     ace: function (t) { duck(t); kick(t, 0.9); gliss(t, 8, 0.15, 0.025, 2); chord(t + 0.2, [2, 4, 7, 9], 0.14, 1.8, 0.02); cheer(t + 0.1, 'cheer_big', 0.55, 2.4); },
     // 슬라이딩 리시브: 코트를 미끄러지는 '쉬이익' + 받아 내는 '퍽' + 물방울
-    slide: function (t) {
+    slide: function (t, e) {
+      var tm = e && e.t;
       var s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain(), st = t - 0.28;
       s.buffer = noiseBuf; fl.type = 'bandpass'; fl.Q.value = 1.2; fl.frequency.setValueAtTime(2400, st); fl.frequency.exponentialRampToValueAtTime(500, t + 0.05);
       g.gain.setValueAtTime(0.0001, st); g.gain.exponentialRampToValueAtTime(0.22, st + 0.12); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
       s.connect(fl); fl.connect(g); out(g, 1, 0.3); s.start(Math.max(ctx.currentTime, st)); s.stop(t + 0.1);
-      kick(t, 0.5, true); smp(t, 'hit_soft', 0.8, 1, { punch: 1 }); fizz(t + 0.02, 5, 0.22, 0.2, 350); bell(t + 0.05, N[6], 0.1, 0.7);
+      var v = hit(t, tm, { f0: 140, f1: 52, d: 0.11, body: 0.5, slap: 950, sd: 0.05, sv: 0.55, click: 0.4 }); smp(t, 'hit_soft', 0.75, v, { punch: 1 });
     },
     // 관통: 유리를 꿰뚫는 '찡' — 단계만큼 높아지며 겹쳐요
     pierce: function (t, e) {
@@ -681,7 +715,7 @@
         if (bm) { L.push({ t: tg, fn: 'boom', e: { key: bm.key, p: bm.power } }); return; } // 스킬 스파이크는 스킬별 지면 폭발음이 smash·바닥음을 대신해요
         var mega = megaT.some(function (m) { return Math.abs(m - tg) < 80; });
         if (mega) { L.push({ t: tg - 300, fn: 'smashPre' }); L.push({ t: tg, fn: 'smash' }); }
-        else { var kmh = v * 3.6; L.push({ t: tg, fn: 'spikeFloor', e: { p: Math.max(0, Math.min(1, (kmh - 40) / 80)) } }); }
+        else { var kmh = v * 3.6; L.push({ t: tg, fn: 'spikeFloor', e: { t: tg, p: Math.max(0, Math.min(1, (kmh - 40) / 80)) } }); }
         return;
       }
       var bs = (rp.booms || []).filter(function (m) { return b.kind === 'serve' && Math.abs(m.t - tg) < 40; })[0];
@@ -734,7 +768,7 @@
       if (c.t > now) break;
       n++;
       try {
-        if (c.fn === 'ground') S.ground(at, c.k);
+        if (c.fn === 'ground') S.ground(at, c.k, c.t);
         else if (c.fn === 'whistle') whistle(at, c.long);
         else S[c.fn](at, c.e || {});
       } catch (err) { /* 소리 오류는 화면에 영향 없게 */ }

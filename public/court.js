@@ -6,7 +6,6 @@
   var G = 9.8;
   var SHIELD_LEAD = 400; // 관통 접촉 몇 ms 전부터 방어막을 보여 줄지
   var SPEED_SHOW_MS = 3200, SPEED_FADE_MS = 600; // 스파이크 구속 표시 시간
-  var SPIKE_FX_MS = 520; // 타격 섬광·충격파·속도선 지속 시간
   var GRADE_MS = 1200; // 리시브 정확도 표시 시간
   var SLIDE_PRE = 330, SLIDE_POST = 800; // 슬라이딩 동작: 접촉 전 몸 던지기 ~ 접촉 후 일어나기(ms)
   // 초강력 스파이크(110km/h 이상이 상대 코트 바닥에 꽂힘) 연출: 간단한 착지 이펙트 + 짧은 히트스탑(확대·슬로우 모션 없음)
@@ -35,7 +34,6 @@
   var KB_MS = 1300, KB_ZOOM = 1.1;
   var CHARGE_MS = 420; // 스파이크 직전 기 모으기 연출 시간
   var IMPACT_MS = 700; // 착지 충격파·접촉 스파크 지속 시간
-  var SHAKE_MS = 240; // 화면 흔들림 지속 시간
   var DUMP_MS = 1300; // 세터 페인트 문구 표시 시간
   var TIMEOUT_MS = 2600; // 작전 타임 배너 표시 시간(v8)
 
@@ -223,6 +221,33 @@
       self.booms.push({ key: key, t: b.t + b.ms, x: bx, p: te.p, team: P ? P.team : 0, kmh: kmh, power: clamp((kmh - 35) / 85, 0, 1), ex: te.skill === 'hunt_exec' || te.skill === 'jump_serve_ace', seed: Math.round((b.t % 9973) * 0.37 + bx * 11) });
     });
     this.booms.sort(function (a, b) { return a.t - b.t; });
+
+    // ---- 타격감: 모든 접촉·바닥 착지를 한 목록으로(공 찌그러짐·섬광·화면 킥·몸 반동이 함께 읽어요). 화면 연출 전용. ----
+    //   power 0~1 = 공 속도, (dx, dy) = 힘이 향하는 화면 방향(아래가 +). 리시브·착지는 들어온 공, 나머지는 나가는 공 기준.
+    this.contacts = [];
+    var outB = {}, inB = {};
+    this.balls.forEach(function (b) { outB[b.t] = b; if (b.end === 'contact') inB[b.t + b.ms] = b; });
+    function near(map, t) { for (var d = 0; d < 5; d++) { if (map[t + d]) return map[t + d]; if (map[t - d]) return map[t - d]; } return null; }
+    function endOf(b) { var q = b.ms / 1000; return { x: b.x0 + b.vx * q, y: Math.max(0, b.y0 + b.vy * q - 0.5 * G * q * q), vx: b.vx, vy: b.vy - G * q }; }
+    this.touches.forEach(function (e) {
+      var a = e.action, bo = near(outB, e.t), bi = near(inB, e.t), ei = bi ? endOf(bi) : null;
+      if (!self.players[e.p] || (!bo && !ei)) return;
+      var vin = ei ? Math.hypot(ei.vx, ei.vy) * 3.6 : 60, vout = bo ? Math.hypot(bo.vx, bo.vy) * 3.6 : 40;
+      var d = a === 'receive' && ei ? ei : bo || ei, l = Math.hypot(d.vx, d.vy) || 1, pw;
+      if (a === 'spike' || a === 'serve') pw = clamp(((e.kmh != null ? e.kmh : vout) - 40) / 80, 0, 1);
+      else if (a === 'receive') pw = clamp((vin - 30) / 90, 0, 1);
+      else if (a === 'block') pw = e.result === 'stuff' ? Math.max(0.75, clamp((vin - 40) / 80, 0, 1)) : clamp((vin - 40) / 80, 0, 1);
+      else pw = a === 'set' ? 0.1 : 0.2;
+      self.contacts.push({ t: e.t, kind: a, p: e.p, power: pw, stuff: e.result === 'stuff', type: e.serveType || '', slide: !!e.slide,
+        x: bo ? bo.x0 : ei.x, y: bo ? bo.y0 : ei.y, dx: d.vx / l, dy: -d.vy / l });
+    });
+    this.balls.forEach(function (b) {
+      if (b.end !== 'ground' && b.end !== 'out') return;
+      var q = endOf(b); if (q.y > 0.05) return;
+      var v = Math.hypot(q.vx, q.vy), l = v || 1, sp = b.kind === 'spike';
+      self.contacts.push({ t: b.t + b.ms, kind: 'floor', spike: sp, power: clamp((v * 3.6 - 30) / 90, 0, 1), x: q.x, y: 0, dx: q.vx / l, dy: -q.vy / l });
+    });
+    this.contacts.sort(function (a, b) { return a.t - b.t; });
 
     // ---- 상황별 연출 신호(경기 기록에서 계산만 할 뿐, 판정과 무관) ----
     // ace: 서브로 바로 득점 / rally: 18번 이상 주고받은 끝의 득점 / saved: 상대 세트·매치 포인트를 막아냄 / deuce: 9:9 이후 동점
@@ -789,6 +814,13 @@
       }
       break;
     }
+    // 타격감: 방금(0.3초 안) 일어난 접촉들(최근 것부터). 선수에겐 자기 가장 최근 접촉을 붙여 몸 반동에 써요.
+    st.hits = [];
+    for (var hi2 = lastIdx(this.contacts, t); hi2 >= 0 && t - this.contacts[hi2].t < 300; hi2--) {
+      var hc = this.contacts[hi2], hp2 = hc.p && st.players[hc.p];
+      st.hits.push({ c: hc, age: t - hc.t });
+      if (hp2 && !hp2.blow) hp2.blow = { c: hc, age: t - hc.t };
+    }
     // 서브 구속 표시(서브 순간부터 SPEED_SHOW_MS 동안). 엔진에 kmh가 없으면 공 출발 속도로 계산
     st.serveFx = null;
     var svI = lastIdx(this.touches, t);
@@ -1092,27 +1124,26 @@
     // 강한 스파이크·착지 순간 화면 흔들림(빠를수록 강하게, 짧게)
     // (스매시 연출 간소화: 흔들림은 약하고 짧게. 임팩트 순간의 정지감은 히트스탑이 맡아요)
     var shake = 0;
-    if (st.impact && st.impact.ground && st.impact.age < SHAKE_MS) shake = Math.max(shake, (0.1 + st.impact.power * 0.4) * (1 - st.impact.age / SHAKE_MS));
+    // (타격·블록·바닥 착지는 아래 방향 킥(hitKick)이 맡아요. 흔들림과 킥은 더하지 않고 큰 쪽만 써요.)
     if (st.impact && st.impact.mega && st.impact.age < MEGA_SHAKE_MS) shake = Math.max(shake, 0.7 * (1 - st.impact.age / MEGA_SHAKE_MS));
-    // v17 타격 순간 흔들림: 구속에 비례해 짧게 한 번 '턱'(시각 st.t 기준이라 되감기·탐색에도 같음)
-    if (st.spike && st.spike.age >= 0 && st.spike.age < 230 && st.spike.power > 0.2) { var hk = 1 - st.spike.age / 230; shake = Math.max(shake, (0.3 + 1.0 * st.spike.power) * hk * hk); }
     // 슬라이딩 착지 순간 살짝 흔들림
     Object.keys(st.players).forEach(function (id) { var sl = st.players[id].slide; if (sl && sl.age >= 0 && sl.age < 200) shake = Math.max(shake, 0.4 * (1 - sl.age / 200)); });
     if (st.dig && st.dig.age >= 0 && st.dig.age < 300) shake = Math.max(shake, 0.6 * (1 - st.dig.age / 300));
-    if (st.killBlock && st.killBlock.age >= 0 && st.killBlock.age < 260) shake = Math.max(shake, 0.7 * (1 - st.killBlock.age / 260));
     if (st.sk && st.sk.sky) { // 스카이 스파이크: 타격과 착지에서 더 크게
       var skS = st.sk.sky, skLd = st.t - skS.a.landT;
       if (skS.d >= 0 && skS.d < 340) shake = Math.max(shake, 2.2 * (1 - skS.d / 340));
       if (skS.a.ground && skLd >= 0 && skLd < 460) shake = Math.max(shake, 2.8 * (1 - skLd / 460));  // (스카이 스파이크는 S급 액티브라 그대로)
     }
-    var sx = 0, sy = 0;
+    var sx = 0, sy = 0, amp = s * 0.16 * shake;
     if (shake > 0) {
-      var amp = s * 0.16 * shake, ph = st.t / (st.impact && st.impact.mega ? 6 : 16);
+      var ph = st.t / (st.impact && st.impact.mega ? 6 : 16);
       sx = Math.sin(ph * 2.3) * amp; sy = Math.cos(ph * 3.1) * amp * 0.6;
     }
-    if (st.sk && st.sk.booms) { // (v25) 지면 폭발 짧은 흔들림(최대 4px, 150ms)
-      for (var bki = 0; bki < st.sk.booms.length; bki++) { var bkm = st.sk.booms[bki], bkp = BOOM_SHAKE[bkm.b.key]; if (bkp && bkm.age >= 0 && bkm.age < 150) { var bkv = bkp * (1 - bkm.age / 150); sx += Math.sin(st.t / 9 * 2.3) * bkv; sy += Math.cos(st.t / 9 * 3.1) * bkv * 0.6; } }
+    if (st.sk && st.sk.booms) { // (v25) 지면 폭발 짧은 흔들림(최대 4px, 150ms). 다른 흔들림보다 클 때만
+      for (var bki = 0; bki < st.sk.booms.length; bki++) { var bkm = st.sk.booms[bki], bkp = BOOM_SHAKE[bkm.b.key]; if (bkp && bkm.age >= 0 && bkm.age < 150) { var bkv = bkp * (1 - bkm.age / 150); if (bkv > amp) { amp = bkv; sx = Math.sin(st.t / 9 * 2.3) * bkv; sy = Math.cos(st.t / 9 * 3.1) * bkv * 0.6; } } }
     }
+    var kick = hitKick(st.hits);
+    if (kick && kick.amp >= amp) { sx = kick.x; sy = kick.y; }
     // 카메라: 110km/h 이상 스파이크가 상대 코트 바닥에 꽂히는 순간 공 쪽으로 확대합니다.
     var cam = this.replay.cameraAt(st.t), z = cam.z, tx = 0, ty = 0;
     if (z > 1.001) {
@@ -1189,7 +1220,6 @@
     // 관통 방어막: 생성 → 공 충돌 → 균열 → 파괴 (순수 시각 효과, 판정과 무관)
     st.effects.forEach(function (ef) { var p = st.players[ef.p]; if (p) self.drawShield(p, ef); });
 
-    if (st.killBlock) this.drawKillBlock(st.killBlock, st);
     // 속공 연출(시안 번개: 세터→공격수 연결, 공중 대기, QUICK 표시)
     if (st.quick) this.drawQuick(st);
     // 스파이크 직전 기 모으기(공격수 손 주변으로 빛 입자가 모임)
@@ -1199,9 +1229,14 @@
     if (b.vis && b.kind === 'spike') this.drawSpikeTrail(st);
     // 착지 충격파 / 수비 접촉 스파크
     var ownBoom = st.sk && st.sk.booms && this.boomOwns(st);
-    if (st.impact && st.impact.age < IMPACT_MS && !(ownBoom && st.impact.ground)) this.drawImpact(st.impact);
-    if (!ownBoom && st.impact && st.impact.ground && st.impact.age < BOOM_MS && st.impact.x >= 0 && st.impact.x <= court.length) this.drawKillBoom(st.impact); // 코트 안에 꽂힌 스파이크(득점) 폭발
+    var im = st.impact;
+    if (im && im.ground && !im.mega && !ownBoom) { // 착지 효과는 한 가지만: 코트 안 = 폭발, 밖 = 작은 충격
+      if (im.x >= 0 && im.x <= court.length) { if (im.age < BOOM_MS) this.drawKillBoom(im); }
+      else if (im.age < IMPACT_MS) this.drawImpact(im);
+    }
     if (st.sk) this.drawSkillWorld(st); // 제로 템포 번개·스카이 스파이크 잔상/충격파·절대 방어 방벽·헌터 조준
+
+    this.drawContacts(st);
 
     // 공(꼬리 포함)
     if (b.vis && b.kind === 'set' && !st.quick) this.drawOpenToss(st);
@@ -1218,14 +1253,17 @@
       }
       var bx = this.X(b.x), by = this.Y(b.y) - s * 0.2;
       if (serveFly && st.serveFx.type === 'float') { var wq = this.floatWobble(st.t, st.serveFx.age); bx += wq.x; by += wq.y; } // 플로터: 공이 흔들리며 날아감(화면 연출)
-      c.save(); c.shadowColor = 'rgba(255,246,224,0.9)'; c.shadowBlur = 12;
-      c.fillStyle = '#FFF6E0'; c.beginPath(); c.arc(bx, by, s * 0.24, 0, 6.3); c.fill(); c.restore();
+      var sq = this.ballShape(st);
+      if (sq.floor) by += s * 0.24 * (1 - sq.k); // 바닥에 닿은 면은 그대로
+      c.save(); c.translate(bx, by); c.rotate(sq.a); c.scale(sq.k, 1 / sq.k); c.rotate(-sq.a);
+      c.shadowColor = 'rgba(255,246,224,0.9)'; c.shadowBlur = 12;
+      c.fillStyle = '#FFF6E0'; c.beginPath(); c.arc(0, 0, s * 0.24, 0, 6.3); c.fill(); c.restore();
       // v17 공 회전(시각 효과): 패널 이음선이 비행 시간에 비례해 돌아요. 플로터는 거의 안 돌고 좌우로 살짝 흔들려요.
       var bang = b.ang || 0;
       if (serveFly && st.serveFx.type === 'float') bang = 0.5 * Math.sin(st.serveFx.age / 70) + 0.15;
       else if (b.kind === 'toss') bang = 0;
       var br = s * 0.24, cs0 = Math.cos(bang), sn0 = Math.sin(bang);
-      c.save(); c.translate(bx, by); c.rotate(bang); c.strokeStyle = 'rgba(11,18,32,0.5)'; c.lineWidth = Math.max(1, s * 0.04); c.lineCap = 'round';
+      c.save(); c.translate(bx, by); c.rotate(sq.a); c.scale(sq.k, 1 / sq.k); c.rotate(-sq.a); c.rotate(bang); c.strokeStyle = 'rgba(11,18,32,0.5)'; c.lineWidth = Math.max(1, s * 0.04); c.lineCap = 'round';
       c.beginPath(); c.moveTo(-br, 0); c.lineTo(br, 0);
       c.moveTo(-br * 0.62, -br * 0.78); c.quadraticCurveTo(0, -br * 0.28, br * 0.62, -br * 0.78);
       c.moveTo(-br * 0.62, br * 0.78); c.quadraticCurveTo(0, br * 0.28, br * 0.62, br * 0.78);
@@ -1239,7 +1277,7 @@
     else if (st.serveFx) this.drawServeSpeed(st);
 
     // 리시브 정확도 배지
-    if (st.dig) this.drawDig(st.dig, st);
+
     st.grades.forEach(function (g) { var p = st.players[g.p]; if (p && !(st.dig && st.dig.p === g.p)) self.drawGrade(p, g); });
 
     // 관통 표시: 선수 뒤쪽에 단계 색 작은 글자(상자 없음)
@@ -3181,7 +3219,7 @@
     var label = d.block === 'stuff' ? 'KILL BLOCK' : d.block === 'soft' ? '블록' : d.block === 'out' ? '블록 아웃' : '페인트';
     var col = this.th[d.block === 'out' ? 1 - p.team : p.team].glow;
     var b = this.replay.ballAt(st.t - d.age + 1);
-    if (b.vis) this.momentRing(st, this.X(b.x), this.Y(b.y) - s * 0.2, d.age, col);
+    if (b.vis && !d.block) this.momentRing(st, this.X(b.x), this.Y(b.y) - s * 0.2, d.age, col);
     this.momentTag(this.X(p.x), this.Y(3.4 + d.age / 2600), label, col, d.age);
   };
 
@@ -3440,19 +3478,6 @@
     var hg = c.createRadialGradient(head.x, head.y, 0, head.x, head.y, s * (0.6 + 0.6 * pw));
     hg.addColorStop(0, 'rgba(255,255,255,0.95)'); hg.addColorStop(0.3, colorA(SS_COL.hot, 0.7)); hg.addColorStop(1, colorA(SS_COL.edge, 0));
     c.globalAlpha = 1; c.fillStyle = hg; c.beginPath(); c.arc(head.x, head.y, s * (0.6 + 0.6 * pw), 0, 6.283); c.fill();
-    // 서브 순간: 손(출발점)에서 별빛 폭발 + 고리
-    if (fx.age < 260) {
-      var b0 = R.ballAt(t0 + 1), sx = this.X(b0.x), sy = this.Y(b0.y) - s * 0.2, ak = fx.age / 260;
-      c.globalAlpha = (1 - ak); c.strokeStyle = '#FFFFFF'; c.lineWidth = 2 + 3 * (1 - ak);
-      c.beginPath(); c.arc(sx, sy, s * (0.3 + 2.2 * ak) * (0.7 + 0.5 * pw), 0, 6.283); c.stroke();
-      for (var ray = 0; ray < 10; ray++) {
-        var an = ray / 10 * 6.283 + 0.3, L1 = s * (0.3 + 0.4 * ak), L2 = s * (0.8 + 2.4 * ak) * (0.6 + 0.6 * pw) * (ray % 2 ? 0.6 : 1);
-        c.globalAlpha = (1 - ak) * 0.9; c.strokeStyle = ray % 2 ? SS_COL.hot : '#FFFFFF'; c.lineWidth = ray % 2 ? 1.5 : 2.5;
-        c.beginPath(); c.moveTo(sx + Math.cos(an) * L1, sy + Math.sin(an) * L1); c.lineTo(sx + Math.cos(an) * L2, sy + Math.sin(an) * L2); c.stroke();
-      }
-      var fg = c.createRadialGradient(sx, sy, 0, sx, sy, s * 1.6); fg.addColorStop(0, colorA('#FFFFFF', 0.9 * (1 - ak))); fg.addColorStop(1, colorA(SS_COL.mid, 0));
-      c.globalAlpha = 1; c.fillStyle = fg; c.beginPath(); c.arc(sx, sy, s * 1.6, 0, 6.283); c.fill();
-    }
     c.restore();
   };
   // 스파이크 서브 잔상: 45ms 전·90ms 전·135ms 전 자세를 따로 그려 코랄·황금 실루엣으로 겹쳐요(도약~타격 순간만)
@@ -3475,7 +3500,7 @@
     if (!sv || sv.action !== 'serve' || sv.serveType !== 'spike') return;
     var d = sv.t - st.t; if (d > 650 || d < 0) return;
     var h = this.handAt(st, sv.p); if (!h) return;
-    var c = this.ctx, s = this.s, k = 1 - d / 650, now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    var c = this.ctx, s = this.s, k = 1 - d / 650, now = st.t; // 재생 시각 기준(탐색·되감기에도 같은 그림)
     c.save(); c.globalCompositeOperation = 'lighter';
     for (var q = 0; q < 8; q++) {
       var ph = ((now / 400 + q / 8) % 1), an = q / 8 * 6.283 + now / 300, rr = s * (1.8 * (1 - ph) + 0.15);
@@ -3533,60 +3558,39 @@
   // 2) 공에 붙는 불꽃 꼬리: 지난 궤적을 따라 굵기가 줄어드는 빛줄기 + 흩날리는 불티
   Renderer.prototype.drawSpikeTrail = function (st) {
     var quick = !!(st.spike && st.spike.quick), c = this.ctx, s = this.s, power = st.spike ? st.spike.power : 0.5, col = quick ? quickHeat(power) : heat(power);
-    var pts = [], steps = 8 + Math.round(power * 4);
+    var pts = [], steps = 6 + Math.round(power * 2);
     for (var i = 0; i <= steps; i++) {
-      var pb = this.replay.ballAt(st.t - i * 14);
+      var pb = this.replay.ballAt(st.t - i * 11);
       if (!pb.vis || pb.kind !== 'spike') break;
       pts.push({ x: this.X(pb.x), y: this.Y(pb.y) - s * 0.2 });
     }
     if (pts.length < 2) return;
     c.save();
-    c.globalCompositeOperation = 'source-over';
     c.lineCap = 'round';
-    for (var layer = 0; layer < 3; layer++) {
-      var wMul = [0.8, 0.45, 0.2][layer], color = [col.edge, col.mid, col.core][layer], alpha = [0.22, 0.4, 0.7][layer];
-      for (var k = 0; k < pts.length - 1; k++) {
-        var f = 1 - k / (pts.length - 1);
-        c.globalAlpha = alpha * f; c.strokeStyle = color;
-        c.lineWidth = s * (0.2 + 0.3 * power) * wMul * (0.25 + 0.75 * f) * 2;
-        c.beginPath(); c.moveTo(pts[k].x, pts[k].y); c.lineTo(pts[k + 1].x, pts[k + 1].y); c.stroke();
+    // 꼬리: 머리는 공만큼 굵고 끝은 한 점으로 모이는 띠 두 겹(바깥 색 · 안쪽 흰 심지)
+    var n = pts.length - 1, hw = s * (0.15 + 0.12 * power);
+    for (var layer = 0; layer < 2; layer++) {
+      var wm = layer ? 0.42 : 1, len = layer ? Math.max(1, Math.round(n * 0.7)) : n, L = [], R = [];
+      for (var k = 0; k <= len; k++) {
+        var a0 = pts[Math.max(0, k - 1)], a1 = pts[Math.min(n, k + 1)], tx = a1.x - a0.x, ty = a1.y - a0.y, tl2 = Math.hypot(tx, ty) || 1, w = hw * wm * (1 - k / len);
+        L.push({ x: pts[k].x - ty / tl2 * w, y: pts[k].y + tx / tl2 * w }); R.push({ x: pts[k].x + ty / tl2 * w, y: pts[k].y - tx / tl2 * w });
       }
-    }
-    // v17 궤적 속도선: 공이 지나온 길과 평행한 가는 선 몇 줄이 뒤로 길게 흘러요(구속이 빠를수록 많고 길게, 타격 직후가 가장 길어요)
-    if (power > 0.3) {
-      var hd = pts[0], tl = pts[pts.length - 1], dxp = hd.x - tl.x, dyp = hd.y - tl.y, dl = Math.hypot(dxp, dyp) || 1, ex0 = dxp / dl, ey0 = dyp / dl;
-      var hitAge = st.spike ? st.spike.age : 600, boost = hitAge < 500 ? 1 + 0.8 * (1 - hitAge / 500) : 1, ns = 3 + Math.round(power * 4), fl2 = Math.floor(st.t / 60);
-      c.strokeStyle = '#FFFFFF'; c.lineWidth = 1 + power;
-      for (var sk2 = 0; sk2 < ns; sk2++) {
-        var off2 = (rnd(sk2 * 2.3 + fl2) - 0.5) * s * (0.9 + 0.8 * power), a0 = s * (0.35 + 0.5 * rnd(sk2 + 5)), l2 = s * (1.4 + 3.2 * power) * (0.5 + 0.5 * rnd(sk2 + 9)) * boost;
-        c.globalAlpha = (0.25 + 0.35 * power) * (hitAge < 700 ? 1 : 0.6);
-        c.beginPath(); c.moveTo(hd.x - ex0 * a0 - ey0 * off2, hd.y - ey0 * a0 + ex0 * off2); c.lineTo(hd.x - ex0 * (a0 + l2) - ey0 * off2, hd.y - ey0 * (a0 + l2) + ex0 * off2); c.stroke();
-      }
+      c.globalAlpha = layer ? 0.85 : 0.6; c.fillStyle = layer ? col.core : col.mid;
+      c.beginPath(); c.moveTo(L[0].x, L[0].y);
+      for (k = 1; k <= len; k++) c.lineTo(L[k].x, L[k].y);
+      for (k = len; k >= 0; k--) c.lineTo(R[k].x, R[k].y);
+      c.closePath(); c.fill();
     }
     // 속공: 궤적을 따라 번쩍이는 번개 두 줄(오픈 스파이크는 불꽃 꼬리만)
     if (quick) {
       var tail = pts[pts.length - 1], fl = Math.floor(st.t / 45);
       // 번개 줄 수·굵기·흔들림이 구속에 비례(느림 1줄 → 빠름 4줄)
-      c.shadowColor = col.mid; c.shadowBlur = 8 + 10 * power;
       var nb = 1 + Math.round(power * 3);
       for (var bq = 0; bq < nb; bq++) for (var bl = 0; bl < 2; bl++) { c.globalAlpha = bl ? 0.9 : 0.55; c.strokeStyle = bl ? '#FFFFFF' : (bq % 2 ? col.edge : col.mid); c.lineWidth = bl ? 1 + power : 2 + 3 * power; bolt(c, pts[0].x, pts[0].y, tail.x, tail.y, fl * 3 + bl + bq * 17, s * (0.2 + 0.35 * power), 7); }
-      c.shadowBlur = 0;
     }
-    // 불티
-    c.fillStyle = col.mid;
-    var sparks = 1 + Math.round(power * 3);
-    for (var j = 0; j < sparks; j++) {
-      var idx = Math.min(pts.length - 1, Math.floor(rnd(j + Math.floor(st.t / 40)) * pts.length));
-      var p = pts[idx], off = s * 0.35 * (rnd(j * 3 + Math.floor(st.t / 30)) - 0.5);
-      c.globalAlpha = 0.8 * (1 - idx / pts.length);
-      c.beginPath(); c.arc(p.x + off, p.y - off * 0.7, s * 0.05 + s * 0.04 * rnd(j), 0, 6.3); c.fill();
-    }
-    // 공 주위 빛무리
-    var head = pts[0], R = s * (0.35 + 0.3 * power);
-    var g = c.createRadialGradient(head.x, head.y, 0, head.x, head.y, R);
-    g.addColorStop(0, col.core); g.addColorStop(0.4, col.mid); g.addColorStop(1, 'rgba(0,0,0,0)');
-    c.globalAlpha = 0.45; c.fillStyle = g;
-    c.beginPath(); c.arc(head.x, head.y, R, 0, 6.3); c.fill();
+    // 공 주위 작은 빛무리
+    var head = pts[0];
+    glow(c, head.x, head.y, s * (0.34 + 0.16 * power), col.mid, 0.35);
     c.restore();
   };
 
@@ -3596,7 +3600,7 @@
     var x = this.X(im.x), y = im.ground ? this.ground : this.Y(im.y) - s * 0.2;
     c.save();
     if (im.ground) {
-      // 납작한 충격 고리 두 겹
+      // 납작한 충격 고리
       for (var r = 0; r < 1; r++) {
         var ff = clamp(f * 1.4 - r * 0.15, 0, 1);
         if (ff <= 0) continue;
@@ -3619,25 +3623,7 @@
         if (py > y) continue;
         c.globalAlpha = a; c.fillRect(px, py, s * 0.08, s * 0.08);
       }
-      // 섬광 기둥
 
-    } else {
-      // 수비 접촉: 공이 닿은 점에서 작은 빛 번짐 + 가는 X자 반짝임(스파이크 플레어와 같은 결)
-      var e2 = 1 - Math.pow(1 - clamp(f * 1.6, 0, 1), 2), R2 = s * (0.35 + 0.45 * im.power);
-      c.globalCompositeOperation = 'lighter';
-      c.globalAlpha = a * a;
-      var gl2 = c.createRadialGradient(x, y, 0, x, y, R2 * (0.6 + 0.6 * e2));
-      gl2.addColorStop(0, '#FFFFFF'); gl2.addColorStop(0.35, colorA(col.mid, 0.8)); gl2.addColorStop(1, colorA(col.mid, 0));
-      c.fillStyle = gl2; c.beginPath(); c.arc(x, y, R2 * (0.6 + 0.6 * e2), 0, 6.3); c.fill();
-      c.globalCompositeOperation = 'source-over';
-      c.strokeStyle = '#FFFFFF'; c.lineCap = 'round'; c.shadowColor = col.mid; c.shadowBlur = 8;
-      var L2 = R2 * (0.8 + 1.4 * e2) * (1 - f * 0.5);
-      for (var q = 0; q < 4; q++) {
-        var ang = 0.785 + q * 1.571, r0 = R2 * 0.35 * e2;
-        c.globalAlpha = a * 0.9; c.lineWidth = Math.max(1, s * 0.05) * (1 - f) + 0.5;
-        c.beginPath(); c.moveTo(x + Math.cos(ang) * r0, y + Math.sin(ang) * r0); c.lineTo(x + Math.cos(ang) * L2, y + Math.sin(ang) * L2); c.stroke();
-      }
-      c.shadowBlur = 0; c.lineCap = 'butt';
     }
     c.restore();
   };
@@ -3648,22 +3634,14 @@
     var c = this.ctx, s = this.s, t = im.age, f = t / BOOM_MS, a = 1 - f, pw = 0.45 + 0.55 * im.power, col = heat(im.power);
     var x = this.X(im.x), y = this.ground, seed = Math.round(im.x * 97 + 13), tt = t / 1000;
     c.save();
-    c.globalCompositeOperation = 'lighter';
-    if (t < 150) { // 짧은 섬광: 바닥에 납작한 빛 + 위로 솟는 흰 기둥
-      var fa = 1 - t / 150, R = s * (1.6 + 1.8 * pw) * (0.5 + 0.5 * smooth(t / 50));
-      var g = c.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, colorA('#FFFFFF', 0.95 * fa)); g.addColorStop(0.35, colorA(col.mid, 0.6 * fa)); g.addColorStop(1, colorA(col.edge, 0));
-      c.fillStyle = g; c.save(); c.translate(x, y); c.scale(1, 0.55); c.translate(-x, -y); c.beginPath(); c.arc(x, y, R, 0, 6.3); c.fill(); c.restore();
-      c.globalAlpha = fa * 0.7; c.fillStyle = '#FFFFFF'; c.fillRect(x - s * 0.1 * pw, y - s * (1.2 + 1.6 * pw) * smooth(t / 60), s * 0.2 * pw, s * (1.2 + 1.6 * pw) * smooth(t / 60));
-    }
-    c.globalCompositeOperation = 'source-over';
-    // 바닥 충격 고리 두 겹(원근 타원)
-    for (var r = 0; r < 2; r++) {
-      var ff = clamp(f * 1.5 - r * 0.18, 0, 1); if (ff <= 0 || ff >= 1) continue;
-      c.globalAlpha = (1 - ff) * (r ? 0.6 : 0.95); c.strokeStyle = r ? col.mid : '#FFFFFF'; c.lineWidth = (r ? 2 : 3.5) * (1 - ff) + 1;
-      c.beginPath(); c.ellipse(x, y + 1, s * (0.4 + (3.2 + 2.6 * pw) * easeOut(ff)), s * (0.08 + (0.45 + 0.3 * pw) * easeOut(ff)), 0, 0, 6.3); c.stroke();
+    // 바닥 충격 고리 한 겹(원근 타원) — 섬광은 drawContacts의 별 하나
+    var ff = clamp(f * 1.7, 0, 1);
+    if (ff < 1) {
+      c.globalAlpha = (1 - ff) * 0.95; c.strokeStyle = ff < 0.25 ? '#FFFFFF' : col.mid; c.lineWidth = 3.5 * (1 - ff) + 1;
+      c.beginPath(); c.ellipse(x, y + 1, s * (0.4 + (3 + 2.4 * pw) * easeOut(ff)), s * (0.08 + (0.45 + 0.3 * pw) * easeOut(ff)), 0, 0, 6.3); c.stroke();
     }
     // 불꽃: 사방으로 튀어 오르다 중력으로 떨어지는 짧은 선
-    var ns = 12 + Math.round(16 * pw); c.lineCap = 'round';
+    var ns = 8 + Math.round(8 * pw); c.lineCap = 'round';
     for (var i = 0; i < ns; i++) {
       var an = Math.PI * (0.06 + 0.88 * rnd(seed + i * 1.7)), sp = s * (3.5 + 6 * rnd(seed + i + 40)) * (0.6 + 0.6 * pw);
       var vx = Math.cos(an) * sp * (i % 2 ? 1 : -1) * (0.6 + 0.4 * rnd(i)), vy = -Math.sin(an) * sp;
@@ -3980,12 +3958,6 @@
     c.restore();
   };
 
-  // SUPER DIG·SAVE(받는 쪽): 접촉 지점의 옅은 고리 하나
-  Renderer.prototype.drawDig = function (dg, st) {
-    var p = st.players[dg.p]; if (!p) return;
-    var s = this.s, col = dg.save ? SHIELD_COL[dg.stage >= 4 ? 4 : 3].main : this.kbCol(dg.team), face = p.team === 0 ? 1 : -1;
-    this.momentRing(st, this.X(p.x) + face * s * 0.75, this.ground - s * 0.9, dg.age, col);
-  };
   // SUPER DIG·SAVE 배너
   Renderer.prototype.drawDigText = function (dg) {
     this.banner({
@@ -3998,63 +3970,85 @@
   Renderer.prototype.drawMegaText = function (im) {
     this.banner({ age: im.age - 40, dur: MEGA_IMPACT_MS - 190, team: im.dir > 0 ? 0 : 1, title: 'SMASH', info: im.kmh ? Math.round(im.kmh) + ' km/h' : '', col: '#FFA24D' });
   };
-  // 4) 타격 순간(간소화): 손에서 작은 빛 하나 + 고리 한 겹 + 짧은 속도선 몇 줄. 화면 번쩍임·십자 플레어는 없앴어요.
-  function len0(sp) { var l = Math.hypot(sp.vx || 0, sp.vy || 0) || 1; return { x: (sp.vx || 0) / l, y: -(sp.vy || 0) / l }; } // 공 진행 방향(화면 좌표 단위벡터)
+  /* ===== 타격감(접촉 공통): 화면 킥 · 공 찌그러짐 · 짧은 섬광 — 모두 st.hits(접촉 뒤 경과 ms)만으로 그려요 ===== */
+  // 방향 킥: 힘이 향하는 쪽으로 최대 6px 밀렸다가 140ms 안에 급격히 돌아와요(살짝 되튐). 여러 개면 가장 큰 것 하나.
+  var KICK_MS = 140, FLASH_MS = 90;
+  function hitKick(hits) {
+    var best = null;
+    for (var i = 0; i < hits.length; i++) {
+      var h = hits[i], c = h.c, m = 0, p = c.power;
+      if (h.age >= KICK_MS) continue;
+      if (c.kind === 'spike') m = p >= 0.4 ? 2 + 4 * p : 0;
+      else if (c.kind === 'serve') m = c.type === 'spike' && p >= 0.35 ? 1.5 + 3.5 * p : 0;
+      else if (c.kind === 'block') m = c.stuff ? 6 : 2.5 + 2 * p;
+      else if (c.kind === 'floor') m = c.spike ? 2.5 + 3.5 * p : p > 0.5 ? 1 + 2 * p : 0;
+      if (!m) continue;
+      var u = h.age / KICK_MS, amp = Math.min(6, m) * (1 - u) * (1 - u), v = amp * Math.cos(u * Math.PI * 1.5);
+      if (!best || amp > best.amp) best = { amp: amp, x: c.dx * v, y: c.dy * v };
+    }
+    return best;
+  }
+  // 공 모양(부피 유지: 진행축 k배, 수직 1/k배). 접촉 직후 2프레임 납작 → 튀어 나가며 늘어남. 빠른 비행 중에도 살짝 늘어나요.
+  Renderer.prototype.ballShape = function (st) {
+    var b = st.ball, h = st.hits[0], fa = 0, fk = 1;
+    if (b.kind !== 'toss') {
+      var fwd = h && h.age < 12 ? 12 : -12, q = this.replay.ballAt(st.t + fwd);
+      if (q.vis) {
+        var dx = (q.x - b.x) * (fwd > 0 ? 1 : -1), dy = (b.y - q.y) * (fwd > 0 ? 1 : -1), v = Math.hypot(dx, dy) / 0.012;
+        if (v > 1) { fa = Math.atan2(dy, dx); fk = 1 + 0.32 * clamp((v - 12) / 26, 0, 1); }
+      }
+    }
+    if (!h || h.age >= 110) return { a: fa, k: fk, floor: false };
+    var c = h.c, age = h.age, floor = c.kind === 'floor', soft = c.kind === 'set' || c.kind === 'free' || c.kind === 'dump';
+    var amp = soft ? 0.1 : 0.14 + 0.18 * c.power, ha = floor ? Math.PI / 2 : Math.atan2(c.dy, c.dx), peak = fk * (1 + amp * 0.3), k;
+    if (age < 34) k = 1 - amp;
+    else if (age < 70) k = lerp(1 - amp, peak, smooth((age - 34) / 36));
+    else k = lerp(peak, fk, smooth((age - 70) / 40));
+    return { a: k < 1 ? ha : fa, k: k, floor: floor && k < 1 };
+  };
+  // 접촉 섬광: 진행축으로 긴 네 갈래 별 + 고리 하나, 90ms 안에 끝. 토스·페인트는 섬광 없음. 스킬 연출이 있는 순간엔 양보해요.
+  Renderer.prototype.drawContacts = function (st) {
+    var c = this.ctx, s = this.s, k = st.sk;
+    if (k && k.imp) return;
+    for (var i = 0; i < st.hits.length; i++) {
+      var h = st.hits[i], q = h.c, p = q.power, floor = q.kind === 'floor', size;
+      if (h.age >= FLASH_MS) continue;
+      if (q.kind === 'spike') size = 0.55 + 0.45 * p;
+      else if (q.kind === 'serve') size = q.type === 'spike' ? 0.45 + 0.45 * p : 0.25 + 0.25 * p;
+      else if (q.kind === 'block') size = q.stuff ? 1.1 : 0.6 + 0.3 * p;
+      else if (q.kind === 'receive') size = 0.25 + 0.55 * p;
+      else if (floor) size = q.spike ? 0.6 + 0.5 * p : 0.2 + 0.3 * p;
+      else continue;
+      if (floor && k && k.booms && k.booms.some(function (bm) { return Math.abs(bm.age - h.age) < 4; })) continue;
+      var u = h.age / FLASH_MS, a = 1 - u * u, x = this.X(q.x), y = floor ? this.ground - s * 0.05 : this.Y(q.y) - s * 0.2;
+      var ang = floor ? 0 : Math.atan2(q.dy, q.dx), col = heat(p).mid;
+      var L = s * (0.45 + 0.85 * size) * (0.75 + 0.25 * easeOut(h.age / 30)), S = L * (floor ? 0.3 : 0.5), W = s * 0.13 * size * (1 - u) + 1;
+      c.save(); c.translate(x, y); c.rotate(ang); c.globalAlpha = a;
+      for (var pass = 0; pass < 2; pass++) {
+        var m = pass ? 1 : 1.3, w = pass ? W : W * 1.8, d = w * 0.707;
+        c.fillStyle = pass ? '#FFFFFF' : col; c.beginPath();
+        c.moveTo(L * m, 0); c.lineTo(d, d); c.lineTo(0, S * m); c.lineTo(-d, d); c.lineTo(-L * m * 0.75, 0); c.lineTo(-d, -d); c.lineTo(0, -S * m); c.lineTo(d, -d);
+        c.closePath(); c.fill();
+      }
+      if (!(floor && q.spike)) { // 착지 스파이크는 바닥 충격 고리가 따로 있어요
+        var r = s * (0.25 + 0.75 * size * easeOut(u));
+        c.strokeStyle = '#FFFFFF'; c.lineWidth = 2.5 * (1 - u) + 0.5; c.globalAlpha = (1 - u) * 0.9;
+        c.beginPath(); c.ellipse(0, 0, r, floor ? r * 0.22 : r, 0, 0, 6.283); c.stroke();
+      }
+      c.restore();
+    }
+  };
+
+  // 4) 타격 순간: 섬광은 drawContacts가 맡아요. 여기는 속공의 손끝 번개와 구속 표시만.
   Renderer.prototype.drawSpike = function (st) {
     var c = this.ctx, C = this.col, s = this.s, sp = st.spike, power = sp.power, col = sp.quick ? quickHeat(power) : heat(power);
     var h = this.handAt(st, sp.p);
-    if (h && sp.age < SPIKE_FX_MS) {
-      var f = sp.age / SPIKE_FX_MS, a = 1 - f;
-      c.save();
-      // 속공: 때린 손에서 튀는 짧은 번개 몇 줄
-      if (sp.quick && sp.age < 220) {
-        var qa = 1 - sp.age / 220, nq = 2 + Math.round(power * 2), qL = s * (0.7 + 1.4 * power) * (0.5 + 0.5 * smooth(sp.age / 80)), qf = Math.floor(st.t / 40);
-        c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
-        for (var qi = 0; qi < nq; qi++) {
-          var qan = rnd(qi * 3.7 + 1) * 6.283, ex = h.x + Math.cos(qan) * qL * (0.6 + 0.4 * rnd(qi + 9)), ey = h.y + Math.sin(qan) * qL * (0.6 + 0.4 * rnd(qi + 9));
-          c.globalAlpha = qa * 0.8; c.strokeStyle = '#FFFFFF'; c.lineWidth = 1 + 0.6 * power; bolt(c, h.x, h.y, ex, ey, qf + qi * 5, s * (0.1 + 0.1 * power), 5);
-        }
-        c.restore();
-      }
-      // v17 날카로운 임팩트 섬광: 진행 방향 축을 따라 가늘고 긴 흰 선 + 수직 짧은 선(처음 130ms), 아주 짧게 번쩍
-      if (sp.age < 130) {
-        var fa = 1 - sp.age / 130, fl0 = len0(sp), fx = fl0.x, fy = fl0.y, FL = s * (1.1 + 1.6 * power) * (0.4 + 0.6 * smooth(sp.age / 40));
-        c.save(); c.lineCap = 'round'; c.globalCompositeOperation = 'lighter'; c.strokeStyle = '#FFFFFF';
-        c.globalAlpha = fa * 0.95; c.lineWidth = 1.5 + 2 * power;
-        c.beginPath(); c.moveTo(h.x - fx * FL * 0.7, h.y - fy * FL * 0.7); c.lineTo(h.x + fx * FL, h.y + fy * FL); c.stroke();
-        c.globalAlpha = fa * 0.7; c.lineWidth = 1 + 1.4 * power;
-        c.beginPath(); c.moveTo(h.x + fy * FL * 0.45, h.y - fx * FL * 0.45); c.lineTo(h.x - fy * FL * 0.45, h.y + fx * FL * 0.45); c.stroke();
-        c.globalAlpha = fa * 0.5; c.strokeStyle = col.core;
-        for (var dg2 = -1; dg2 <= 1; dg2 += 2) { c.beginPath(); c.moveTo(h.x, h.y); c.lineTo(h.x + (fx - dg2 * fy) * FL * 0.5, h.y + (fy + dg2 * fx) * FL * 0.5); c.stroke(); }
-        c.restore();
-      }
-      // 빛무리(v17: 조금 더 크고 밝게)
-      var R1 = s * (0.55 + 0.85 * power) * (f < 0.2 ? 0.5 + 2.5 * f : 1 - 0.3 * (f - 0.2));
-      c.globalCompositeOperation = 'lighter';
-      c.globalAlpha = Math.pow(a, 1.5) * (0.65 + 0.3 * power);
-      var g = c.createRadialGradient(h.x, h.y, 0, h.x, h.y, R1);
-      g.addColorStop(0, col.core); g.addColorStop(0.35, col.mid); g.addColorStop(1, colorA(col.edge, 0));
-      c.fillStyle = g; c.beginPath(); c.arc(h.x, h.y, R1, 0, 6.3); c.fill();
-      c.globalCompositeOperation = 'source-over';
-      // 충격 고리 한 겹
-      for (var rg2 = 0; rg2 < 2; rg2++) { // 충격 고리: 빠른 안쪽 흰 고리 + 느린 바깥 팀색 고리
-        var ff = clamp(f * (rg2 ? 1.2 : 2.2), 0, 1);
-        if (ff >= 1) continue;
-        c.globalAlpha = (1 - ff) * (rg2 ? 0.7 : 0.9); c.strokeStyle = rg2 ? col.mid : '#FFFFFF'; c.lineWidth = ((rg2 ? 1.5 : 2) + 2.6 * power) * (1 - ff) + 0.5;
-        c.beginPath(); c.arc(h.x, h.y, s * (0.35 + (1.4 + 1.8 * power) * ff * (rg2 ? 1.1 : 0.8)), 0, 6.3); c.stroke();
-      }
-      // 진행 방향 속도선(v17: 더 많고 길게)
-      var dv0 = len0(sp), ux = dv0.x, uy = dv0.y;
-      var nxv = -uy, nyv = ux, lines = 5 + Math.round(power * 5), L0 = s * (2.2 + power * 3.4);
-      c.lineCap = 'round'; c.strokeStyle = col.edge;
-      for (var j = 0; j < lines; j++) {
-        var off = (rnd(j + 31) - 0.5) * s * (0.8 + power * 0.8), st0 = s * 0.4 + f * L0 * (0.6 + 0.6 * rnd(j + 7));
-        var ln = L0 * (0.35 + 0.5 * rnd(j + 17)) * a;
-        c.globalAlpha = a * (0.3 + 0.4 * power); c.lineWidth = 1 + power * 1.5 * rnd(j + 4);
-        c.beginPath();
-        c.moveTo(h.x + ux * st0 + nxv * off, h.y + uy * st0 + nyv * off);
-        c.lineTo(h.x + ux * (st0 + ln) + nxv * off, h.y + uy * (st0 + ln) + nyv * off);
-        c.stroke();
+    if (h && sp.quick && sp.age < 110) { // 속공: 때린 손에서 튀는 아주 짧은 번개 몇 줄
+      var qa = 1 - sp.age / 110, nq = 2 + Math.round(power * 2), qL = s * (0.7 + 1.1 * power) * (0.6 + 0.4 * smooth(sp.age / 50)), qf = Math.floor(st.t / 35);
+      c.save(); c.lineCap = 'round'; c.lineJoin = 'round'; c.globalAlpha = qa; c.strokeStyle = col.mid; c.lineWidth = 1.5 + power;
+      for (var qi = 0; qi < nq; qi++) {
+        var qan = rnd(qi * 3.7 + 1) * 6.283, ex = h.x + Math.cos(qan) * qL * (0.6 + 0.4 * rnd(qi + 9)), ey = h.y + Math.sin(qan) * qL * (0.6 + 0.4 * rnd(qi + 9));
+        bolt(c, h.x, h.y, ex, ey, qf + qi * 5, s * (0.1 + 0.1 * power), 5);
       }
       c.restore();
     }
@@ -4504,8 +4498,9 @@
     [-130, kp({ lean: -0.62, crouch: 0, hFx: -0.8, hFy: -0.55, hBx: 0.75, hBy: -0.98, fFx: -0.34, fFy: -0.5, fBx: -0.66, fBy: -0.4, legLift: 0.15, stretch: 0.1, hip: 0.3 })],
     [-50, kp({ lean: -0.72, crouch: 0, hFx: -0.62, hFy: -0.7, hBx: 0.8, hBy: -0.86, fFx: -0.4, fFy: -0.55, fBx: -0.72, fBy: -0.45, legLift: 0.15, stretch: 0.12, hip: 0.34 })],
     [0, kp({ lean: -0.3, crouch: 0, hFx: 0.22, hFy: -0.93, hBx: 0.5, hBy: -0.3, fFx: -0.1, fFy: -0.55, fBx: -0.4, fBy: -0.45, legLift: 0.15, stretch: 0.14, hip: 0.2 })],
-    [70, kp({ lean: 0.5, crouch: 0, hFx: 0.88, hFy: -0.25, hBx: -0.2, hBy: 0.52, fFx: 0.5, fFy: -0.55, fBx: 0.3, fBy: -0.4, legLift: 0.12, stretch: -0.02, hip: -0.12 })],
-    [190, kp({ lean: 0.62, crouch: 0.05, hFx: 0.7, hFy: 0.45, hBx: 0.1, hBy: 0.62, fFx: 0.42, fFy: -0.3, fBx: 0.1, fBy: -0.15, legLift: 0.2, hip: -0.05 })],
+    [45, kp({ lean: 0.48, crouch: 0, hFx: 0.92, hFy: -0.3, hBx: -0.22, hBy: 0.52, fFx: 0.5, fFy: -0.55, fBx: 0.3, fBy: -0.4, legLift: 0.12, stretch: -0.02, hip: -0.12 })],
+    [105, kp({ lean: 0.72, crouch: 0.06, hFx: 0.5, hFy: 0.6, hBx: -0.3, hBy: 0.4, fFx: 0.48, fFy: -0.45, fBx: 0.24, fBy: -0.3, legLift: 0.16, stretch: -0.06, hip: -0.14 })],
+    [200, kp({ lean: 0.58, crouch: 0.08, hFx: 0.66, hFy: 0.46, hBx: 0.08, hBy: 0.6, fFx: 0.42, fFy: -0.3, fBx: 0.1, fBy: -0.15, legLift: 0.2, hip: -0.05 })],
     [330, kp({ lean: 0.46, crouch: 0.6, hFx: 0.52, hFy: 0.6, hBx: 0.5, hBy: 0.7, fFx: 0.46, fBx: -0.4, stretch: -0.1 })],
     [520, kp({ lean: 0.2, crouch: 0.3, hFx: 0.44, hFy: 0.52, hBx: 0.34, hBy: 0.56 })]
   ];
@@ -4527,8 +4522,9 @@
     [-160, kp({ lean: -0.64, crouch: 0, hFx: -0.82, hFy: -0.5, hBx: 0.78, hBy: -1.0, fFx: -0.34, fFy: -0.5, fBx: -0.66, fBy: -0.4, legLift: 0.15, stretch: 0.1, hip: 0.3 })],
     [-60, kp({ lean: -0.78, crouch: 0, hFx: -0.62, hFy: -0.72, hBx: 0.82, hBy: -0.86, fFx: -0.42, fFy: -0.58, fBx: -0.75, fBy: -0.46, legLift: 0.15, stretch: 0.13, hip: 0.36 })],
     [0, kp({ lean: -0.3, crouch: 0, hFx: 0.24, hFy: -0.93, hBx: 0.5, hBy: -0.3, fFx: -0.1, fFy: -0.55, fBx: -0.4, fBy: -0.45, legLift: 0.15, stretch: 0.15, hip: 0.2 })],
-    [80, kp({ lean: 0.55, crouch: 0, hFx: 0.9, hFy: -0.22, hBx: -0.2, hBy: 0.55, fFx: 0.52, fFy: -0.56, fBx: 0.32, fBy: -0.42, legLift: 0.12, stretch: -0.02, hip: -0.14 })],
-    [200, kp({ lean: 0.62, crouch: 0.05, hFx: 0.7, hFy: 0.48, hBx: 0.1, hBy: 0.62, fFx: 0.42, fFy: -0.3, fBx: 0.1, fBy: -0.14, legLift: 0.2, hip: -0.05 })],
+    [50, kp({ lean: 0.52, crouch: 0, hFx: 0.94, hFy: -0.28, hBx: -0.22, hBy: 0.55, fFx: 0.52, fFy: -0.56, fBx: 0.32, fBy: -0.42, legLift: 0.12, stretch: -0.02, hip: -0.14 })],
+    [115, kp({ lean: 0.74, crouch: 0.06, hFx: 0.48, hFy: 0.62, hBx: -0.3, hBy: 0.42, fFx: 0.48, fFy: -0.45, fBx: 0.24, fBy: -0.3, legLift: 0.16, stretch: -0.06, hip: -0.14 })],
+    [215, kp({ lean: 0.58, crouch: 0.08, hFx: 0.66, hFy: 0.48, hBx: 0.08, hBy: 0.62, fFx: 0.42, fFy: -0.3, fBx: 0.1, fBy: -0.14, legLift: 0.2, hip: -0.05 })],
     [350, kp({ lean: 0.46, crouch: 0.6, hFx: 0.52, hFy: 0.6, hBx: 0.5, hBy: 0.7, fFx: 0.46, fBx: -0.4, stretch: -0.1 })],
     [520, kp({ lean: 0.2, crouch: 0.3, hFx: 0.44, hFy: 0.52, hBx: 0.34, hBy: 0.56 })]
   ];
@@ -4646,7 +4642,17 @@
       else P = mixPose(P, Q, k);
     }
     // 맞은 순간 몸이 뒤로 젖혀짐
-    if (p.hv && p.hv.hit > 0) P.lean -= 0.35 * p.hv.hit;
+    if (p.hv && p.hv.hit > 0) P.lean -= 0.18 * p.hv.hit;
+    // 타격감 반동(공 속도에 비례): 2프레임 만에 확 밀렸다가 0.26초에 걸쳐 돌아와요
+    var bl = p.blow;
+    if (bl && bl.age < 260 && (bl.c.kind === 'receive' || bl.c.kind === 'block')) {
+      var env = bl.age < 45 ? easeOut(bl.age / 45) : 1 - smooth((bl.age - 45) / 215), kk = env * (0.3 + 0.7 * bl.c.power);
+      if (bl.c.kind === 'receive') { // 몸이 뒤로 밀리고 무릎이 눌리며 팔이 내려 접힘
+        P.kx = -0.3 * kk; P.lean -= 0.26 * kk; P.crouch += 0.3 * kk; P.hFx -= 0.28 * kk; P.hBx -= 0.28 * kk; P.hFy += 0.16 * kk; P.hBy += 0.16 * kk;
+      } else { // 블록: 두 손이 뒤로 밀림
+        P.kx = -0.12 * kk; P.lean -= 0.18 * kk; P.hFx -= 0.55 * kk; P.hBx -= 0.55 * kk; P.hFy += 0.22 * kk; P.hBy += 0.22 * kk;
+      }
+    }
     return P;
   };
 
@@ -4654,6 +4660,7 @@
     if (p.slide) return this.drawSlide(p);
     var c = this.ctx, s = this.s, x = this.X(p.x), team = this.th[p.team], f = p.team === 0 ? 1 : -1;
     var depleted = p.hp <= 0.05, P = this.poseFor(p, st);
+    if (P.kx) x += f * P.kx * s;
     var lift = p.jump * s, footY = this.ground - lift;
     var LK = limbK(), thigh = s * 0.36 * LK, shin = s * 0.36 * LK, legLen = thigh + shin, upper = s * 0.36 * LK, fore = s * 0.34 * LK;
     var torsoL = s * 0.92 * (1 + (P.stretch || 0)), bodyW = s * 0.5 * (1 - 0.5 * (P.stretch || 0)), headR = s * 0.27; // 몸통을 더 얇게(v9). stretch: 도약 때 늘고 착지 때 눌림
@@ -4704,12 +4711,13 @@
     c.fillStyle = bodyCol; c.strokeStyle = rimCol; c.lineWidth = hot ? 2.5 : 2;
     rrect(c, -bodyW / 2, -torsoL - s * 0.05, bodyW, torsoL + s * 0.18, bodyW / 2); c.fill(); c.stroke();
     var hv = p.hv;
-    if (hv && hv.hit > 0 && !depleted) { c.shadowBlur = 0; c.globalAlpha = hv.dt < 60 ? 0.85 : 0.55 * hv.hit; c.fillStyle = hv.dt < 60 ? '#FFFFFF' : '#FF6B81'; c.fill(); c.globalAlpha = 1; }
+    if (hv && hv.hit > 0 && !depleted) { c.shadowBlur = 0; c.globalAlpha = hv.dt < 33 ? 0.95 : 0.4 * hv.hit; c.fillStyle = hv.dt < 33 ? '#FFFFFF' : '#FF6B81'; c.fill(); c.globalAlpha = 1; }
     c.shadowBlur = 0;
     c.fillStyle = depleted ? '#AAB3C5' : team.ink; c.font = '700 ' + Math.max(8, s * 0.3) + 'px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillText(p.pos, 0, -torsoL * 0.48); c.textBaseline = 'alphabetic';
     c.restore();
-    c.fillStyle = skin; c.strokeStyle = 'rgba(8,12,22,0.6)'; c.lineWidth = 1.5; c.beginPath(); c.arc(headX, headY, headR, 0, 6.3); c.fill(); c.stroke();
+    var white = hv && hv.hit > 0 && hv.dt < 33 && !depleted;
+    c.fillStyle = white ? '#FFFFFF' : skin; c.strokeStyle = 'rgba(8,12,22,0.6)'; c.lineWidth = 1.5; c.beginPath(); c.arc(headX, headY, headR, 0, 6.3); c.fill(); c.stroke();
     arm(P.hFx, P.hFy, false);
     if (FX_V3 && p.act && (p.act.action === 'spike' || (p.act.action === 'serve' && p.act.serveType === 'spike'))) this.drawSpikeSwing(p, armX, armY, f, team);    // 체력 막대: 머리 위(서 있을 때 높이 기준으로 흔들림 적게)
     var bw = s * 1.1, by = Math.min(headY, footY - s * 2.0) - headR - s * 0.37;
@@ -4719,7 +4727,7 @@
   Renderer.prototype.drawSpikeSwing = function (p, ax, ay, f, team) {
     var c = this.ctx, s = this.s, d = p.act.d;
     if (p.act.quick && d < -30) d = -30 + (d + 30) * 0.6;
-    if (d > -90 && d < 160) {
+    if (d > -60 && d < 110) {
       // 팔이 실제로 그리는 각도(머리 뒤 → 위 → 앞)를 포즈 키프레임에서 읽어 와서 잔상이 팔과 어긋나지 않게
       var KS = p.act.action === 'serve' ? SERVE_SPIKE_KEYS : SPIKE_KEYS, ka = function (dd) { var Qh = keyPose(KS, dd, 1, 1).Q; return Math.atan2(Qh.hFy, Qh.hFx * f); };
       var a0 = ka(-90), a1 = ka(160);
@@ -4727,8 +4735,8 @@
       var u = clamp((d + 90) / 250, 0, 1), cur = ka(d), cc = cur;
       if (f > 0) { if (cc < a0) cc += 6.283; } else { if (cc > a0) cc -= 6.283; }
       cur = cc;
-      var sv = p.act.action === 'serve', fade = d < 70 ? 1 : 1 - (d - 70) / 90, R = s * (sv ? 0.9 : 0.78) * limbK(), steps = 16, col = sv ? SS_COL.mid : p.flash && p.flash.strong ? '#FF6B81' : team.glow;
-      c.save(); c.lineCap = 'round'; c.shadowColor = col; c.shadowBlur = 14;
+      var sv = p.act.action === 'serve', fade = d < 40 ? 1 : 1 - (d - 40) / 70, R = s * (sv ? 0.9 : 0.78) * limbK(), steps = 16, col = sv ? SS_COL.mid : p.flash && p.flash.strong ? '#FF6B81' : team.glow;
+      c.save(); c.lineCap = 'butt';
       for (var i = 0; i < steps; i++) {
         var q0 = i / steps, q1 = (i + 1) / steps, ang0 = a0 + (cur - a0) * q0, ang1 = a0 + (cur - a0) * q1;
         c.globalAlpha = fade * q1 * 0.85; c.strokeStyle = q1 > 0.75 ? '#FFFFFF' : col; c.lineWidth = s * (0.05 + 0.2 * q1);
@@ -4751,12 +4759,6 @@
       c.beginPath(); c.ellipse(x, g + 1, s * (0.3 + 1.3 * k), s * (0.06 + 0.12 * k), 0, 0, 6.3); c.stroke();
       c.restore();
     }
-  };
-  // 킬 블록(?fx=new): 막는 순간의 멈칫(히트스탑)은 그대로, 코트 위에는 접촉 지점의 옅은 고리 하나
-  Renderer.prototype.drawKillBlock = function (kb, st) {
-    var s = this.s, b0 = this.replay.ballAt(kb.t0);
-    var x = b0.vis ? this.X(b0.x) : this.X(this.replay.court.netX), y = b0.vis ? this.Y(b0.y) - s * 0.2 : this.Y(this.replay.court.netHeight + 0.6);
-    this.momentRing(st, x, y, kb.age, this.kbCol(kb.team));
   };
   // 킬 블록 색: 팀 빛 색(검정·흰색 팀은 회색빛이 약해서 밝은 흰빛으로)
   Renderer.prototype.kbCol = function (k) { var t = this.th[k]; return t.key === 'black' || t.key === 'white' ? '#F2F6FF' : t.glow; };
