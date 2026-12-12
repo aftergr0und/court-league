@@ -116,7 +116,7 @@ test('선수 생성: grade는 D/C/B/A/S만 허용하고, 비우면 능력치로 
   assert.equal(mkA({ grade: 'S' }).grade, 'S');
   assert.equal(mkA({}).grade, 'B', '비우면 gradeOfStats(WS 점수 130)');
   assert.ok(athletes.makeAthlete({ id: 'x', ownerId: 'u', name: '가', position: 'S', potentialStats: POT, grade: 'Z', createdAt: 0 }).error);
-  assert.deepEqual(athletes.GRADES, ['D', 'C', 'B', 'A', 'S']);
+  assert.deepEqual(athletes.GRADES, ['D', 'C', 'B', 'A', 'S', 'S+']); // S+(v25): 도깨비 리그 보상 전용
 });
 
 test('선수 생성: traitKey는 명시값(문자열/null)이면 그대로 저장하고, 필드가 없으면(undefined) 만들지 않는다', () => {

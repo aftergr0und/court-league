@@ -684,6 +684,46 @@
     S['cs_' + k] = function (t, e) { base(t, e); try { csLayers(t, k); } catch (err) {} };
   });
 
+
+  // ---- (v25) 도깨비 수호신: 컷신(2.7초) + 도깨비불(소리 없이 스며듦) / 도깨비 방망이(거대한 일격) ----
+  function dkTaiko(t, p) { cTone(t, 'sine', 120, 42, 0.5, 0.75 * p, 0.003, 0.15); noise(t, 0.08, 0.25 * p, 'lowpass', 900, 0.7, master); kick(t, 0.6 * p, true); }
+  function dkGong(t, vol) { cTone(t, 'sine', 110, 104, 2.4, vol, 0.01, 0.6); cTone(t, 'sine', 233, 228, 1.8, vol * 0.5, 0.01, 0.6); cTone(t, 'triangle', 347, 340, 1.4, vol * 0.3, 0.01, 0.7); cBell(t + 0.01, 690, vol * 0.25, 1.6); }
+  function dkGrowl(t, d, vol) { cTone(t, 'sawtooth', 85, 62, d, vol, 0.08, 0.25, 420); cTone(t + 0.02, 'square', 58, 44, d, vol * 0.5, 0.08, 0.2, 300); noise(t, d, vol * 0.5, 'bandpass', 260, 2, master); }
+  function dkWhistle(t, d, vol, f0, f1) { cTone(t, 'sine', f0, f1, d, vol, 0.12, 0.8); cTone(t, 'sine', f0 * 1.5, f1 * 1.5, d, vol * 0.35, 0.15, 0.9); }
+  S.cs_dokkaebi = function (t, e) {
+    var wisp = e && e.variant === 'wisp';
+    duck(t); duck(t + 1.1);
+    // ① 암전: 북 두 번 '둥…둥' + 낮게 깔리는 바람
+    dkTaiko(t + 0.02, 0.8); dkTaiko(t + 0.42, 0.9); airSwell(t, 0.9, 0.18);
+    // ② 얼굴이 솟고 눈에 불: 징 + 으르렁
+    dkGong(t + 0.66, 0.3); dkGrowl(t + 0.7, 0.9, 0.16);
+    if (wisp) {
+      // ③ 도깨비불: 서늘한 휘파람이 맴돌다 모여듦 + 반짝이는 차임
+      dkWhistle(t + 0.6, 1.4, 0.08, 520, 880); dkWhistle(t + 0.9, 1.2, 0.06, 1240, 660);
+      for (var i = 0; i < 9; i++) cBell(t + 0.75 + i * 0.07, N[Math.min(10, 2 + i)], 0.035, 1.2);
+      cSweep(t + 1.2, 0.6, 600, 3200, 0.16, 1.4, 'bandpass', 0.9);
+      // ④ 이름: 깊은 '후웅' + 길게 남는 징
+      cTone(t + 1.32, 'sine', 220, 110, 1.2, 0.3, 0.01, 0.7); dkGong(t + 1.34, 0.26); bell(t + 1.36, N[7], 0.1, 1.8, 0.95);
+      dkWhistle(t + 1.6, 0.9, 0.05, 990, 1480);
+    } else {
+      // ③ 방망이: 치켜드는 상승음 → 피크(1.15초)에 거대한 '쾅' + 돌 부서짐
+      cSweep(t + 0.8, 0.35, 300, 2600, 0.22, 1, 'lowpass', 0.95); dkTaiko(t + 0.95, 1);
+      var p = t + 1.15; kick(p, 1); kick(p + 0.01, 1, true); cleanBoom(p, 1, true);
+      smp(p, 'hit_spike', 0.95, 0.55, { punch: 1 }); smp(p, 'floor', 0.8, 0.6, { punch: 1 }); smp(p + 0.02, 'block', 0.6, 0.5, { punch: 1 });
+      cTone(p, 'sine', 70, 26, 0.9, 0.85, 0.003, 0.15); cSweep(p, 0.9, 2400, 120, 0.45, 0.7, 'lowpass', 0.05);
+      fizz(p + 0.04, 18, 0.18, 0.7, 900); dkGrowl(p + 0.05, 0.7, 0.2); dkGong(p + 0.02, 0.34);
+      dkTaiko(p + 0.45, 0.7); dkTaiko(p + 0.62, 0.75);
+    }
+  };
+  S.dkWispHit = function (t) { dkWhistle(t, 0.5, 0.05, 700, 1100); cBell(t + 0.02, N[9], 0.04, 1.0); }; // 거의 들리지 않는 '스윽'
+  S.dkWispLand = function (t) { cTone(t, 'sine', 300, 150, 0.9, 0.12, 0.02, 0.85); for (var i = 0; i < 4; i++) cBell(t + 0.05 + i * 0.09, N[Math.max(0, 8 - i * 2)], 0.035, 1.1); cheer(t + 0.25, 'cheer_big', 0.4, 2); };
+  S.dkClubHit = function (t) { kick(t, 1); smp(t, 'hit_spike', 1, 0.6, { punch: 1 }); cTone(t, 'sine', 90, 40, 0.4, 0.5, 0.003, 0.15); dkTaiko(t + 0.01, 0.8); };
+  S.dkClubLand = function (t) {
+    duck(t); kick(t, 1); kick(t + 0.01, 1, true); cleanBoom(t, 1, true);
+    smp(t, 'floor', 0.9, 0.6, { punch: 1 }); cTone(t, 'sine', 80, 28, 0.9, 0.9, 0.003, 0.12); cSweep(t, 0.8, 2600, 140, 0.4, 0.7, 'lowpass', 0.05);
+    fizz(t + 0.04, 16, 0.18, 0.6, 800); dkGong(t + 0.03, 0.22); cheer(t + 0.12, 'cheer_big', 0.7, 2.4);
+  };
+
   // 특성 컷신별 소리(기 모으기, 타격)
   var CUT_SFX = { cannon: ['cannonPre', 'cannonHit'], ace: ['masterPre', 'masterHit'], blaster: ['cannonPre', 'blasterHit'], sniper: ['sniperPre', 'sniperHit'],
     clutch: ['masterPre', 'cannonHit'], quickstep: ['guardPre', 'guardHit'], safehands: ['guardPre', 'guardHit'] };
@@ -696,6 +736,7 @@
       if (a === 'serve') L.push({ t: e.t, fn: 'serve', e: e });
       else if (a === 'receive') { if (!digT[Math.round(e.t)]) L.push({ t: e.t, fn: e.slide ? 'slide' : 'receive', e: e }); }
       else if (a === 'set') L.push({ t: e.t, fn: 'set', e: e });
+      else if (a === 'spike' && e.skill === 'dokkaebi') L.push({ t: e.t, fn: e.variant === 'wisp' ? 'dkWispHit' : 'dkClubHit', e: e }); // (v25)
       else if (a === 'spike') L.push({ t: e.t, fn: 'spike', e: e });
       else if (a === 'free' && e.third) L.push({ t: e.t, fn: 'cover', e: e });
       else if (a === 'dump' || a === 'free') L.push({ t: e.t, fn: 'soft', e: e });
@@ -711,6 +752,8 @@
       if (b.end !== 'ground') return;
       var tg = b.t + b.ms, v = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
       if (b.kind === 'spike') {
+        var dk = (rp.dokkaebi || []).filter(function (o) { return Math.abs(o.landT - tg) < 40; })[0];
+        if (dk) { L.push({ t: tg, fn: dk.variant === 'wisp' ? 'dkWispLand' : 'dkClubLand', e: dk }); return; } // (v25) 도깨비 수호신 착지
         var bm = (rp.booms || []).filter(function (m) { return Math.abs(m.t - tg) < 40; })[0];
         if (bm) { L.push({ t: tg, fn: 'boom', e: { key: bm.key, p: bm.power } }); return; } // 스킬 스파이크는 스킬별 지면 폭발음이 smash·바닥음을 대신해요
         var mega = megaT.some(function (m) { return Math.abs(m - tg) < 80; });

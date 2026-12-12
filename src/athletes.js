@@ -66,7 +66,7 @@ function makeAthlete({ id, ownerId, name, story, position, potentialStats, level
 }
 
 /* ---------------- 등급(v15) ---------------- */
-const GRADES = ['D', 'C', 'B', 'A', 'S'];
+const GRADES = ['D', 'C', 'B', 'A', 'S', 'S+']; // S+(v25): 도깨비 리그 보상 전용
 const gradeRank = (g) => (GRADES.includes(g) ? GRADES.indexOf(g) : 0);
 const GRADE_CUTS = [[90, 'D'], [112, 'C'], [135, 'B'], [160, 'A']]; // 점수가 이 값 미만이면 그 등급, 그 이상이면 S
 
@@ -137,7 +137,7 @@ function statBonusOf(athlete) {
   const out = {};
   for (const key of [traitKeyOf(athlete), extraTraitKeyOf(athlete)]) {
     const T = key ? volley.balance.traits[key] : null;
-    if (!T || T.kind !== 'stat' || !T.statBonus) continue;
+    if (!T || !T.statBonus || (T.kind !== 'stat' && !(T.step >= 5))) continue; // 5스텝(도깨비 수호신)은 액티브 + 능력치 상승
     for (const [k, v] of Object.entries(T.statBonus)) {
       if (k === 'agility' && !volley.hasAgility(athlete.position)) continue;
       if (Number.isFinite(v) && v !== 0) out[k] = (out[k] || 0) + v; // 주 + 추가 특성 보너스 합산
@@ -185,6 +185,7 @@ function limitBreakCandidates(athlete) {
     if (!t.pos.includes(athlete.position)) return false;
     if (t.kind !== 'stat' && t.kind !== 'passive') return false;
     if (!(t.step >= 1 && t.step <= 3)) return false;
+    if (t.exclusive) return false; // 도깨비 리그 전용 특성은 뽑기에 안 나와요
     if (k === mainKey || k === cur) return false;
     if (mainFamily && t.family === mainFamily) return false;
     return true;
@@ -298,7 +299,7 @@ function traitOf(athlete) {
 // 그 포지션이 가질 수 있는 특정 스텝의 특성 키 목록(카탈로그 순서)
 function traitKeysFor(position, step) {
   const T = volley.balance.traits || {};
-  return Object.keys(T).filter((k) => T[k].pos.includes(position) && (step == null || T[k].step === step));
+  return Object.keys(T).filter((k) => T[k].pos.includes(position) && (step == null || T[k].step === step) && !T[k].exclusive); // exclusive(도깨비 리그 전용)는 상점·기본 선수에 안 나와요
 }
 // 선수 ID 해시로 고른 1스텝 특성(기본 선수용)
 function starterTraitKey(id, position) {

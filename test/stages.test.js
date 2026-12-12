@@ -55,8 +55,8 @@ test('티어: 다이아 위에 마스터(1250)·정복자(1400)가 있다', () =
   assert.equal(league.tierIndex(3000), 20);
 });
 
-test('스테이지 구성: 장 7개, 기존 랭크 팀 + 새 팀, 길이 이어져 있고 보상은 뒤로 갈수록 커진다', () => {
-  assert.deepEqual(stages.CHAPTERS.map((c) => c.id), ['bronze', 'silver', 'gold', 'platinum', 'diamond', 'master', 'conqueror']);
+test('스테이지 구성: 장 7개(+ 스페셜 도깨비 리그), 기존 랭크 팀 + 새 팀, 길이 이어져 있고 보상은 뒤로 갈수록 커진다', () => {
+  assert.deepEqual(stages.CHAPTERS.map((c) => c.id), ['bronze', 'silver', 'gold', 'platinum', 'diamond', 'master', 'conqueror', 'dokkaebi']);
   const ids = stages.STAGES.map((s) => s.id);
   for (const b of bots.DEFS) assert.ok(ids.includes(b.id), `랭크 팀 ${b.id}도 스테이지에 있어야 해요`);
   assert.ok(stages.NEW_DEFS.length >= 15);
@@ -67,7 +67,7 @@ test('스테이지 구성: 장 7개, 기존 랭크 팀 + 새 팀, 길이 이어�
   for (const s of stages.STAGES) { assert.ok(stages.isUnlocked(s, cleared), `${s.id}가 열려야 해요`); cleared.add(s.id); }
   // 장별 첫 클리어 보상(평균)은 장마다 커지고, 보스는 그 장에서 가장 크다
   let prevAvg = 0;
-  for (const ch of stages.CHAPTERS) {
+  for (const ch of stages.CHAPTERS.filter((c) => !c.special)) {
     const list = stages.STAGES.filter((s) => s.chapter === ch.id);
     const avg = list.reduce((a, s) => a + s.reward.currency, 0) / list.length;
     assert.ok(avg > prevAvg, `${ch.id} 보상이 앞 장보다 커야 해요`);

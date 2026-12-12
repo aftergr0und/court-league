@@ -7,7 +7,7 @@
 // 공은 중력만 받는 포물선으로 움직이고, 공의 속도는 { vx, vy } 2차원 벡터로 다룹니다.
 
 module.exports = {
-  version: 24,// 24: 전 특성 단독 승률 재조정(헌터에 상대 리시브 감점·리시브 무시 추가; 클러치·지구력·순발력·퀵 콤비 EX·점프 서브 EX·정밀 토스 EX·절대 방어·오로라 토스·제로 템포·스나이퍼·1~2스텝 일부 상향, 점프 서브·디그 장인 소폭 하향. docs/v15-balance.md v24) / 23: 한계 돌파(추가 특성) / 22: 3스텝 강한 특성 5종을 4스텝으로 승격(캐논 EX·철벽 블록·헌터 토스·철벽 디그·헌터 EX, 수치 재조정)하고, 비슷한 특성은 같은 이름 줄기+접미사(헌터/헌터 EX 등)로 계열(family) 표기 / 21: 세터의 세 번째 터치 넘기기(free_return)는 공격력과 무관하게 안전한 깊이로 넘겨 범실(주로 아웃)을 줄임 / 20: 3스텝 특성 개편(캐논·철벽·서브 마스터·강철 체력·스나이퍼가 액티브로, 새 액티브 6종·패시브 6종 추가) / 19: 새 4스텝 특성 3종(오로라 토스·타이달 디그·코메트 스파이크, 지속형 액티브) / 17: 스파이크 데미지는 구속이 결정(공격력 항 축소·구속 지수 2.0), 공격력별 구속 편차 확대, 네트 2.9m·타점 상향 / 16: 능력치 차이 증폭(amp, pivot 100) / 3: 스파이크 구속 데미지, 리베로 회복 3배, 관통 후 회복(6단계) / 4: 공격력 전반 상향(경기 템포), 스파이크 구속 배율 데미지 / 5: 코트 18m→24m 확장 / 6: 세터 페인트, 기세, 팀 전술, MVP, 역전의 흐름 / 7: 서브 3종, 속공, 높은 토스·타점 / 8: 블로킹, 작전 타임, 선수 특성 / 9: 슬라이딩 리시브 상향, 더 높은 토스·타점 / 10: 관통력 너프(약한 공은 버팀, 극적인 세이브), 서브 구속 / 11: 윙스파이커 성격, 4터치 방지 / 12: 스파이크 서브 확률 소폭 하향·성능 강화 / 13: 특성 전체 버프, 새 특성 6종 / 14: 스나이퍼 리워크(체력 최저 선수 리시브 무시) / 15: 선수 등급·특성 스텝 개편(스텝 1·2 능력치 특성, 3·4스텝 액티브: 헌터·스카이 스파이크·제로 템포·절대 방어, 패시브 최후의 저항)
+  version: 25,// 25: 도깨비 리그 — 5스텝 특성 도깨비 수호신(도깨비불·도깨비 방망이), 도깨비 테마 특성 7종(exclusive), S+ 등급 / 24: 전 특성 단독 승률 재조정(헌터에 상대 리시브 감점·리시브 무시 추가; 클러치·지구력·순발력·퀵 콤비 EX·점프 서브 EX·정밀 토스 EX·절대 방어·오로라 토스·제로 템포·스나이퍼·1~2스텝 일부 상향, 점프 서브·디그 장인 소폭 하향. docs/v15-balance.md v24) / 23: 한계 돌파(추가 특성) / 22: 3스텝 강한 특성 5종을 4스텝으로 승격(캐논 EX·철벽 블록·헌터 토스·철벽 디그·헌터 EX, 수치 재조정)하고, 비슷한 특성은 같은 이름 줄기+접미사(헌터/헌터 EX 등)로 계열(family) 표기 / 21: 세터의 세 번째 터치 넘기기(free_return)는 공격력과 무관하게 안전한 깊이로 넘겨 범실(주로 아웃)을 줄임 / 20: 3스텝 특성 개편(캐논·철벽·서브 마스터·강철 체력·스나이퍼가 액티브로, 새 액티브 6종·패시브 6종 추가) / 19: 새 4스텝 특성 3종(오로라 토스·타이달 디그·코메트 스파이크, 지속형 액티브) / 17: 스파이크 데미지는 구속이 결정(공격력 항 축소·구속 지수 2.0), 공격력별 구속 편차 확대, 네트 2.9m·타점 상향 / 16: 능력치 차이 증폭(amp, pivot 100) / 3: 스파이크 구속 데미지, 리베로 회복 3배, 관통 후 회복(6단계) / 4: 공격력 전반 상향(경기 템포), 스파이크 구속 배율 데미지 / 5: 코트 18m→24m 확장 / 6: 세터 페인트, 기세, 팀 전술, MVP, 역전의 흐름 / 7: 서브 3종, 속공, 높은 토스·타점 / 8: 블로킹, 작전 타임, 선수 특성 / 9: 슬라이딩 리시브 상향, 더 높은 토스·타점 / 10: 관통력 너프(약한 공은 버팀, 극적인 세이브), 서브 구속 / 11: 윙스파이커 성격, 4터치 방지 / 12: 스파이크 서브 확률 소폭 하향·성능 강화 / 13: 특성 전체 버프, 새 특성 6종 / 14: 스나이퍼 리워크(체력 최저 선수 리시브 무시) / 15: 선수 등급·특성 스텝 개편(스텝 1·2 능력치 특성, 3·4스텝 액티브: 헌터·스카이 스파이크·제로 템포·절대 방어, 패시브 최후의 저항)
 
   // 코트 확장 패치(v5): 18m(네트 9m) → 24m(네트 12m). 수비 범위가 넓어져 더 많이 뛰고 슬라이딩도 잦아요.
   // 깊은 곳을 노릴 수 있어 공도 빨라지므로 이동 속도·리시브 구속 기준·스파이크 기준 구속을 함께 올려 템포·승률을 예전과 비슷하게 맞췄어요.
@@ -278,6 +278,22 @@ module.exports = {
     aurora_set: { step: 4, kind: 'active', family: 'toss', addedIn: 19, label: '오로라 토스', desc: '12초 동안 모든 토스가 빠르고 정확하게 올라가고, 속공·페인트가 크게 늘며 상대 리시브 성공 -34% (쿨타임 43초)', pos: ['S'], firstMs: 15000, cdMs: 43000, durationMs: 12000, auroraSigmaMul: 0.4, auroraQuickMul: 2.5, auroraDumpMul: 3, auroraOppPenalty: 0.34 },
     tidal_dig: { step: 4, kind: 'active', family: 'tide', addedIn: 19, label: '타이달 디그', desc: '8초 동안 스파이크·서브가 날아오면 반응이 2배 빨라지고 리시브가 절대 실패하지 않으며 완벽한 리시브가 크게 늘어요 (쿨타임 50초)', pos: ['L'], firstMs: 15000, cdMs: 50000, durationMs: 8000, digReactMul: 0.5, digPerfectBonus: 0.3, digSlideBonus: 0.4, digReachMul: 1.4 },
     comet_spike: { step: 4, kind: 'active', family: 'spike', addedIn: 19, label: '코메트 스파이크', desc: '10초 동안 스파이크가 전부 강타가 되고 구속 ×1.25, 데미지 ×1.9, 상대 리시브 성공 -15%, 블로킹이 어려워져요 (쿨타임 45초)', pos: ['WS'], firstMs: 20000, cdMs: 45000, durationMs: 10000, cometSpeedMul: 1.25, cometDmgMul: 1.9, cometBlockMul: 0.5, cometOppPenalty: 0.15 },
+
+    // ── v25 도깨비 리그(12/13 Song 요청): 도깨비 테마 특성. exclusive: 'dokkaebi' = 상점·한계 돌파 뽑기에는 나오지 않고 도깨비 리그 팀만 써요.
+    //    새 엔진 코드 없이 기존 효과 필드(패시브 값, fx·setWin·recvWin 액티브)로 만들었어요.
+    dok_prank: { step: 3, kind: 'passive', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi', addedIn: 25, label: '도깨비 장난', desc: '세터 페인트 확률 ×6, 우리 팀 스파이크를 받는 상대 리시브 성공 -7%', pos: ['S'], dumpMul: 6, teamOppReceivePenalty: 0.07 },
+    dok_ssireum: { step: 3, kind: 'passive', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi', addedIn: 25, label: '도깨비 씨름', desc: '밤새 씨름하던 힘. 받는 데미지 -15%, 리시브 성공 +4%', pos: ['L'], damageTakenMul: 0.85, receiveAll: 0.04 },
+    dok_muk: { step: 3, kind: 'passive', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi', addedIn: 25, label: '메밀묵 한 사발', desc: '도깨비가 좋아하는 메밀묵. 최대 체력 +30%, 상시 체력 회복 ×1.8', pos: ['L'], hpMul: 1.3, regenMul: 1.8 },
+    dok_lure: { step: 3, kind: 'active', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi', addedIn: 25, label: '홀림불', desc: '발동하면 다음 스파이크 2번이 상대 중 체력이 가장 낮은 선수를 홀려요(데미지 ×1.6, 상대 리시브 성공 -15%, 그 선수가 받으면 45% 확률로 리시브 무시) (쿨타임 28초)', pos: ['WS'], firstMs: 10000, cdMs: 28000, charges: 2, fx: { aim: 'low', dmg: 1.6, speed: 1.1, opp: 0.15, ignore: 0.45 } },
+    dok_gamtu: { step: 4, kind: 'active', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi', addedIn: 25, label: '도깨비 감투', desc: '쓰면 모습이 사라지는 감투. 공을 받는 순간 12초 동안 받는 데미지 -60%, 리시브 성공 +38%, 완벽한 리시브 +35%, 반응 -40% (쿨타임 28초)', pos: ['L'], firstMs: 12000, cdMs: 28000, durationMs: 12000, recvWin: true, buffDamageTakenMul: 0.4, buffReceiveBonus: 0.38, buffPerfectBonus: 0.35, buffReactMul: 0.6 },
+    dok_ttukttak: { step: 4, kind: 'active', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi', addedIn: 25, label: '뚝딱 토스', desc: '"금 나와라 뚝딱!" 10초 동안 속공 확률 ×3, 속공 토스가 20% 빨라지고 속공은 구속 ×1.35, 데미지 ×1.4, 블로킹이 어려워지며, 우리 팀 스파이크를 받는 상대 리시브 성공 -20%(속공은 -35%) (쿨타임 32초)', pos: ['S'], firstMs: 10000, cdMs: 32000, durationMs: 10000, setWin: true, wQuickMul: 3, wQuickFlightMul: 0.8, wQuickOpp: 0.15, wQuickSpeed: 1.35, wQuickDmg: 1.4, wQuickBlock: 0.35, wOppPenalty: 0.2 },
+    dok_onefoot: { step: 4, kind: 'active', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi', addedIn: 25, label: '외다리 강타', desc: '외다리 도깨비의 무거운 한 방. 10초 동안 스파이크가 전부 강타(구속 ×1.3, 데미지 ×1.75, 상대 리시브 성공 -15%, 블로킹이 어려워져요) (쿨타임 42초)', pos: ['WS'], firstMs: 15000, cdMs: 42000, durationMs: 10000, fx: { strong: true, speed: 1.3, dmg: 1.75, opp: 0.15, block: 0.5 } },
+
+    // ── 5스텝(v25, 유일): 도깨비 수호신. S+ 선수 '도깨비'만 가져요(도깨비 리그 마지막 보상). 능력치 상승(statBonus) + 액티브.
+    //   발동하면 두 스파이크 중 하나(wispChance 확률로 도깨비불, 아니면 도깨비 방망이):
+    //   · 도깨비불: 공이 도깨비불로 변해 천천히(wisp.flightMs) 떨어지고, 상대는 알아채지 못해 리시브·블로킹 없이 그대로 득점
+    //   · 도깨비 방망이: 뒤에 나타난 거대한 도깨비가 내리치는 강타. 관통력 4, 구속·데미지 배율, 블로킹이 거의 불가
+    dokkaebi: { step: 5, kind: 'active', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi', addedIn: 25, label: '도깨비 수호신', desc: '능력치 상승(공격력 +15, 방어력 +15, 스피드 +30). 발동하면 두 스파이크 중 하나가 무작위로 나가요. 도깨비불: 공이 도깨비불로 변해 천천히 떨어지고, 상대는 알아채지 못한 채 그대로 바닥에 닿아요. 도깨비 방망이: 뒤에 나타난 거대한 도깨비가 관통력 4의 강타(구속 ×1.3, 데미지 ×2.2, 블로킹 거의 불가)를 내리쳐요 (쿨타임 45초)', pos: ['WS'], statBonus: { attack: 15, defense: 15, speed: 30 }, firstMs: 12000, cdMs: 45000, wispChance: 0.5, wisp: { flightMs: 2300, depth: [2.5, 10] }, club: { penetration: 4, speedMul: 1.3, dmgMul: 2.2, blockMul: 0.15, oppReceivePenalty: 0.2 } },
   },
 
   // 선수 등급(v15): 등급마다 시장(상점) 생성 규칙. 능력치는 잠재능력치(0~200, Lv30에서 100%) 기준이에요.
@@ -291,6 +307,7 @@ module.exports = {
     B: { label: 'B', rank: 2, main: [128, 152], sub: [88, 116], pen: [2, 2], traitSteps: [[1, 0.7], [2, 0.3]] },
     A: { label: 'A', rank: 3, main: [148, 168], sub: [100, 126], pen: [2, 2], penRare: [[3, 0.08]], traitSteps: [[2, 0.7], [3, 0.3]], passiveOnly: true },
     S: { label: 'S', rank: 4, main: [170, 190], sub: [118, 150], pen: [2, 3], traitSteps: [] }, // S급은 관리자가 설계한 캐릭터 풀에서만 나와요(특성 3·4스텝)
+    'S+': { label: 'S+', rank: 5, main: [192, 200], sub: [155, 180], pen: [3, 3], traitSteps: [] }, // (v25) S+급: 상점에 나오지 않고 도깨비 리그 보상('도깨비')으로만 얻어요(5스텝 특성)
   },
   lowAttack: [40, 80],
 

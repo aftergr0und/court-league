@@ -185,6 +185,9 @@ function resolve(ctx, defTeam, shot) {
   let contactX = phys.posAt(seg, tau, g).x;
   const windowMs = Math.max(1, contactMs - seg.t0);
 
+  // v25 도깨비불: 상대는 공을 알아채지 못해요. 아무도 움직이지 않고 그대로 바닥에 닿아요(절대 방어·슬라이딩도 없음).
+  if (shot.unseen) return { status: 'unreached', landMs: seg.t0 + phys.landingTime(seg, g) * 1000, unseen: true };
+
   // 0) 특성: 절대 방어(액티브) - 강타·스파이크 서브·스카이 스파이크가 날아오고, 리베로가 닿을 수 있으면(몸을 던져서라도) 발동.
   //    리베로가 직접 받으러 가서 데미지 0, 관통 무시, 리시브 성공·완벽한 품질로 받아 내요.
   let guard = null;

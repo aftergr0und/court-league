@@ -518,15 +518,17 @@
     Array.prototype.forEach.call(root.querySelectorAll('details[data-ch]'), function (d) { openNow[d.dataset.ch] = d.open; });
     state.stageOpen = openNow;
     var cur = null; // 지금 도전할 수 있는 스테이지가 있는 첫 장
-    p.chapters.forEach(function (ch) { if (!cur && ch.stages.some(function (s) { return s.status === 'open'; })) cur = ch.id; });
-    var f = p.total ? p.cleared / p.total : 0;
-    var head = '<section class="card stg-head"><div class="stg-prog"><span><b>' + p.cleared + '</b> / ' + p.total + ' 스테이지</span><span class="muted">' + Math.round(f * 100) + '%</span></div>' +
+    var normalCh = p.chapters.filter(function (ch) { return !ch.special; }), specialCh = p.chapters.filter(function (ch) { return ch.special; });
+    normalCh.forEach(function (ch) { if (!cur && ch.stages.some(function (s) { return s.status === 'open'; })) cur = ch.id; });
+    var nTot = 0, nClr = 0; normalCh.forEach(function (ch) { nTot += ch.total; nClr += ch.cleared; });
+    var f = nTot ? nClr / nTot : 0;
+    var head = '<section class="card stg-head"><div class="stg-prog"><span><b>' + nClr + '</b> / ' + nTot + ' 스테이지</span><span class="muted">' + Math.round(f * 100) + '%</span></div>' +
       '<div class="stg-bar"><i style="width:' + (f * 100).toFixed(1) + '%"></i></div>' +
       (p.active ? '<div class="stg-active"><span><span class="live-dot"></span>새 도전 · <strong>' + esc(p.active.stageName || p.active.otherName) + '</strong></span><a class="btn primary small" href="#watch=' + encodeURIComponent(p.active.id) + '">경기 보기</a></div>' : '') +
       (p.replays || []).map(function (m) { return '<div class="stg-active"><span><span class="live-dot"></span>다시 하기 · <strong>' + esc(m.stageName || m.otherName) + '</strong></span><a class="btn small" href="#watch=' + encodeURIComponent(m.id) + '">경기 보기</a></div>'; }).join('') +
       '<p class="hint">새 스테이지 도전은 한 번에 하나, 깬 스테이지 다시 하기는 동시에 ' + (p.replayMax || 1) + '경기까지 (' + (p.replays || []).length + '/' + (p.replayMax || 1) + ') 할 수 있어요. 처음 이기면 큰 보상, 다시 이기면 그 보상의 ' + Math.round(((p.replay && p.replay.currencyRate) || 0) * 100) + '%를 받아요. 점수(ELO)는 바뀌지 않아요.</p>' +
       '</section>';
-    var body = p.chapters.map(function (ch) {
+    var body = normalCh.map(function (ch) {
       var open = openNow[ch.id] != null ? openNow[ch.id] : ch.id === cur;
       var rows = stageLayers(ch);
       var inner = ch.unlocked
@@ -538,13 +540,88 @@
         '<summary>' + tierIcon(ch.tier, ch.name) + '<strong>' + esc(ch.name) + '</strong><span class="chip">' + esc(STAGE_MODE[ch.mode] || '') + '</span>' +
         '<span class="muted stg-cnt">' + ch.cleared + '/' + ch.total + (ch.cleared === ch.total ? ' ✓' : '') + '</span></summary>' + inner + '</details>';
     }).join('');
-    root.innerHTML = head + body;
+    root.innerHTML = head + specialCh.map(function (ch) { return dkLeagueHtml(ch, p); }).join('') + body;
+    dkTick();
+  }
+
+  /* ---------- (v25) 스페셜 스테이지: 도깨비 리그(매트 블랙 테마) ---------- */
+  function dkLeft(ms) {
+    if (ms <= 0) return '0분';
+    var d = Math.floor(ms / 86400000), h = Math.floor(ms % 86400000 / 3600000), m = Math.floor(ms % 3600000 / 60000);
+    return (d ? d + '일 ' : '') + (d || h ? h + '시간 ' : '') + (d ? '' : m + '분');
+  }
+  function dkPeriod(ch, p) {
+    var off = p.now ? p.now - Date.now() : 0, t = Date.now() + off; // 서버 시계 기준
+    if (ch.from && t < ch.from) return { st: 'soon', text: '곧 열려요 · ' + dkLeft(ch.from - t) + ' 뒤' };
+    if (ch.until && t >= ch.until) return { st: 'closed', text: '기간이 끝났어요' };
+    return { st: 'on', text: ch.until ? '남은 기간 ' + dkLeft(ch.until - t) : '진행 중' };
+  }
+  var dkTimer = null;
+  function dkTick() { // 남은 기간 표시를 1분마다 갱신(스테이지 화면에 있을 때만)
+    if (dkTimer) clearInterval(dkTimer);
+    dkTimer = setInterval(function () {
+      var el = $('#dk-period'), p = state.stages;
+      if (!el || !p) { clearInterval(dkTimer); dkTimer = null; return; }
+      var ch = p.chapters.filter(function (c) { return c.special; })[0]; if (ch) el.textContent = dkPeriod(ch, p).text;
+    }, 30000);
+  }
+  function dkRewardHtml(R, got) {
+    if (!R) return '';
+    var st = R.stats || {}, bon = R.statBonus || {};
+    var bars = [['attack', '공격'], ['speed', '스피드'], ['defense', '방어']].map(function (r) {
+      var v = st[r[0]] || 0;
+      return '<span class="dkr-l">' + r[1] + '</span><span class="dkr-bar"><i style="width:' + Math.min(100, v / 2) + '%"></i></span><b class="dkr-v">' + v + (bon[r[0]] ? '<small>+' + bon[r[0]] + '</small>' : '') + '</b>';
+    }).join('');
+    var pips = ''; for (var k = 1; k <= 4; k++) pips += '<i class="' + (k <= (st.penetration || 0) ? 'on' : '') + '"></i>';
+    bars += '<span class="dkr-l">관통</span><span class="dkr-pips">' + pips + '</span><b class="dkr-v">' + (st.penetration || 0) + '</b>';
+    var tr = R.trait || {};
+    return '<div class="dk-reward' + (got ? ' got' : '') + '">' +
+      '<div class="dkr-art" aria-hidden="true">' + dkMaskSvg() + '<span class="dkr-sp">S+</span></div>' +
+      '<div class="dkr-body"><p class="dkr-kicker">' + (got ? '획득 완료' : '최종 보상') + ' · S+ 등급 선수</p>' +
+      '<h3 class="dkr-name">' + esc(R.name) + ' <span class="dkr-pos">' + esc(R.position) + ' · Lv ' + R.level + '</span></h3>' +
+      '<div class="dkr-stats">' + bars + '</div>' +
+      '<p class="dkr-trait"><span class="step s5">⑤</span><b>' + esc(tr.label || '') + '</b> <span class="dkr-uniq">유일한 5스텝</span></p>' +
+      '<ul class="dkr-skills"><li><i class="wisp"></i><b>도깨비불</b> 공이 도깨비불로 변해 천천히 떨어지고, 상대는 알아채지 못해요</li><li><i class="club"></i><b>도깨비 방망이</b> 뒤에 나타난 거대한 도깨비가 관통력 4의 강타를 내리쳐요</li></ul>' +
+      '</div></div>';
+  }
+  function dkMaskSvg() { // 도깨비 얼굴(뿔·눈·송곳니) 문양
+    return '<svg viewBox="0 0 64 64"><defs><linearGradient id="dkg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F6D27A"/><stop offset="1" stop-color="#A8741F"/></linearGradient></defs>' +
+      '<path d="M14 18 L9 3 L22 13 Z M50 18 L55 3 L42 13 Z" fill="url(#dkg)"/>' +
+      '<path d="M32 10 C17 10 10 21 10 33 C10 47 19 58 32 58 C45 58 54 47 54 33 C54 21 47 10 32 10 Z" fill="#141416" stroke="url(#dkg)" stroke-width="2.2"/>' +
+      '<path d="M18 27 L28 31 L19 35 Z M46 27 L36 31 L45 35 Z" fill="#FFCF5A"/><circle cx="22" cy="31" r="1.6" fill="#fff"/><circle cx="42" cy="31" r="1.6" fill="#fff"/>' +
+      '<path d="M20 44 Q32 52 44 44 Q32 49 20 44 Z" fill="#B3261E"/><path d="M24 45 L26 51 L28 46 Z M40 45 L38 51 L36 46 Z" fill="#F4EEDC"/>' +
+      '<path d="M26 20 Q32 16 38 20" stroke="url(#dkg)" stroke-width="1.6" fill="none"/></svg>';
+  }
+  function dkLeagueHtml(ch, p) {
+    var per = dkPeriod(ch, p), list = ch.stages, last = list[list.length - 1], R = last && last.rewardAthlete;
+    var got = last && last.status === 'cleared';
+    var curIdx = -1; list.forEach(function (s, i) { if (curIdx < 0 && s.status === 'open') curIdx = i; });
+    var lad = list.map(function (s, i) {
+      var cls = s.status === 'cleared' ? 'ok' : s.status === 'open' ? 'now' : '';
+      return '<li class="' + cls + (s.boss ? ' boss' : '') + '" title="' + (i + 1) + '단계 · ' + esc(s.team.name) + '"><span>' + (s.boss ? '鬼' : i + 1) + '</span></li>';
+    }).join('');
+    var DIFF = ['골드', '골드', '플래티넘', '플래티넘', '다이아', '다이아', '마스터', '마스터', '정복자', '보스'];
+    var cards = list.map(function (s, i) {
+      var html = stageCard(s, per.st === 'on' ? p : Object.assign({}, p, { active: p.active || { stage: '' } })); // 기간 밖이면 도전 버튼이 막혀요
+      return html.replace('<article class="stg-card', '<article data-diff="' + DIFF[i] + '" class="dk-card' + (i === curIdx ? ' cur' : '') + ' stg-card').replace('<span class="stg-no">' + s.no + '</span>', '<span class="dk-no">' + (i + 1) + '단계</span><span class="dk-diff">' + DIFF[i] + '</span>');
+    }).join('');
+    var lockMsg = !ch.unlocked ? '<p class="dk-lockmsg">🔒 골드 보스 <b>성채 방패단</b>을 이기면 1단계가 열려요.</p>' : '';
+    return '<section class="dk-league' + (per.st !== 'on' ? ' off' : '') + '" id="dk-league">' +
+      '<div class="dk-mist" aria-hidden="true"></div>' +
+      '<header class="dk-hero"><p class="dk-kick"><span class="dk-badge">SPECIAL STAGE</span><span id="dk-period" class="dk-period">' + esc(per.text) + '</span></p>' +
+      '<h2 class="dk-title">도깨비 리그</h2><p class="dk-sub">' + esc(ch.desc) + '</p>' +
+      '<div class="dk-prog"><ol class="dk-ladder">' + lad + '</ol><span class="dk-cnt"><b>' + ch.cleared + '</b>/' + ch.total + '</span></div></header>' +
+      dkRewardHtml(R, got) + lockMsg +
+      '<details class="dk-list"' + (ch.unlocked ? ' open' : '') + '><summary>10단계 상대 보기</summary><div class="dk-grid">' + cards + '</div></details>' +
+      '</section>';
   }
   // 경기 결과 카드 위쪽: 스테이지 첫 클리어·새로 열린 스테이지
   function stageResultHtml(sm) {
     var st = sm.stage; if (!st) return '';
     if (!sm.won) return '<p class="stg-res muted">스테이지 ' + st.no + ' · ' + esc(st.name) + ' 도전 실패. 선수단을 다듬고 다시 도전해 보세요.</p>';
     if (!st.firstClear) return '<p class="stg-res">스테이지 ' + st.no + ' · ' + esc(st.name) + ' 다시 클리어!</p>';
+    if (st.rewardAthlete) return '<div class="stg-res first dk-res"><strong>👹 도깨비 리그 정복!</strong> S+ 선수 <b>' + esc(st.rewardAthlete.name) + '</b>(Lv ' + st.rewardAthlete.level + ')이(가) 내 팀에 합류했어요! <a class="btn small" href="#team">선수단 보기</a></div>';
+    if (st.special && st.firstClear) return '<div class="stg-res first dk-res"><strong>🔥 도깨비 리그 ' + st.step + '단계 돌파!</strong> ' + esc(st.name) + (st.unlocked && st.unlocked.length ? '<div class="muted">다음: ' + st.unlocked.map(function (u) { return esc(u.name); }).join(', ') + '</div>' : '') + '</div>';
     return '<div class="stg-res first"><strong>' + (st.final ? '👑 모든 스테이지 정복!' : st.boss ? '🏆 ' + esc(st.chapterName) + ' 보스 격파!' : '🎉 첫 클리어!') + '</strong> 스테이지 ' + st.no + ' · ' + esc(st.name) +
       (st.unlocked && st.unlocked.length ? '<div class="muted">새로 열림: ' + st.unlocked.map(function (u) { return esc(u.name); }).join(', ') + '</div>' : '') + '</div>';
   }
@@ -727,10 +804,10 @@
   }
 
 /* ---------- 상점 ---------- */
-  var GRADE_ORD = { D: 0, C: 1, B: 2, A: 3, S: 4 };
-  var STEP_CH = ['', '①', '②', '③', '④'];
+  var GRADE_ORD = { D: 0, C: 1, B: 2, A: 3, S: 4, 'S+': 5 };
+  var STEP_CH = ['', '①', '②', '③', '④', '⑤'];
   var KIND_LABEL = { stat: '능력치', passive: '패시브', active: '액티브' };
-  function gradeBadge(g) { g = GRADE_ORD[g] != null ? g : 'D'; return '<span class="grade g-' + g + '" title="' + g + '급">' + g + '</span>'; }
+  function gradeBadge(g) { g = GRADE_ORD[g] != null ? g : 'D'; return '<span class="grade g-' + (g === 'S+' ? 'SP' : g) + '" title="' + g + '급">' + g + '</span>'; }
   // 보너스(특성 능력치 보너스)를 더한 값. 상한 200(관통은 4)
   function withBonus(pot, bon) {
     var o = {};
@@ -1207,11 +1284,11 @@ function loadTraits() {
     var list = state.traits.filter(function (t) {
       return (!pos || (t.pos || []).indexOf(pos) >= 0) && (!q || (t.label + ' ' + t.desc).toLowerCase().indexOf(q) >= 0);
     });
-    var groups = [1, 2, 3, 4].map(function (st) {
+    var groups = [5, 1, 2, 3, 4].map(function (st) {
       var g = list.filter(function (t) { return t.step === st; });
       if (!g.length) return '';
       var lbT = st <= 3 && g.some(function (t) { return t.kind === 'stat' || t.kind === 'passive'; });
-      return '<section class="tr-grp"><h3>' + st + '스텝 <small>' + g.length + '</small></h3>' + (lbT ? '<p class="tr-foot">패시브·스탯 특성은 한계 돌파 뽑기 대상</p>' : '') + '<ul class="tr-list">' + g.map(traitRowHtml).join('') + '</ul></section>';
+      return '<section class="tr-grp' + (st === 5 ? ' tr-five' : '') + '"><h3>' + st + '스텝' + (st === 5 ? ' · 유일' : '') + ' <small>' + g.length + '</small></h3>' + (lbT ? '<p class="tr-foot">패시브·스탯 특성은 한계 돌파 뽑기 대상</p>' : '') + '<ul class="tr-list">' + g.map(traitRowHtml).join('') + '</ul></section>';
     }).join('');
     body.innerHTML = groups || '<div class="empty"><span>' + (q ? '검색한 특성이 없어요.' : '표시할 특성이 없어요.') + '</span></div>';
   }
@@ -1345,7 +1422,7 @@ function loadTraits() {
     function econEditor(p) {
       var det = state.adminDetail[p.id] || {};
       var TXK = { match_win_reward: '승리 보상', match_loss_reward: '패배 보상', match_win_reward_reversal: '승리 보상 취소', match_loss_reward_reversal: '패배 보상 취소',
-        athlete_purchase: '선수 구매', athlete_training: '선수 훈련', admin_grant: '관리자 지급', admin_deduct: '관리자 차감' };
+        athlete_purchase: '선수 구매', athlete_training: '선수 훈련', admin_grant: '관리자 지급', admin_deduct: '관리자 차감', stage_reward: '스테이지 보상', stage_athlete: '스테이지 보상 선수' };
       var txs = det.txs ? (det.txs.length ? '<ul class="tx-list">' + det.txs.map(function (t) {
         return '<li><span class="grow">' + esc(TXK[t.kind] || t.kind) + (t.note ? ' <span class="muted">· ' + esc(t.note) + '</span>' : '') + '</span><span class="dl ' + (t.amount >= 0 ? 'pos' : 'neg') + '">' + signed(t.amount) + (t.unit === 'effort' ? ' 노력' : '') + '</span><span class="muted">' + t.balanceBefore + '→' + t.balanceAfter + '</span><time>' + fmtTime(t.at) + '</time></li>';
       }).join('') + '</ul>' : '<p class="muted" style="font-size:.8rem">거래 내역이 없어요.</p>') : '';
@@ -1558,7 +1635,7 @@ function loadTraits() {
       // (v17) 4스텝 컷신: 재생 시계 자체를 rp.csLen(ms) 동안 멈춰요. 예전엔 그리는 시각만 붙잡았다가 빨리 따라잡아서
       // 컷신 직후 경기가 건너뛰듯 보였어요. 탐색(seek)으로 넘어간 컷신은 멈추지 않아요(이 프레임에서 시계가 흘러 지나친 것만).
       var t0 = w.t;
-      if (w.csHold && now - w.csHold.start >= (rp.csLen || 900)) w.csHold = null;
+      if (w.csHold && now - w.csHold.start >= (w.csHold.c.len || rp.csLen || 900)) w.csHold = null; // (v25) 도깨비 수호신 컷신은 더 길어요(c.len)
       if (w.csHold) {
         if (w.mode === 'live') w.liveT = w.t; // 멈춘 만큼 실시간보다 늦어져요(마지막 득점 슬로우와 같음)
       } else if (w.mode === 'live') {

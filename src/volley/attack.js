@@ -137,8 +137,20 @@ function launch(ctx, { by, from, tMs, typeKey, kind, sigmaMul = 1, depthRange = 
     dmgBonus: sd.bonus,
     momentum: mo !== 1,
     comeback: !!(ctx.comeback && ctx.comeback[team] > 0),
-    penetration: by.stats.penetration,
+    penetration: skill && skill.penetration != null ? skill.penetration : by.stats.penetration, // 도깨비 방망이(v25): 이번 공만 관통력 4
   }, skillFields);
+}
+
+// v25 도깨비불: 공이 도깨비불로 변해 천천히(W.flightMs) 떨어져요. 상대가 받기 가장 어려운 곳으로, 네트·아웃 범실 없이.
+// 상대는 알아채지 못해요(shot.unseen → reception이 바로 'unreached', 블로킹도 없음). 화면은 이 궤적 대신 일렁이는 불꽃 길을 그려요.
+function wispify(ctx, shot, W) {
+  const cfg = ctx.cfg, g = cfg.gravity, from = { x: shot.seg.x0, y: shot.seg.y0 };
+  const target = chooseTarget(ctx, shot.team, from, cfg.launch.spike_normal, 8, W.depth || [2.5, 10], null);
+  const T = W.flightMs / 1000;
+  shot.seg = { t0: shot.seg.t0, x0: from.x, y0: from.y, vx: (target - from.x) / T, vy: (-from.y + 0.5 * g * T * T) / T };
+  shot.flightMs = W.flightMs; shot.landingX = target; shot.fault = null;
+  shot.launchSpeed = Math.hypot(shot.seg.vx, shot.seg.vy); shot.dmg = 0; shot.dmgBonus = 0;
+  shot.unseen = true; shot.blockMul = 0;
 }
 
 // 공격이 끝난 팀은 다음 수비를 위해 기본 위치로 돌아갑니다.
@@ -220,7 +232,19 @@ function spike(ctx, team, tossInfo, anchorMs) {
   let skill = null, jumpY = null;
   if (kind === 'spike' && !tossInfo.quick && readiness >= 0.5) {
     const lead = tossInfo.setMs != null ? Math.max(tossInfo.setMs, tossInfo.contactMs - 700) : tossInfo.contactMs - 700;
-    if (skills.canUse(ctx, atker, 'sky_spike', lead)) {
+    if (skills.canUse(ctx, atker, 'dokkaebi', lead)) {
+      // v25 5스텝 도깨비 수호신: 도깨비불(아무도 모르게 떨어지는 느린 공) 또는 도깨비 방망이(거대한 도깨비의 관통력 4 강타)
+      const T = cfg.traits.dokkaebi;
+      const variant = ctx.rng.chance(T.wispChance) ? 'wisp' : 'club';
+      skills.use(ctx, atker, lead, { variant });
+      if (variant === 'club') {
+        typeKey = 'spike_strong';
+        skill = { key: 'dokkaebi', variant, by: atker, speedMul: T.club.speedMul, dmgMul: T.club.dmgMul, blockMul: T.club.blockMul, oppReceivePenalty: T.club.oppReceivePenalty, penetration: T.club.penetration };
+      } else {
+        typeKey = 'spike_normal';
+        skill = { key: 'dokkaebi', variant, by: atker, blockMul: 0, wisp: T.wisp };
+      }
+    } else if (skills.canUse(ctx, atker, 'sky_spike', lead)) {
       const T = cfg.traits.sky_spike;
       typeKey = 'spike_strong';
       jumpY = cfg.heights.spike * T.jumpMul;
@@ -272,11 +296,13 @@ function spike(ctx, team, tossInfo, anchorMs) {
     tossInfo.tossSeg = { t0: ts.t0, x0: ts.x0, y0: ts.y0, vx: v.vx, vy: v.vy };
   }
   const shot = launch(ctx, { by: atker, from: { x: tossInfo.spotX, y: fromY }, tMs: tossInfo.contactMs, typeKey, kind, sigmaMul, skill });
+  if (skill && skill.wisp) wispify(ctx, shot, skill.wisp);
 
   const text = typeKey === 'spike_quick' ? '속공 스파이크를' : typeKey === 'spike_strong' ? '강력한 스파이크를' : typeKey === 'free' ? '가볍게 넘기는 공을' : '스파이크를';
   const touch = { type: 'touch', t: shot.tMs, p: atker.id, action: kind, strong: typeKey === 'spike_strong' };
   if (typeKey === 'spike_quick') { touch.quick = true; shot.quick = true; }
   if (skill) touch.skill = skill.key;
+  if (skill && skill.variant) touch.variant = skill.variant; // 도깨비 수호신: 'wisp'(도깨비불) | 'club'(도깨비 방망이)
   if (jumpY != null) { touch.jump = Math.round(jumpY * 100) / 100; touch.jumpMul = cfg.traits.sky_spike.jumpMul; } // 타점 높이(m)와 배율(중계용)
   if (skill && skill.aimAt && skill.aimAt.id) touch.target = skill.aimAt.id; // 헌터가 노린 선수
   if (kind === 'spike') {
@@ -286,7 +312,9 @@ function spike(ctx, team, tossInfo, anchorMs) {
     touch.vy = Math.round(shot.seg.vy * 100) / 100;
   }
   ctx.emit(touch);
-  ctx.log(shot.tMs, `${whoGa(ctx, atker)} ${text} ${kind === 'free' ? '보냈습니다' : '시도했습니다'}.`, 'attack');
+  if (skill && skill.variant === 'wisp') ctx.log(shot.tMs, `도깨비불! ${who(ctx, atker)}의 공이 도깨비불로 변해 소리 없이 떠내려갑니다...`, 'trait');
+  else if (skill && skill.variant === 'club') ctx.log(shot.tMs, `도깨비 방망이! ${who(ctx, atker)} 뒤에 거대한 도깨비가 나타나 방망이를 내리칩니다!`, 'trait');
+  else ctx.log(shot.tMs, `${whoGa(ctx, atker)} ${text} ${kind === 'free' ? '보냈습니다' : '시도했습니다'}.`, 'attack');
   settleDefense(ctx, team, shot.tMs);
   return { status: 'ok', shot, readiness };
 }

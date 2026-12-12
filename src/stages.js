@@ -25,7 +25,20 @@ const CHAPTERS = [
   { id: 'diamond', name: '다이아', tier: 'diamond', mode: 'linear', desc: 'S급 선수와 4단계 특성을 가진 팀들과 차례로 붙어요.', reward: { currency: 4000, effort: 150 } },
   { id: 'master', name: '마스터', tier: 'master', mode: 'challenge', desc: '랭크 상대보다 강한 팀들. 관문을 넘으면 도전 팀이 모두 열려요.', reward: { currency: 6500, effort: 200 } },
   { id: 'conqueror', name: '정복자', tier: 'conqueror', mode: 'challenge', desc: '가장 강한 팀들. 모두 이기면 영원의 왕좌가 열려요.', reward: { currency: 10000, effort: 300 } },
+  // (v25 12/13 Song 요청) 스페셜 스테이지: 도깨비 리그. 골드 보스를 깨면 열리고, 골드 난이도에서 정복자 난이도까지 10단계를 한 팀씩 올라가요.
+  // 마지막 10단계 보스에 S+ 선수 '도깨비'가 나오고, 처음 이기면 그 '도깨비'를 보상으로 받아요(rewardAthlete).
+  { id: 'dokkaebi', name: '도깨비 리그', tier: 'dokkaebi', mode: 'linear', special: true,
+    // 운영 기간(12/13 안내: '오늘 새벽부터 일주일 간'). until이 지나면 새 경기를 시작할 수 없어요(진행 중 경기는 끝까지). 늘리려면 이 값만 바꾸면 돼요.
+    from: Date.UTC(2026, 11, 12, 18, 0, 0), until: Date.UTC(2026, 11, 19, 20, 0, 0), // 12/13 03:00 ~ 12/20 05:00 (한국 시간)
+    desc: '달 없는 밤에만 열리는 도깨비들의 리그. 10단계를 모두 이기면 S+ 선수 \'도깨비\'가 내 팀에 와요.', reward: { currency: 4000, effort: 150 } },
 ];
+
+// 도깨비 리그 최종 보상 선수(S+, 5스텝 '도깨비 수호신'). 보스 팀의 윙스파이커와 같은 능력치예요.
+const DOKKAEBI_REWARD = {
+  legendId: 'dokkaebi', grade: 'S+', position: 'WS', name: '도깨비', level: 30, wsStyle: 'power', traitKey: 'dokkaebi',
+  story: '달 없는 밤, 도깨비 리그를 끝까지 이겨 낸 감독에게만 나타나는 수호신. 공을 도깨비불로 바꾸고, 거대한 도깨비 방망이를 휘둘러요.',
+  potentialStats: { defense: 168, speed: 172, attack: 200, penetration: 3 },
+};
 
 // 스테이지 전용 팀(랭크 상대에는 없음). boost·extras는 마스터 이상 팀을 기존 팀보다 강하게 만드는 값이에요.
 const NEW_DEFS = [
@@ -72,7 +85,7 @@ const NEW_DEFS = [
     members: { S: ['미궁의 주인', 'zero_tempo'], L: ['그림자 안내자', 'shadow_step'], WS: ['미노타우로스', 'hunt_exec'] },
     extras: { S: 'trickster', L: 'quickstep', WS: 'clutch' } },
   { id: 'colossus', name: '거신 수비대', theme: 'bastion', themeName: '철옹', tagline: '마스터의 보스. 산처럼 서서 막고, 대포처럼 되받아쳐요.',
-    grade: 'S', level: 30, tactic: 'defense', boost: 12,
+    grade: 'S', level: 30, tactic: 'attack', boost: 4,
     members: { S: ['거신의 손', 'wall'], L: ['거신의 발', 'absolute_guard'], WS: ['거신의 주먹', 'cannon'] },
     extras: { S: 'calm_hand', L: 'safehands', WS: 'blaster' } },
   // 정복자 (능력치 +16 이상)
@@ -96,6 +109,42 @@ const NEW_DEFS = [
     grade: 'S', level: 30, tactic: 'trick', boost: 44,
     members: { S: ['황혼의 세터', 'zero_tempo'], L: ['최후의 방패', 'last_stand'], WS: ['종말의 혜성', 'comet_spike'] },
     extras: { S: 'trickster', L: 'anchor', WS: 'clutch' } },
+  // 도깨비 리그(v25): 도깨비 테마 특성(dok_*)으로 짠 10팀. 1단계 골드 → 3~4 플래티넘 → 5~6 다이아 → 7 마스터 → 8~9 정복자 → 10 보스
+  { id: 'dk_market', name: '도깨비 장터', theme: 'dokkaebi', themeName: '도깨비', tagline: '달 없는 밤에만 열리는 장터의 패거리. 장난이 심하니 페인트를 조심하세요.',
+    grade: 'B', level: 26, tactic: 'trick',
+    members: { S: ['장터 호객꾼', 'dok_prank'], L: ['씨름꾼 돌쇠', 'dok_ssireum'], WS: ['엿장수 도깨비', 's2_slugger'] } },
+  { id: 'dk_buckwheat', name: '메밀밭 도깨비', theme: 'dokkaebi', themeName: '도깨비', tagline: '메밀묵을 배불리 먹고 지치지 않아요. 홀림불에 홀리지 마세요.',
+    grade: 'A', level: 22, tactic: 'defense',
+    members: { S: ['메밀꽃 세터', 's2_tempo'], L: ['묵 한 사발', 'dok_muk'], WS: ['홀림불 윙', 'dok_lure'] } },
+  { id: 'dk_onefoot', name: '외다리 도깨비단', theme: 'dokkaebi', themeName: '도깨비', tagline: '한 다리로 뛰어올라 내리찍는 무거운 강타가 주무기예요.',
+    grade: 'A', level: 28, tactic: 'attack',
+    members: { S: ['외눈 세터', 'precision'], L: ['돌다리 리베로', 'dok_ssireum'], WS: ['외다리 장사', 'dok_onefoot'] } },
+  { id: 'dk_ssireum', name: '씨름판 도깨비', theme: 'dokkaebi', themeName: '도깨비', tagline: '밤새 씨름으로 단련한 몸. 감투를 쓰면 공이 어디로 가는지 다 보여요.',
+    grade: 'A', level: 27, tactic: 'defense',
+    members: { S: ['샅바 세터', 'dok_prank'], L: ['감투 장사', 'dok_gamtu'], WS: ['천하장사 윙', 'cannon'] } },
+  { id: 'dk_gamtu', name: '감투 도깨비단', theme: 'dokkaebi', themeName: '도깨비', tagline: '"금 나와라 뚝딱!" 사라졌다 나타나는 감투와 번개 같은 속공.',
+    grade: 'S', level: 24, tactic: 'trick',
+    members: { S: ['뚝딱 세터', 'dok_ttukttak'], L: ['그림자 감투', 'dok_gamtu'], WS: ['홀림불 사냥꾼', 'dok_lure'] } },
+  { id: 'dk_forge', name: '방망이 대장간', theme: 'dokkaebi', themeName: '도깨비', tagline: '도깨비 방망이를 두드려 만드는 대장간. 망치 소리처럼 강타가 쏟아져요.',
+    grade: 'S', level: 27, tactic: 'attack',
+    members: { S: ['풀무 세터', 'dok_ttukttak'], L: ['모루 도깨비', 'dok_muk'], WS: ['쇠망치 외다리', 'dok_onefoot'] } },
+  { id: 'dk_moonlight', name: '달빛 놀이패', theme: 'dokkaebi', themeName: '도깨비', tagline: '달빛 아래 북과 꽹과리. 신명 나면 아무도 못 막는 도깨비 놀이패예요.',
+    grade: 'S', level: 30, tactic: 'balanced', boost: 4,
+    members: { S: ['상쇠 도깨비', 'dok_ttukttak'], L: ['북잡이 감투', 'dok_gamtu'], WS: ['장구 외다리', 'dok_onefoot'] },
+    extras: { S: 'dok_prank', L: 'dok_muk', WS: 'blaster' } },
+  { id: 'dk_eoduk', name: '어둑서니', theme: 'dokkaebi', themeName: '도깨비', tagline: '올려다볼수록 커지는 어둠 도깨비. 끝없이 받아 내고 커다랗게 덮쳐 와요.',
+    grade: 'S', level: 30, tactic: 'balanced', boost: 6,
+    members: { S: ['어둠의 손', 'dok_ttukttak'], L: ['커지는 그림자', 'dok_gamtu'], WS: ['덮치는 어둠', 'dok_onefoot'] },
+    extras: { S: 'dok_prank', WS: 'blaster' } },
+  { id: 'dk_royal', name: '도깨비 대왕 근위대', theme: 'dokkaebi', themeName: '도깨비', tagline: '도깨비 대왕을 지키는 마지막 관문. 이 문을 넘으면 그가 기다려요.',
+    grade: 'S', level: 30, tactic: 'attack', boost: 30,
+    members: { S: ['근위대장 뚝딱', 'dok_ttukttak'], L: ['금빛 감투', 'dok_gamtu'], WS: ['검은 외다리', 'dok_onefoot'] },
+    extras: { S: 'dok_prank', L: 'dok_ssireum', WS: 'clutch' } },
+  { id: 'dk_boss', name: '도깨비', theme: 'dokkaebi', themeName: '도깨비', tagline: '도깨비 리그의 주인. 도깨비불과 도깨비 방망이를 다루는 S+ 수호신이 직접 나와요.',
+    grade: 'S', level: 30, tactic: 'balanced', boost: 22,
+    memberGrades: { WS: 'S+' }, memberStats: { WS: DOKKAEBI_REWARD.potentialStats },
+    members: { S: ['도깨비 대왕', 'dok_ttukttak'], L: ['감투 쓴 수문장', 'dok_gamtu'], WS: ['도깨비', 'dokkaebi'] },
+    extras: { S: 'calm_hand', L: 'dok_muk', WS: 'clutch' } },
   { id: 'eternal', name: '영원의 왕좌', theme: 'throne', themeName: '왕좌', tagline: '마지막 스테이지. 모든 능력치가 한계에 닿은 왕좌의 팀이에요.',
     grade: 'S', level: 30, tactic: 'balanced', boost: 60,
     members: { S: ['왕좌의 성벽', 'wall'], L: ['왕좌의 방패', 'absolute_guard'], WS: ['왕좌의 혜성', 'comet_spike'] },
@@ -170,6 +219,17 @@ const PATH = [
   { id: 'nemesis', chapter: 'conqueror', from: ['dragonlord'] },
   { id: 'abyss', chapter: 'conqueror', from: ['dragonlord'] },
   { id: 'eternal', chapter: 'conqueror', from: ['celestial', 'abyss', 'nemesis', 'ragnarok'], need: 4, boss: true, final: true },
+  // 도깨비 리그(스페셜): 골드 보스(성채 방패단)를 깨면 1단계가 열리고, 한 팀씩 차례로(일렬).
+  { id: 'dk_market', chapter: 'dokkaebi', from: ['rampart'] },
+  { id: 'dk_buckwheat', chapter: 'dokkaebi' },
+  { id: 'dk_onefoot', chapter: 'dokkaebi' },
+  { id: 'dk_ssireum', chapter: 'dokkaebi' },
+  { id: 'dk_gamtu', chapter: 'dokkaebi' },
+  { id: 'dk_forge', chapter: 'dokkaebi' },
+  { id: 'dk_moonlight', chapter: 'dokkaebi' },
+  { id: 'dk_eoduk', chapter: 'dokkaebi' },
+  { id: 'dk_royal', chapter: 'dokkaebi', gate: true },
+  { id: 'dk_boss', chapter: 'dokkaebi', boss: true, rewardAthlete: DOKKAEBI_REWARD },
 ];
 
 // 다시 도전(이미 깬 스테이지) 보상: 첫 클리어 재화의 이 비율, 노력은 고정. 지면 노력만 조금.
@@ -203,7 +263,8 @@ const STAGES = [];
     const mul = (1 + 0.6 * f) * (p.boss ? 1.5 : 1);
     const from = p.from || (prev ? [prev.id] : []);
     const st = {
-      id: p.id, no: i + 1, chapter: p.chapter, boss: !!p.boss, gate: !!p.gate, final: !!p.final,
+      id: p.id, no: i + 1, chapter: p.chapter, boss: !!p.boss, gate: !!p.gate, final: !!p.final, special: !!ch.special,
+      step: inCh.indexOf(p) + 1, rewardAthlete: p.rewardAthlete || null, // step: 장 안에서 몇 단계인지(도깨비 리그 1~10)
       points: !p.boss && ch.points ? ch.points : null, // 짧은 경기(점수 내기). null = 기본 규칙(10점)
       from, need: Math.min(p.need || 1, from.length || 1),
       reward: { currency: round50(ch.reward.currency * mul), effort: Math.round(ch.reward.effort * mul / 5) * 5 },
@@ -236,6 +297,15 @@ function unlockedBy(stageId, cleared) {
   return STAGES.filter((s) => !cleared.has(s.id) && s.id !== stageId && statusOf(s, cleared) === 'locked' && statusOf(s, after) === 'open');
 }
 
+// 스페셜 장 운영 기간 밖이면 'soon'(아직) | 'closed'(끝남), 기간 안(또는 기간 없음)이면 null
+function periodState(stage, t) {
+  const ch = stage && chapterById.get(stage.chapter);
+  if (!ch || !ch.special) return null;
+  if (ch.from && t < ch.from) return 'soon';
+  if (ch.until && t >= ch.until) return 'closed';
+  return null;
+}
+
 // 엔진 규칙 덮어쓰기(simulateMatch의 cfg). 짧은 경기가 아니면 null
 const rulesOf = (stage) => (stage && stage.points ? { setPoints: stage.points } : null);
 
@@ -247,18 +317,26 @@ function teamView(t) {
   };
 }
 
+// 보상 선수 화면용(능력치는 레벨 적용 + 특성 보너스, 특성 정보 포함)
+function rewardView(R) {
+  const made = athletes.makeAthlete({ id: 'stage_reward_' + R.legendId, ownerId: 'stage', name: R.name, story: R.story, position: R.position, potentialStats: Object.assign({}, R.potentialStats), level: R.level, exp: 0, createdAt: 0, wsStyle: R.wsStyle, traitKey: R.traitKey, grade: R.grade, legendId: R.legendId });
+  const a = made.athlete;
+  return { name: a.name, grade: a.grade, statBonus: athletes.statBonusOf(a), potentialStats: a.potentialStats, level: a.level, position: a.position, story: a.story, stats: athletes.effectiveStats(a), trait: athletes.traitOf(a), ovr: athletes.ovrOfStats(athletes.effectiveStats(a), a.position) };
+}
+
 // 내 진행 상황 전체(장별로 묶음)
 function view(cleared) {
   const nameOf = (id) => (getStage(id) ? getStage(id).team.name : id);
   return CHAPTERS.map((ch) => {
     const list = STAGES.filter((s) => s.chapter === ch.id).map((s) => ({
-      id: s.id, no: s.no, boss: s.boss, gate: s.gate, final: s.final, points: s.points,
+      id: s.id, no: s.no, step: s.step, boss: s.boss, gate: s.gate, final: s.final, points: s.points,
+      rewardAthlete: s.rewardAthlete ? rewardView(s.rewardAthlete) : null,
       status: statusOf(s, cleared), from: s.from.map((f) => ({ id: f, name: nameOf(f), cleared: cleared.has(f) })), need: s.need,
       reward: s.reward, replayReward: s.replayReward, team: teamView(s.team),
     }));
     const done = list.filter((s) => s.status === 'cleared').length;
-    return { id: ch.id, name: ch.name, tier: ch.tier, mode: ch.mode, desc: ch.desc, total: list.length, cleared: done, unlocked: list.some((s) => s.status !== 'locked'), stages: list };
+    return { id: ch.id, name: ch.name, tier: ch.tier, mode: ch.mode, special: !!ch.special, from: ch.from || null, until: ch.until || null, desc: ch.desc, total: list.length, cleared: done, unlocked: list.some((s) => s.status !== 'locked'), stages: list };
   });
 }
 
-module.exports = { rulesOf, STAGE_PREFIX, isStageBotId, CHAPTERS, NEW_DEFS, STAGES, REPLAY, getStage, teamOfStageBot, statusOf, isUnlocked, unlockedBy, view };
+module.exports = { periodState, DOKKAEBI_REWARD, rewardView, rulesOf, STAGE_PREFIX, isStageBotId, CHAPTERS, NEW_DEFS, STAGES, REPLAY, getStage, teamOfStageBot, statusOf, isUnlocked, unlockedBy, view };

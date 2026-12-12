@@ -194,6 +194,7 @@ function createApp(opts = {}) {
         if (first) {
           recordTx(me, { amount: st.reward.currency, kind: 'stage_reward', matchId: m.id, note: `스테이지 첫 클리어 보상 · ${name}` });
           recordTx(me, { unit: 'effort', amount: st.reward.effort, kind: 'match_effort', matchId: m.id, note: `스테이지 첫 클리어 노력 · ${name}` });
+          if (st.rewardAthlete) grantStageAthlete(me, st, m); // 도깨비 리그 마지막 보상: S+ 선수 '도깨비'
         } else if (won) {
           if (st.replayReward.currency) recordTx(me, { amount: st.replayReward.currency, kind: 'stage_reward', matchId: m.id, note: `스테이지 다시 클리어 · ${name}` });
           recordTx(me, { unit: 'effort', amount: st.replayReward.effort, kind: 'match_effort', matchId: m.id, note: `스테이지 다시 클리어 노력 · ${name}` });
@@ -229,6 +230,21 @@ function createApp(opts = {}) {
       recordTx(p, { unit: 'effort', amount: won ? cfg.EFFORT.matchWin : cfg.EFFORT.matchLoss, kind: 'match_effort', matchId: m.id, note: won ? '경기 승리 노력' : '경기 패배 노력' });
     }
     m.econApplied = true;
+  }
+
+  // (v25) 스테이지 첫 클리어 선수 보상(도깨비 리그 10단계 → S+ '도깨비'). 같은 보상 선수를 이미 가졌으면 다시 주지 않아요.
+  function grantStageAthlete(me, st, m) {
+    const R = st.rewardAthlete;
+    const owned = (me.ownedAthleteIds || []).map(findAthlete).some((a) => a && a.legendId === R.legendId);
+    if (owned) return null;
+    const made = shopLib.athleteFromSpec(Object.assign({}, R, { potentialStats: Object.assign({}, R.potentialStats) }), { id: newId('ath'), ownerId: me.id, createdAt: now() });
+    if (made.error) return null;
+    made.athlete.origin = 'stage';
+    db.athletes.push(made.athlete);
+    me.ownedAthleteIds = (me.ownedAthleteIds || []).concat(made.athlete.id);
+    recordTx(me, { amount: 0, kind: 'stage_athlete', matchId: m.id, athleteId: made.athlete.id, note: `스테이지 보상 선수: ${R.grade} ${R.name} Lv${R.level}` });
+    m.stageAthleteId = made.athlete.id;
+    return made.athlete;
   }
 
   // 관리자가 승자를 바꾸거나 경기를 무효 처리할 때, 그 경기로 지급됐던 보상을 되돌립니다.
@@ -881,7 +897,7 @@ function createApp(opts = {}) {
     const total = stagesLib.STAGES.length;
     const current = stagesLib.STAGES.filter((s) => stagesLib.statusOf(s, cleared) === 'open').map((s) => s.id);
     return {
-      chapters, cleared: cleared.size, total, open: current,
+      chapters, cleared: cleared.size, total, open: current, now: now(),
       active: active ? stageView(active) : null, // 첫 클리어 도전(1개)
       replays: replays.map(stageView), // 깬 스테이지 다시 하기(최대 replayMax개)
       replayMax: STAGE_REPLAY_MAX,
@@ -894,6 +910,9 @@ function createApp(opts = {}) {
     if (!st) throw new HttpError(404, '스테이지를 찾을 수 없어요.', 'no_stage');
     const cleared = stageClearsOf(me.id);
     if (!stagesLib.isUnlocked(st, cleared)) throw new HttpError(403, '아직 열리지 않은 스테이지예요.', 'stage_locked');
+    const period = stagesLib.periodState(st, now()); // 스페셜 스테이지(도깨비 리그) 운영 기간
+    if (period === 'soon') throw new HttpError(403, '아직 열리지 않은 스페셜 스테이지예요.', 'special_soon');
+    if (period === 'closed') throw new HttpError(403, '스페셜 스테이지 기간이 끝났어요.', 'special_closed');
     const replay = cleared.has(st.id); // 이미 깬 스테이지면 '다시 하기'(동시에 여러 개 가능)
     if (replay) {
       const reps = openStageReplaysOf(me.id);
@@ -1102,7 +1121,8 @@ function createApp(opts = {}) {
       const before = stageClearsOf(m.a, m.id);
       const unlocked = m.stageFirst ? stagesLib.unlockedBy(st.id, before).map((s) => ({ id: s.id, name: s.team.name, chapter: s.chapter })) : [];
       const ch = stagesLib.CHAPTERS.find((c) => c.id === st.chapter);
-      stage = { id: st.id, no: st.no, name: st.team.name, chapter: st.chapter, chapterName: ch ? ch.name : '', boss: st.boss, final: st.final, firstClear: !!m.stageFirst, unlocked };
+      const rewardAth = m.stageAthleteId ? findAthlete(m.stageAthleteId) : null;
+      stage = { id: st.id, no: st.no, step: st.step, name: st.team.name, chapter: st.chapter, chapterName: ch ? ch.name : '', special: st.special, boss: st.boss, final: st.final, firstClear: !!m.stageFirst, unlocked, rewardAthlete: rewardAth ? { id: rewardAth.id, name: rewardAth.name, grade: rewardAth.grade, level: rewardAth.level, position: rewardAth.position } : null };
     }
     return { matchId: m.id, finished: true, practice: m.practice || null, rbot: m.rbot || null, stage, tierGap, won, score, sets, elo, reward, effort: effortOf(me.id), opponentEffort: effortOf(side === 'a' ? m.b : m.a), players, opponentName: nameOf(side === 'a' ? m.b : m.a), mvp, tactic: m.sim.tactics ? m.sim.tactics[side === 'a' ? 0 : 1] : null };
   });

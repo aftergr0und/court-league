@@ -58,10 +58,11 @@ function build(def, prefix = BOT_PREFIX) {
   const byPos = {};
   for (const pos of athletes.POSITIONS) {
     const [name, traitKey] = def.members[pos];
+    const grade = (def.memberGrades && def.memberGrades[pos]) || def.grade; // (v25) 선수별 등급(도깨비 리그 보스의 S+ '도깨비')
     const made = athletes.makeAthlete({
       id: `${prefix}${def.id}_${pos}`, ownerId: 'bot', name, position: pos,
-      potentialStats: midStats(pos, def.grade, def.boost || 0), level: def.level, exp: 0, createdAt: 0,
-      grade: def.grade, traitKey: traitKey || null,
+      potentialStats: (def.memberStats && def.memberStats[pos]) ? Object.assign({}, def.memberStats[pos]) : midStats(pos, grade, def.boost || 0), level: def.level, exp: 0, createdAt: 0,
+      grade, traitKey: traitKey || null,
     });
     if (made.error) throw new Error(`연습 팀 ${def.id}/${pos}: ${made.error}`);
     // 추가 특성(한계 돌파와 같은 칸, 패시브·능력치 특성만 효과가 있어요): 스테이지 상위 팀용
