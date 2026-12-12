@@ -15,11 +15,12 @@ const athletes = require('./athletes');
 const STAGE_PREFIX = 'stg:';
 const isStageBotId = (id) => typeof id === 'string' && id.startsWith(STAGE_PREFIX);
 
-// 장(챕터). reward: 첫 클리어 기본 보상(장 안에서 뒤로 갈수록 최대 +60%, 보스는 ×1.5).
+// 장(챕터). points: 이 장의 일반 스테이지는 몇 점 내기인지(12/12 Song 요청 '낮은 티어는 5점 내기', 보스는 기본 10점 그대로). 없으면 기본 규칙.
+// reward: 첫 클리어 기본 보상(장 안에서 뒤로 갈수록 최대 +60%, 보스는 ×1.5).
 const CHAPTERS = [
-  { id: 'bronze', name: '브론즈', tier: 'bronze', mode: 'branch', desc: '한 팀을 이기면 여러 팀이 열려요. 마음에 드는 길로 가세요.', reward: { currency: 500, effort: 40 } },
-  { id: 'silver', name: '실버', tier: 'silver', mode: 'branch', desc: '갈래 길이 넓어져요. 보스를 열려면 두 팀을 이겨야 해요.', reward: { currency: 1000, effort: 60 } },
-  { id: 'gold', name: '골드', tier: 'gold', mode: 'branch', desc: '골드 마지막 갈림길. 개성이 뚜렷한 팀들이 기다려요.', reward: { currency: 1600, effort: 80 } },
+  { id: 'bronze', name: '브론즈', tier: 'bronze', mode: 'branch', points: 5, desc: '한 팀을 이기면 여러 팀이 열려요. 마음에 드는 길로 가세요.', reward: { currency: 500, effort: 40 } },
+  { id: 'silver', name: '실버', tier: 'silver', mode: 'branch', points: 5, desc: '갈래 길이 넓어져요. 보스를 열려면 두 팀을 이겨야 해요.', reward: { currency: 1000, effort: 60 } },
+  { id: 'gold', name: '골드', tier: 'gold', mode: 'branch', points: 5, desc: '골드 마지막 갈림길. 개성이 뚜렷한 팀들이 기다려요.', reward: { currency: 1600, effort: 80 } },
   { id: 'platinum', name: '플래티넘', tier: 'platinum', mode: 'linear', desc: '이제부터는 한 팀씩. 팀마다 무기가 달라요.', reward: { currency: 2600, effort: 110 } },
   { id: 'diamond', name: '다이아', tier: 'diamond', mode: 'linear', desc: 'S급 선수와 4단계 특성을 가진 팀들과 차례로 붙어요.', reward: { currency: 4000, effort: 150 } },
   { id: 'master', name: '마스터', tier: 'master', mode: 'challenge', desc: '랭크 상대보다 강한 팀들. 관문을 넘으면 도전 팀이 모두 열려요.', reward: { currency: 6500, effort: 200 } },
@@ -172,7 +173,8 @@ const PATH = [
 ];
 
 // 다시 도전(이미 깬 스테이지) 보상: 첫 클리어 재화의 이 비율, 노력은 고정. 지면 노력만 조금.
-const REPLAY = { currencyRate: 0.05, effortWin: 15, effortLoss: 7, lossEffortFirst: 10 };
+// (12/12 Song 요청 '스테이지를 반복해서 재화 수급': 5% → 15%, 노력 15 → 20. 가상 팀 PvP 경기를 없앤 대신 혼자 버는 길이에요.)
+const REPLAY = { currencyRate: 0.15, effortWin: 20, effortLoss: 7 };
 
 const newById = new Map(NEW_DEFS.map((d) => [d.id, d]));
 const chapterById = new Map(CHAPTERS.map((c) => [c.id, c]));
@@ -202,6 +204,7 @@ const STAGES = [];
     const from = p.from || (prev ? [prev.id] : []);
     const st = {
       id: p.id, no: i + 1, chapter: p.chapter, boss: !!p.boss, gate: !!p.gate, final: !!p.final,
+      points: !p.boss && ch.points ? ch.points : null, // 짧은 경기(점수 내기). null = 기본 규칙(10점)
       from, need: Math.min(p.need || 1, from.length || 1),
       reward: { currency: round50(ch.reward.currency * mul), effort: Math.round(ch.reward.effort * mul / 5) * 5 },
       team: Object.assign(team, { theme: def.theme, themeName: def.themeName, tagline: def.tagline, boost: def.boost || 0 }),
@@ -233,6 +236,9 @@ function unlockedBy(stageId, cleared) {
   return STAGES.filter((s) => !cleared.has(s.id) && s.id !== stageId && statusOf(s, cleared) === 'locked' && statusOf(s, after) === 'open');
 }
 
+// 엔진 규칙 덮어쓰기(simulateMatch의 cfg). 짧은 경기가 아니면 null
+const rulesOf = (stage) => (stage && stage.points ? { setPoints: stage.points } : null);
+
 // 화면용 팀 요약
 function teamView(t) {
   return {
@@ -246,7 +252,7 @@ function view(cleared) {
   const nameOf = (id) => (getStage(id) ? getStage(id).team.name : id);
   return CHAPTERS.map((ch) => {
     const list = STAGES.filter((s) => s.chapter === ch.id).map((s) => ({
-      id: s.id, no: s.no, boss: s.boss, gate: s.gate, final: s.final,
+      id: s.id, no: s.no, boss: s.boss, gate: s.gate, final: s.final, points: s.points,
       status: statusOf(s, cleared), from: s.from.map((f) => ({ id: f, name: nameOf(f), cleared: cleared.has(f) })), need: s.need,
       reward: s.reward, replayReward: s.replayReward, team: teamView(s.team),
     }));
@@ -255,4 +261,4 @@ function view(cleared) {
   });
 }
 
-module.exports = { STAGE_PREFIX, isStageBotId, CHAPTERS, NEW_DEFS, STAGES, REPLAY, getStage, teamOfStageBot, statusOf, isUnlocked, unlockedBy, view };
+module.exports = { rulesOf, STAGE_PREFIX, isStageBotId, CHAPTERS, NEW_DEFS, STAGES, REPLAY, getStage, teamOfStageBot, statusOf, isUnlocked, unlockedBy, view };

@@ -25,6 +25,11 @@ module.exports = {
     { id: 'conqueror', name: '정복자', min: 1400 },
   ],
   TIER_DIVISIONS: 3,
+  // 점수 일괄 조정(league.computeLeague가 경기 순서 사이에 끼워 적용). at 시각에 점수가 minRating 이상인 선수에게 delta.
+  // (12/12 Song 요청 '티어 인플레': 실버(650) 이상 플레이어 -200. 되돌리려면 이 항목을 지우면 돼요.)
+  RATING_ADJUSTMENTS: [
+    { id: 'deflate-2026-12-12', at: Date.UTC(2026, 11, 12, 14, 0, 0), minRating: 650, delta: -200 },
+  ],
   // 티어 차이 규칙(12/11 Song 요청): 경기 전 점수 기준 큰 티어(브론즈 0 … 다이아 4)가 minGap단계 이상 벌어지면
   // ELO 상승·하락(양쪽 모두)과 재화 보상이 이 배율로 줄어요. 플레이어 경기와 랭크 가상 상대 경기에 모두 적용됩니다.
   TIER_GAP: { minGap: 4, eloMul: 0.25, rewardMul: 0.25 }, // minGap은 세부 티어 단계 수(브론즈 3 → 2 → 1 → 실버 3 …)

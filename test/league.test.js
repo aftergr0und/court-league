@@ -178,3 +178,22 @@ test('선수 프로필: 전적, 상대 전적, 연승, 점수 추이', () => {
   assert.deepEqual([vsB.w, vsB.l], [2, 0]);
   assert.equal(playerProfile(lg, players, matches, 'zzz'), null);
 });
+
+test('점수 일괄 조정: 조정 시각에 기준 점수 이상인 선수만 delta, 이후 경기는 조정된 점수에서 계속', () => {
+  const c = Object.assign({}, cfg, { RATING_ADJUSTMENTS: [{ id: 'x', at: T0 + 10, minRating: 540, delta: -200 }] });
+  const players = [P('a', '가'), P('b', '나'), P('c', '다')];
+  // a가 b를 이겨 548 / 452. 그다음 조정(a만 540 이상) → a 348. 그 뒤 a가 c를 이김.
+  const matches = [M('m1', 'a', 'b', 'a', T0), M('m2', 'a', 'c', 'a', T0 + 20)];
+  const lg = computeLeague({ players, matches, now: T0 + 30 }, c);
+  const d1 = cfg.K_FACTOR / 2;
+  assert.equal(lg.perMatch.get('m2').winnerBefore, cfg.START_RATING + d1 - 200);
+  assert.equal(rowOf(lg, 'b').rating, cfg.START_RATING - d1, '기준 미만은 그대로');
+  assert.equal(rowOf(lg, 'a').rating, cfg.START_RATING + d1 - 200 + lg.perMatch.get('m2').delta);
+  assert.deepEqual(lg.adjustLog.map((x) => [x.playerId, x.delta]), [['a', -200]]);
+  // 조정 시각 전이면 아직 적용 안 됨
+  const early = computeLeague({ players, matches: [matches[0]], now: T0 + 5 }, c);
+  assert.equal(rowOf(early, 'a').rating, cfg.START_RATING + d1);
+  // 프로필 점수 추이에 조정이 한 점으로 들어감
+  const prof = playerProfile(lg, players, matches, 'a');
+  assert.deepEqual(prof.history.map((h) => h.rating), [cfg.START_RATING, cfg.START_RATING + d1, cfg.START_RATING + d1 - 200, rowOf(lg, 'a').rating]);
+});

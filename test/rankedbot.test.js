@@ -14,7 +14,7 @@ const bots = require('../src/bots');
 async function boot() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'court-rbot-'));
   const clock = { t: Date.UTC(2026, 11, 1, 3, 0, 0) };
-  const app = createApp({ dataFile: path.join(dir, 'league.json'), adminPassword: 'pw', now: () => clock.t });
+  const app = createApp({ dataFile: path.join(dir, 'league.json'), adminPassword: 'pw', allowVirtualPvp: true, now: () => clock.t });
   await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const call = async (method, url, { body, token, admin } = {}) => {

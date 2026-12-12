@@ -867,3 +867,4 @@ body.sheet-open { overflow: hidden; }
 .stg-res.first strong { font-size: 1.05rem; margin-right: 6px; }
 .stg-card.cleared .stg-tag-line, .stg-card.cleared .stg-trs { display: none; }
 .stg-card.cleared .stg-act { margin-top: 2px; }
+.stg-pts { color: var(--fg); font-weight: 700; }

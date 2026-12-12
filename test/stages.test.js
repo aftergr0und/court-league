@@ -193,3 +193,41 @@ test('보스는 정해진 팀 수만큼 깨야 열린다', () => {
   assert.equal(stages.statusOf(colossus, new Set(['ironclad', 'valkyrie', 'leviathan', 'thunderforge'])), 'locked');
   assert.equal(stages.statusOf(colossus, new Set(['ironclad', 'valkyrie', 'leviathan', 'thunderforge', 'labyrinth'])), 'open');
 });
+
+test('낮은 티어(브론즈~골드) 일반 스테이지는 5점 내기, 보스와 플래티넘 이상은 기본 규칙', async () => {
+  for (const s of stages.STAGES) {
+    const low = ['bronze', 'silver', 'gold'].includes(s.chapter);
+    assert.equal(s.points, low && !s.boss ? 5 : null, s.id);
+  }
+  const t = await boot();
+  try {
+    const A = await t.addUser('에이');
+    const r = await t.call('POST', '/api/stages/pebble/start', { token: A.token });
+    const m = t.app.store.data.matches.find((x) => x.id === r.json.match.id);
+    assert.deepEqual(m.sim.rules, { setPoints: 5 });
+    const top = Math.max(...m.sim.sets[0]);
+    assert.ok(top >= 5 && top <= 12, `5점 내기 최종 점수 ${m.sim.sets[0]}`);
+    const rp = (await t.call('GET', `/api/matches/${m.id}/replay`)).json;
+    assert.equal(rp.events[0].rules.setPoints, 5);
+    // 영상 파일이 없어도 같은 규칙으로 다시 계산된다
+    const fsP = require('node:fs'), pathP = require('node:path');
+    fsP.rmSync(pathP.join(pathP.dirname(t.app.store.file), 'replays', m.id + '.json'));
+    const rp2 = (await t.call('GET', `/api/matches/${m.id}/replay`)).json;
+    assert.deepEqual(rp2.events.at(-1).setScores, rp.events.at(-1).setScores);
+  } finally { await t.close(); }
+});
+
+test('가상 팀 PvP 경기(연습·랭크 상대)는 기본으로 막혀 있다(혼자 하기는 스테이지)', async () => {
+  const t = await boot();
+  try {
+    const A = await t.addUser('에이');
+    const p = await t.call('POST', '/api/practice', { token: A.token, body: { teamId: 'rookie' } });
+    assert.equal(p.status, 410);
+    assert.equal(p.json.code, 'virtual_removed');
+    const r = await t.call('POST', '/api/ranked-bot', { token: A.token, body: { botId: 'pebble' } });
+    assert.equal(r.status, 410);
+    // 깬 스테이지 다시 하기 보상은 첫 클리어의 15%
+    assert.equal(stages.REPLAY.currencyRate, 0.15);
+    assert.equal(stages.getStage('olympus').replayReward.currency, 1450);
+  } finally { await t.close(); }
+});

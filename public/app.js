@@ -29,31 +29,92 @@
     var old = b.textContent; b.disabled = true; b.textContent = label;
     return function () { b.disabled = false; b.textContent = old; };
   }
-  /* ---------- 티어 엠블럼(미니멀 SVG) ----------
-   * 단계마다 실루엣이 달라요: 원 → 육각형 → 방패 → 마름모 → 보석 → 왕관. 브론즈·실버·골드는 갈매기표 1·2·3개. */
-  var TIER_ART = {
-    bronze: ['#E3A170', '#9C5A2C'], silver: ['#D3DBE2', '#7A8794'], gold: ['#FFD866', '#C08A0E'],
-    platinum: ['#7FE8DC', '#12857B'], diamond: ['#9FB2FF', '#3445D6'], master: ['#D9A6FF', '#7A2BC2'], conqueror: ['#FF8A7A', '#A3122A'],
-    champion: ['#2A2F2D', '#0B0E0D']
+  /* ---------- 티어 엠블럼 v2 (12/12 Song 요청 '더 멋있게') ----------
+   * 금속 테두리 + 어두운 안쪽 판 + 위쪽 광택. 단계가 오를수록 실루엣이 커지고 장식이 붙어요:
+   * 브론즈(원)·실버(육각)·골드(방패) 갈매기표 1~3 → 플래티넘(마름모+작은 날개) → 다이아(보석+날개)
+   * → 마스터(별+큰 날개) → 정복자(방패+금관+빛살+날개) / 챔피언(월계관+왕관). */
+  var TIER_ART = { // [밝은 금속, 어두운 금속, 안쪽 판 위, 안쪽 판 아래, 강조]
+    bronze: ['#F2B486', '#8A4A22', '#6B3A1E', '#3A1D0C', '#FFD3AE'],
+    silver: ['#F1F5F8', '#7D8B98', '#4E5A66', '#262E36', '#FFFFFF'],
+    gold: ['#FFE58A', '#B07A08', '#7A520A', '#3D2803', '#FFF4C4'],
+    platinum: ['#B8FFF5', '#16897E', '#0F5C55', '#06302C', '#E9FFFB'],
+    diamond: ['#D3DDFF', '#3647D8', '#24309A', '#10164F', '#F3F6FF'],
+    master: ['#ECCBFF', '#7A2BC2', '#4E1585', '#240840', '#FFF0FF'],
+    conqueror: ['#FFB0A0', '#A3122A', '#6E0A1B', '#33030B', '#FFE08A'],
+    champion: ['#FFE58A', '#B8860B', '#1E2422', '#0A0D0C', '#FFF4C4']
   };
   var tierUid = 0;
-  function tierChev(n) {
-    var ys = n === 1 ? [17] : n === 2 ? [14, 20] : [11, 16.5, 22];
-    return ys.map(function (y) { return '<path d="M10.5 ' + (y + 2.6) + ' L16 ' + (y - 2) + ' L21.5 ' + (y + 2.6) + '" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'; }).join('');
+  function tierChev(n, cx, y0) {
+    var gap = 5.6, ys = [];
+    for (var i = 0; i < n; i++) ys.push(y0 - (n - 1) * gap / 2 + i * gap);
+    return ys.map(function (y) { return '<path d="M' + (cx - 6.2) + ' ' + (y + 2.8) + ' L' + cx + ' ' + (y - 2.4) + ' L' + (cx + 6.2) + ' ' + (y + 2.8) + '" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'; }).join('');
+  }
+  // 날개(왼쪽을 그리고 거울로 오른쪽). size 1 = 작은 날개
+  function tierWings(fill, s) {
+    var L = '<path d="M13 14.5 C9 13.6 5.2 11 3 6.6 C6.6 8.8 9.8 9.4 13.4 9.4 Z M12.6 19.2 C8 18.8 4.2 16.6 1.8 12.6 C5.6 14.4 8.8 15 12.8 14.8 Z M13 24 C8.8 24 5.2 22.4 2.8 19.4 C6.2 20.6 9.2 21 13 20.2 Z" fill="' + fill + '"/>';
+    return '<g transform="translate(20 20) scale(' + s + ') translate(-20 -20)">' + L + '<g transform="matrix(-1 0 0 1 40 0)">' + L + '</g></g>';
   }
   function tierIcon(id, name, cls) {
-    var art = TIER_ART[id] || TIER_ART.bronze, g = 'tg' + (tierUid++), f = 'fill="url(#' + g + ')"', body;
-    if (id === 'silver') body = '<path d="M16 2.5 L27.7 9.25 V22.75 L16 29.5 L4.3 22.75 V9.25 Z" ' + f + ' stroke="' + art[1] + '" stroke-width="1" stroke-linejoin="round"/>' + tierChev(2);
-    else if (id === 'gold') body = '<path d="M16 2.5 L27.5 6.5 V15 C27.5 22 22.5 27 16 29.8 C9.5 27 4.5 22 4.5 15 V6.5 Z" ' + f + '/>' + tierChev(3);
-    else if (id === 'platinum') body = '<path d="M16 1.8 L30.2 16 L16 30.2 L1.8 16 Z" ' + f + '/><path d="M16 8.5 L23.5 16 L16 23.5 L8.5 16 Z" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/><circle cx="16" cy="16" r="2.2" fill="#fff"/>';
-    else if (id === 'diamond') body = '<path d="M9 4.5 H23 L30 12.5 L16 29.5 L2 12.5 Z" ' + f + '/><path d="M2.6 12.5 H29.4 M9 4.5 L12.2 12.5 L16 28.5 L19.8 12.5 L23 4.5 M12.2 12.5 L16 4.8 L19.8 12.5" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1.3" stroke-linejoin="round"/>';
-    // 마스터: 여섯 갈래 별 + 가운데 보석 / 정복자: 뾰족한 방패에 금관 (12/12)
-    else if (id === 'master') body = '<path d="M16 1.5 L19.6 9.8 L28.6 8.7 L23.2 16 L28.6 23.3 L19.6 22.2 L16 30.5 L12.4 22.2 L3.4 23.3 L8.8 16 L3.4 8.7 L12.4 9.8 Z" ' + f + ' stroke="' + art[1] + '" stroke-width=".8" stroke-linejoin="round"/><path d="M16 10.5 L20.5 16 L16 21.5 L11.5 16 Z" fill="#fff"/>';
-    else if (id === 'conqueror') body = '<path d="M16 2 L29.5 7.5 L27 21 L16 30.5 L5 21 L2.5 7.5 Z" ' + f + '/><path d="M16 4.6 L26.8 9 L24.7 19.8 L16 27.4 L7.3 19.8 L5.2 9 Z" fill="none" stroke="#FFD866" stroke-opacity=".75" stroke-width="1"/><path d="M9.8 19.5 L10.4 11.8 L13.5 14.6 L16 9.6 L18.5 14.6 L21.6 11.8 L22.2 19.5 Z" fill="#FFD866" stroke="#FFD866" stroke-width=".8" stroke-linejoin="round"/><rect x="9.8" y="20.6" width="12.4" height="2" rx="1" fill="#FFD866"/>';
-    else if (id === 'champion') body = '<circle cx="16" cy="16" r="14" ' + f + '/><circle cx="16" cy="16" r="13" fill="none" stroke="#E8B931" stroke-width="1.2"/><path d="M8.5 21 L9.3 11.5 L13 14.8 L16 9 L19 14.8 L22.7 11.5 L23.5 21 Z" fill="#E8B931" stroke="#E8B931" stroke-width="1" stroke-linejoin="round"/><rect x="8.5" y="22.3" width="15" height="2.2" rx="1.1" fill="#E8B931"/>';
-    else body = '<circle cx="16" cy="16" r="13" ' + f + '/>' + tierChev(1);
-    return '<svg class="temb' + (cls ? ' ' + cls : '') + '" viewBox="0 0 32 32" role="img" aria-label="' + esc(name || id) + '"><title>' + esc(name || id) + '</title>' +
-      '<defs><linearGradient id="' + g + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + art[0] + '"/><stop offset="1" stop-color="' + art[1] + '"/></linearGradient></defs>' + body + '</svg>';
+    var a = TIER_ART[id] || TIER_ART.bronze, u = 'tg' + (tierUid++);
+    var M = 'url(#' + u + 'm)', F = 'url(#' + u + 'f)', G = 'url(#' + u + 'g)';
+    var defs = '<linearGradient id="' + u + 'm" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="' + a[0] + '"/><stop offset=".55" stop-color="' + a[1] + '"/><stop offset="1" stop-color="' + a[0] + '" stop-opacity=".9"/></linearGradient>' +
+      '<linearGradient id="' + u + 'f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + a[2] + '"/><stop offset="1" stop-color="' + a[3] + '"/></linearGradient>' +
+      '<linearGradient id="' + u + 'g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>';
+    var rim = ' stroke="' + a[3] + '" stroke-width="1" stroke-linejoin="round"';
+    var body = '';
+    if (id === 'silver') {
+      body = '<path d="M20 2.6 L35 11.3 V28.7 L20 37.4 L5 28.7 V11.3 Z" fill="' + M + '"' + rim + '/>' +
+        '<path d="M20 7.4 L30.9 13.7 V26.3 L20 32.6 L9.1 26.3 V13.7 Z" fill="' + F + '"/>' + tierChev(2, 20, 20.5) +
+        '<path d="M20 7.4 L30.9 13.7 V18 C25 15.8 15 15.8 9.1 18 V13.7 Z" fill="' + G + '"/>';
+    } else if (id === 'gold') {
+      body = '<path d="M20 2.2 L34.5 7.4 V19 C34.5 28 28.4 33.8 20 37.8 C11.6 33.8 5.5 28 5.5 19 V7.4 Z" fill="' + M + '"' + rim + '/>' +
+        '<path d="M20 6.4 L30.6 10.2 V19 C30.6 25.8 26 30.4 20 33.4 C14 30.4 9.4 25.8 9.4 19 V10.2 Z" fill="' + F + '"/>' + tierChev(3, 20, 20) +
+        '<path d="M20 6.4 L30.6 10.2 V16 C24 13.6 16 13.6 9.4 16 V10.2 Z" fill="' + G + '"/>' +
+        '<path d="M20 0.6 L21.2 3 L23.8 3.3 L21.9 5 L22.4 7.6 L20 6.4 L17.6 7.6 L18.1 5 L16.2 3.3 L18.8 3 Z" fill="' + a[4] + '" stroke="' + a[1] + '" stroke-width=".5"/>';
+    } else if (id === 'platinum') {
+      body = tierWings(M, 0.92) +
+        '<path d="M20 2.4 L33.2 20 L20 37.6 L6.8 20 Z" fill="' + M + '"' + rim + '/>' +
+        '<path d="M20 7.6 L29 20 L20 32.4 L11 20 Z" fill="' + F + '"/>' +
+        '<path d="M20 12.6 L24.6 20 L20 27.4 L15.4 20 Z" fill="' + a[4] + '"/><path d="M20 12.6 L24.6 20 H15.4 Z" fill="#fff" opacity=".7"/>' +
+        '<path d="M20 7.6 L29 20 C25 17.6 15 17.6 11 20 Z" fill="' + G + '"/>';
+    } else if (id === 'diamond') {
+      body = tierWings(M, 1.05) +
+        '<path d="M11.6 5.5 H28.4 L35.4 14.5 L20 36.5 L4.6 14.5 Z" fill="' + M + '"' + rim + '/>' +
+        '<path d="M13.2 8.8 H26.8 L31.2 14.6 L20 31 L8.8 14.6 Z" fill="' + F + '"/>' +
+        '<path d="M8.8 14.6 H31.2 M13.2 8.8 L16.4 14.6 L20 31 L23.6 14.6 L26.8 8.8 M16.4 14.6 L20 8.9 L23.6 14.6" fill="none" stroke="' + a[4] + '" stroke-opacity=".85" stroke-width="1.1" stroke-linejoin="round"/>' +
+        '<path d="M13.2 8.8 H26.8 L31.2 14.6 H8.8 Z" fill="' + G + '"/>';
+    } else if (id === 'master') {
+      body = tierWings(M, 1.18) +
+        '<path d="M20 1.2 L24 10.4 L34 9.2 L28 17.4 L34 25.6 L24 24.4 L20 33.6 L16 24.4 L6 25.6 L12 17.4 L6 9.2 L16 10.4 Z" fill="' + M + '"' + rim + ' transform="translate(0 2)"/>' +
+        '<path d="M20 11.4 L26.2 15 V22.2 L20 25.8 L13.8 22.2 V15 Z" fill="' + F + '" transform="translate(0 2)"/>' +
+        '<path d="M20 13.8 L23.6 19.4 L20 25 L16.4 19.4 Z" fill="' + a[4] + '"/><path d="M20 13.8 L23.6 19.4 H16.4 Z" fill="#fff" opacity=".75"/>' +
+        '<circle cx="20" cy="19.4" r="7" fill="' + a[0] + '" opacity=".18"/>' +
+        '<path d="M20 3.2 L24 12.4 L34 11.2 L31 15.3 C25 13 15 13 9 15.3 L6 11.2 L16 12.4 Z" fill="' + G + '"/>';
+    } else if (id === 'conqueror') {
+      var rays = '';
+      for (var r = -3; r <= 3; r++) rays += '<path d="M20 21 L18.9 2.5 L21.1 2.5 Z" fill="' + a[4] + '" opacity=".6" transform="rotate(' + (r * 26) + ' 20 21)"/>';
+      body = rays + tierWings(M, 1.22) +
+        '<path d="M20 9 L31.5 13 V21.6 C31.5 28.6 26.6 33.4 20 37.6 C13.4 33.4 8.5 28.6 8.5 21.6 V13 Z" fill="' + M + '"' + rim + '/>' +
+        '<path d="M20 12.4 L28.2 15.2 V21.6 C28.2 26.8 24.8 30.6 20 33.6 C15.2 30.6 11.8 26.8 11.8 21.6 V15.2 Z" fill="' + F + '"/>' +
+        '<path d="M20 16.2 L21.6 20.2 L25.8 20.4 L22.5 23 L23.7 27.2 L20 24.8 L16.3 27.2 L17.5 23 L14.2 20.4 L18.4 20.2 Z" fill="' + a[4] + '"/>' +
+        '<path d="M12.2 9.6 L13 2.6 L16.4 5.6 L20 0.6 L23.6 5.6 L27 2.6 L27.8 9.6 Z" fill="' + a[4] + '" stroke="#8A5A00" stroke-width=".6" stroke-linejoin="round"/>' +
+        '<circle cx="20" cy="6.4" r="1.2" fill="#D3263F"/>' +
+        '<path d="M20 12.4 L28.2 15.2 V19 C23 17.2 17 17.2 11.8 19 V15.2 Z" fill="' + G + '"/>';
+    } else if (id === 'champion') {
+      var leaves = '';
+      for (var k = 0; k < 6; k++) { // 왼쪽 월계수 잎(아래 → 왼쪽 위), 오른쪽은 거울
+        var ang = 112 + k * 24, rad = ang * Math.PI / 180, x = 20 + 15.2 * Math.cos(rad), y = 21 + 15.2 * Math.sin(rad);
+        leaves += '<ellipse cx="' + x.toFixed(2) + '" cy="' + y.toFixed(2) + '" rx="1.7" ry="3.6" fill="' + M + '" stroke="' + a[1] + '" stroke-width=".4" transform="rotate(' + (ang + 20) + ' ' + x.toFixed(2) + ' ' + y.toFixed(2) + ')"/>';
+      }
+      body = leaves + '<g transform="matrix(-1 0 0 1 40 0)">' + leaves + '</g>' +
+        '<circle cx="20" cy="21" r="11.5" fill="' + F + '" stroke="' + a[0] + '" stroke-width="1.6"/>' +
+        '<path d="M13.4 25.2 L14 16.4 L17.2 19.4 L20 14 L22.8 19.4 L26 16.4 L26.6 25.2 Z" fill="' + a[0] + '" stroke="' + a[1] + '" stroke-width=".6" stroke-linejoin="round"/><rect x="13.4" y="26.2" width="13.2" height="2" rx="1" fill="' + a[0] + '"/>' +
+        '<path d="M20 9.5 A11.5 11.5 0 0 1 31 17 C25 14.8 15 14.8 9 17 A11.5 11.5 0 0 1 20 9.5 Z" fill="' + G + '"/>';
+    } else { // bronze
+      body = '<circle cx="20" cy="20" r="16" fill="' + M + '"' + rim + '/><circle cx="20" cy="20" r="11.8" fill="' + F + '"/>' + tierChev(1, 20, 20.5) +
+        '<path d="M8.2 18 A11.8 11.8 0 0 1 31.8 18 C25 15.6 15 15.6 8.2 18 Z" fill="' + G + '"/>';
+    }
+    return '<svg class="temb' + (cls ? ' ' + cls : '') + '" viewBox="0 0 40 40" role="img" aria-label="' + esc(name || id) + '"><title>' + esc(name || id) + '</title><defs>' + defs + '</defs>' + body + '</svg>';
   }
   function tierBadge(t) { return '<span class="tier t-' + esc(t.id) + '">' + tierIcon(t.id, t.name) + esc(t.name) + '</span>'; }
   // 점수 기준 다음 티어(챔피언 제외)와 진행률
@@ -255,14 +316,12 @@
     if (parseHash().id) state.matchMode = 'friend';
     var opts = others.map(function (r) { return '<option value="' + esc(r.playerId) + '"' + (r.playerId === want ? ' selected' : '') + '>' + esc(r.name) + ' · ' + r.rating + '점' + (r.ovr != null ? ' · 팀 종합 ' + r.ovr : '') + (!noPin && autoIds[r.playerId] ? ' · 자동 수락' : '') + '</option>'; }).join('');
     // 지금 해야 할 일(신청 받음·시작·방금 끝난 경기)을 위에, 새 경기 고르기는 아래 탭으로 나눠요.
-    var modes = [['friend', '친구'], ['rbot', '랭크 상대'], ['practice', '연습']];
+    // (12/12 Song 요청: PvP 탭에서 가상 팀 경기(랭크 상대·연습)를 없앴어요. 혼자 하기는 스테이지 탭에서.)
+    state.matchMode = 'friend';
     view.innerHTML =
       '<section class="card me-card" id="me-card"></section>' +
       '<div id="open-area"></div>' +
-      '<div class="seg" role="group" aria-label="상대 고르기">' + modes.map(function (m) {
-        return '<button type="button" data-act="match-mode" data-mode="' + m[0] + '">' + m[1] + '</button>';
-      }).join('') + '</div>' +
-      '<section class="card" data-panel="friend">' +
+      '<section class="card" data-panel="friend"><h2>PvP 경기 신청</h2>' +
       (others.length
         ? '<label class="field"><span>상대 선수</span><select id="opp">' + opts + '</select></label>' +
           (noPin
@@ -271,15 +330,10 @@
             : '<button type="button" class="btn primary" data-act="create">신청하고 PIN 만들기</button>' +
               '<p class="hint">PIN을 상대에게 알려 주세요. "자동 수락" 상대는 바로 시작할 수 있어요.</p>')
         : '<p class="muted">신청할 수 있는 다른 선수가 아직 없어요.</p>') +
-      '</section><section class="card" data-panel="rbot"><p class="hint">이기면 내 점수와 재화가 올라요. 티어 차이가 크면 적게 올라요.</p>' +
-      '<input type="search" id="rbot-q" placeholder="팀 이름·특성 검색" aria-label="랭크 상대 검색" value="' + esc(state.rbotQ) + '">' +
-      '<div id="rbot-list" class="practice-list"><p class="muted">불러오는 중…</p></div></section>' +
-      '<section class="card" data-panel="practice"><p class="hint">점수와 재화는 그대로, 경험치와 노력(절반)만 받아요.</p><div id="practice-list" class="practice-list"><p class="muted">불러오는 중…</p></div></section>';
+      '</section><section class="card stg-promo"><p><strong>혼자 하고 싶다면 스테이지</strong></p><p class="muted">가상 팀과의 경기는 스테이지 탭으로 옮겼어요. 깬 스테이지를 다시 하면 재화를 모을 수 있어요.</p><a class="btn" href="#stage">스테이지로 가기</a></section>';
     state.openSig = '';
     showMatchMode();
     updateMatchParts();
-    loadPractice();
-    loadRbots();
   }
   // 친구 · 랭크 상대 · 연습 중 고른 것만 보여 줘요(선택은 기억해 둬요).
   function showMatchMode() {
@@ -412,7 +466,7 @@
     var head = '<div class="stg-top"><span class="stg-no">' + s.no + '</span>' + tag +
       (s.status === 'cleared' ? '<span class="stg-st ok">✓ 클리어</span>' : s.status === 'locked' ? '<span class="stg-st">🔒</span>' : mineActive ? '<span class="stg-st live">진행 중</span>' : '<span class="stg-st new">도전 가능</span>') + '</div>';
     var name = '<div class="stg-name"><strong>' + esc(t.name) + '</strong> ' + gradeBadge(t.grade) + '</div>' +
-      '<div class="muted stg-meta">Lv ' + t.level + ' · 종합 ' + t.ovr.team + (t.themeName ? ' · <b>' + esc(t.themeName) + '</b>' : '') + (t.boost ? ' · <span class="stg-boost">강화 +' + t.boost + '</span>' : '') + '</div>';
+      '<div class="muted stg-meta">Lv ' + t.level + ' · 종합 ' + t.ovr.team + (t.themeName ? ' · <b>' + esc(t.themeName) + '</b>' : '') + (t.boost ? ' · <span class="stg-boost">강화 +' + t.boost + '</span>' : '') + (s.points ? ' · <span class="stg-pts">' + s.points + '점 내기</span>' : '') + '</div>';
     if (s.status === 'locked') {
       return '<article class="stg-card locked">' + head + name + '<p class="stg-lock">' + stageLockText(s) + '</p>' +
         '<p class="stg-rw">첫 클리어 <b class="money">+' + num(s.reward.currency) + '</b> · 노력 <b class="eff">+' + num(s.reward.effort) + '</b></p></article>';
@@ -441,7 +495,7 @@
       (p.active
         ? '<div class="stg-active"><span><span class="live-dot"></span>진행 중 · <strong>' + esc(p.active.stageName || p.active.otherName) + '</strong></span><a class="btn primary small" href="#watch=' + encodeURIComponent(p.active.id) + '">경기 보기</a></div>' +
           '<p class="hint">스테이지는 한 번에 하나만 진행할 수 있어요. 이 경기가 끝나면 다음 도전이 열려요.</p>'
-        : '<p class="hint">스테이지는 한 번에 하나씩 도전해요. 처음 이기면 큰 보상, 이미 깬 곳은 작은 보상을 받아요. 점수(ELO)는 바뀌지 않아요.</p>') +
+        : '<p class="hint">스테이지는 한 번에 하나씩 도전해요. 처음 이기면 큰 보상, 깬 스테이지를 다시 이기면 그 보상의 ' + Math.round(((p.replay && p.replay.currencyRate) || 0) * 100) + '%를 또 받아요. 점수(ELO)는 바뀌지 않아요.</p>') +
       '</section>';
     var body = p.chapters.map(function (ch) {
       var open = openNow[ch.id] != null ? openNow[ch.id] : ch.id === cur;
@@ -1605,12 +1659,11 @@ function loadTraits() {
         '<div class="acts">' +
         // 내가 뛴 경기면 같은 상대에게 바로 다시 신청할 수 있어요.
         (M.stage ? (mine ? (lost ? '<button type="button" class="btn primary" data-act="stage" data-id="' + esc(M.stage) + '">다시 도전</button>' : '') + '<a class="btn' + (lost ? '' : ' primary') + '" href="#stage">스테이지로</a>' : '') :
-        M.rbot ? (mine ? '<button type="button" class="btn primary" data-act="rbot" data-id="' + esc(M.rbot) + '">같은 상대와 다시</button>' : '') :
-        M.practice ? (mine ? '<button type="button" class="btn primary" data-act="practice" data-id="' + esc(M.practice) + '">같은 연습 상대와 다시</button>' : '') :
+        (M.rbot || M.practice) ? (mine ? '<a class="btn primary" href="#stage">스테이지로</a>' : '') : // 가상 팀 경기는 없어졌어요(예전 기록만)
           state.me && (state.me.id === M.aId || state.me.id === M.bId) ? '<a class="btn primary" href="#match=' + encodeURIComponent(state.me.id === M.aId ? M.bId : M.aId) + '">같은 상대와 다시 경기</a>' : '') +
         '<a class="btn" href="#match">경기 화면으로</a><a class="btn" href="#ranking">순위 보기</a></div>';
       // 랭크 상대를 이겼으면 사다리에서 바로 위 팀에게 이어서 도전할 수 있어요.
-      if (M.rbot && mine && !lost) offerNextBot(box);
+      // (예전) 랭크 상대 다음 팀 제안은 가상 팀 경기를 없애면서 뺐어요.
       // 끝까지 보고 있었다면 결과가 화면에 들어오게 살짝 내려 줘요(직접 스크롤했으면 그대로).
       if (w.natural && !fsElement()) {
         var y0 = window.scrollY;

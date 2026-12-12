@@ -68,6 +68,9 @@ function createApp(opts = {}) {
   // 경기 PIN 생략: 켜면 신청하는 즉시 상대가 입장한 것으로 처리해서 PIN 없이 바로 경기를 시작할 수 있어요.
   // 실제 서버(node src/server.js)는 기본으로 켜요(MATCH_PIN=1 환경 변수로 예전처럼 PIN 입장). 테스트용 createApp 기본값은 꺼져 있어요.
   const noMatchPin = !!opts.noMatchPin;
+  // 가상 팀 PvP 경기(연습 상대·랭크 가상 상대): 12/12 Song 요청으로 없앴어요(혼자 하기는 스테이지). 테스트만 켜서 써요.
+  const allowVirtualPvp = !!opts.allowVirtualPvp;
+  const virtualOff = () => { throw new HttpError(410, '가상 팀 경기는 없어졌어요. 스테이지 탭에서 도전하세요.', 'virtual_removed'); };
   const allowManual = !!opts.allowManual; // 예전 방식(사람이 직접 승패 입력)을 서버에서 허용할지. 화면에는 나오지 않아요.
   const db = store.data;
   const replayDir = path.resolve(opts.replayDir || path.join(path.dirname(store.file), 'replays'));
@@ -804,6 +807,7 @@ function createApp(opts = {}) {
   });
   route('POST', '/api/practice', ({ req, body }) => {
     const me = requirePlayer(req);
+    if (!allowVirtualPvp) virtualOff();
     const team = practiceLib.getTeam(String(body.teamId == null ? '' : body.teamId));
     if (!team) throw new HttpError(404, '연습 상대를 찾을 수 없어요.', 'no_practice_team');
     const open = db.matches.filter(isOpen);
@@ -836,6 +840,7 @@ function createApp(opts = {}) {
   });
   route('POST', '/api/ranked-bot', ({ req, body }) => {
     const me = requirePlayer(req);
+    if (!allowVirtualPvp) virtualOff();
     const team = botsLib.getBot(String(body.botId == null ? '' : body.botId));
     if (!team) throw new HttpError(404, '랭크 가상 상대를 찾을 수 없어요.', 'no_ranked_bot');
     const open = db.matches.filter(isOpen);
@@ -970,7 +975,9 @@ function createApp(opts = {}) {
     const tactics = [tacticOfUser(m.a), tacticOfUser(m.b)];
     const traits = [traitsOfUser(m.a), traitsOfUser(m.b)];
     const styles = [styleOfUser(m.a), styleOfUser(m.b)];
-    const res = volley.simulateMatch({ seed, rosters, tactics, traits, styles });
+    // 스테이지 짧은 경기(낮은 티어 5점 내기 등): 규칙 덮어쓰기를 m.sim.rules와 영상 파일에 함께 저장해 다시 계산할 때도 같게 해요.
+    const rules = m.stage ? stagesLib.rulesOf(stagesLib.getStage(m.stage)) : null;
+    const res = volley.simulateMatch({ seed, rosters, tactics, traits, styles, cfg: rules ? { rules } : undefined });
     const startAt = now() + cfg.SIM_START_DELAY_MS;
     // 경기 보상 계산에 쓸 스냅샷: 시작 시점의 ELO와 출전 선수 ID(결과가 끝난 뒤 ELO/소유권이 바뀌어도 영향받지 않게).
     const lg = computeNow();
@@ -985,9 +992,10 @@ function createApp(opts = {}) {
     const usage = { a: {}, b: {} };
     for (const pos of athletesLib.POSITIONS) { usage.a[pos] = usageByTeam['0' + pos] || athletesLib.emptyUsage(); usage.b[pos] = usageByTeam['1' + pos] || athletesLib.emptyUsage(); }
     m.sim = { seed, usage, version: res.version, rosters, startAt, durationMs: res.durationMs, endsAt: startAt + res.durationMs, sets: res.sets.map((s) => s.score), eloSnapshot, lineup, athletesInfo, contrib: res.contrib, tactics, traits, styles, mvp: res.mvp, highlights: res.highlights };
+    if (rules) m.sim.rules = rules;
     m.winnerId = res.winner === 0 ? m.a : m.b;
     fs.mkdirSync(replayDir, { recursive: true });
-    fs.writeFileSync(path.join(replayDir, m.id + '.json'), JSON.stringify({ matchId: m.id, seed, version: res.version, rosters, tactics, traits, styles, durationMs: res.durationMs, events: res.events }));
+    fs.writeFileSync(path.join(replayDir, m.id + '.json'), JSON.stringify({ matchId: m.id, seed, version: res.version, rosters, tactics, traits, styles, rules: rules || undefined, durationMs: res.durationMs, events: res.events }));
   }
 
   // 경기 영상(이벤트 목록). 누구나 볼 수 있어요. 클라이언트는 serverNow로 시계를 맞춰 같은 장면을 재생합니다.
@@ -998,7 +1006,7 @@ function createApp(opts = {}) {
     let file = null;
     try { file = JSON.parse(fs.readFileSync(path.join(replayDir, m.id + '.json'), 'utf8')); } catch (e) { /* 아래에서 다시 계산 */ }
     if (file && Array.isArray(file.events)) events = file.events;
-    else events = volley.simulateMatch({ seed: m.sim.seed, rosters: m.sim.rosters, tactics: m.sim.tactics, traits: m.sim.traits, styles: m.sim.styles }).events; // 파일이 없으면 시드로 똑같이 복원
+    else events = volley.simulateMatch({ seed: m.sim.seed, rosters: m.sim.rosters, tactics: m.sim.tactics, traits: m.sim.traits, styles: m.sim.styles, cfg: m.sim.rules ? { rules: m.sim.rules } : undefined }).events; // 파일이 없으면 시드로 똑같이 복원
     const finished = now() >= m.sim.endsAt;
     return {
       serverNow: now(),

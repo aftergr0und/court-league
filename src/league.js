@@ -104,7 +104,31 @@ function computeLeague({ players, matches, now }, cfg = defaults) {
   const ratingOfSide = (id) => (stats.has(id) ? stats.get(id).rating : bots.ratingOf(id));
 
   let leader = null; // { id, since }: 지금의 1위와, 그 자리를 연속으로 지킨 시작 시각
+  // 점수 일괄 조정(cfg.RATING_ADJUSTMENTS, 예: 12/12 실버 이상 -200): 그 시각이 지나는 순간, 그때 점수가 minRating 이상인 선수에게 delta를 더해요.
+  // 점수는 매번 경기 기록으로 다시 계산하므로 저장 데이터는 바꾸지 않고, 경기 순서 사이에 끼워 넣어 적용합니다.
+  const adjustments = (cfg.RATING_ADJUSTMENTS || []).slice().sort((x, y) => x.at - y.at);
+  const adjustLog = []; // { id, playerId, at, delta, before, after }
+  let adjIdx = 0;
+  const applyAdjustmentsUntil = (t) => {
+    while (adjIdx < adjustments.length && adjustments[adjIdx].at <= t) {
+      const adj = adjustments[adjIdx++];
+      let changed = false;
+      for (const st of stats.values()) {
+        if (st.rating < adj.minRating) continue;
+        const before = st.rating;
+        st.rating = Math.max(adj.floor != null ? adj.floor : 0, st.rating + adj.delta);
+        adjustLog.push({ id: adj.id, playerId: st.id, at: adj.at, delta: st.rating - before, before, after: st.rating });
+        changed = true;
+      }
+      if (changed) {
+        const top = pickTop(stats, playerById, leader && leader.id);
+        if (!top) leader = null;
+        else if (!leader || leader.id !== top.id) leader = { id: top.id, since: adj.at };
+      }
+    }
+  };
   for (const m of done) {
+    applyAdjustmentsUntil(m.finishedAt - 1);
     const loserId = m.winnerId === m.a ? m.b : m.a;
     const W = stats.get(m.winnerId); // 가상 상대면 undefined
     const L = stats.get(loserId);
@@ -121,6 +145,7 @@ function computeLeague({ players, matches, now }, cfg = defaults) {
     if (!top) leader = null;
     else if (!leader || leader.id !== top.id) leader = { id: top.id, since: m.finishedAt };
   }
+  applyAdjustmentsUntil(now);
 
   const heldMs = leader ? Math.max(0, now - leader.since) : 0;
   const isChampion = !!leader && heldMs >= cfg.CHAMPION.holdMs;
@@ -158,7 +183,7 @@ function computeLeague({ players, matches, now }, cfg = defaults) {
       a.name.localeCompare(b.name, 'ko'));
   ranking.forEach((r, i) => { if (r.games > 0) r.rank = i + 1; });
 
-  return { stats, perMatch, ranking, leader, champion, leaderProgress, cfg };
+  return { stats, perMatch, ranking, leader, champion, leaderProgress, adjustLog, cfg };
 }
 
 function playerProfile(league, players, matches, playerId) {
@@ -223,7 +248,11 @@ function playerProfile(league, players, matches, playerId) {
     nextTier: nextTierOf(s.rating, cfg.TIERS, cfg.TIER_DIVISIONS),
     isChampion,
     streak,
-    history: [{ at: p.createdAt || 0, rating: cfg.START_RATING }].concat(games.map((g) => ({ at: g.at, rating: g.ratingAfter }))),
+    history: [{ at: p.createdAt || 0, rating: cfg.START_RATING }]
+      .concat(games.map((g) => ({ at: g.at, rating: g.ratingAfter })))
+      .concat((league.adjustLog || []).filter((x) => x.playerId === playerId).map((x) => ({ at: x.at, rating: x.after, adjust: x.delta })))
+      .sort((x, y) => x.at - y.at),
+    adjustments: (league.adjustLog || []).filter((x) => x.playerId === playerId).map((x) => ({ at: x.at, delta: x.delta, before: x.before, after: x.after })),
     matches: games.slice().reverse(),
     h2h,
   };
