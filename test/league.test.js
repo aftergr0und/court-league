@@ -197,3 +197,27 @@ test('점수 일괄 조정: 조정 시각에 기준 점수 이상인 선수만 d
   const prof = playerProfile(lg, players, matches, 'a');
   assert.deepEqual(prof.history.map((h) => h.rating), [cfg.START_RATING, cfg.START_RATING + d1, cfg.START_RATING + d1 - 200, rowOf(lg, 'a').rating]);
 });
+
+test('낮은 티어 상승 보정: 플래티넘 미만은 이길 때 더 많이 오르고, 보정 시작 전 경기는 그대로', () => {
+  const B = cfg.LOW_TIER_BOOST;
+  assert.ok(B && B.gainMul > B.lossMul, '상승 배율이 하락 배율보다 크다');
+  const c = Object.assign({}, cfg, { RATING_ADJUSTMENTS: [], LOW_TIER_BOOST: Object.assign({}, B, { since: T0 + 10 }) });
+  const players = [P('a', '가'), P('b', '나'), P('x', '플래'), P('y', '상대')];
+  const base = cfg.K_FACTOR / 2;
+  const before = computeLeague({ players, matches: [M('m0', 'a', 'b', 'a', T0)], now: T0 + 1 }, c);
+  assert.equal(before.perMatch.get('m0').delta, base, '보정 전 경기는 같은 점수');
+  assert.equal(before.perMatch.get('m0').loss, base);
+  const lg = computeLeague({ players, matches: [M('m1', 'a', 'b', 'a', T0 + 20)], now: T0 + 30 }, c);
+  const pm = lg.perMatch.get('m1');
+  assert.equal(pm.delta, Math.round(base * B.gainMul));
+  assert.equal(pm.loss, Math.round(base * B.lossMul));
+  assert.equal(rowOf(lg, 'a').rating, cfg.START_RATING + pm.delta);
+  assert.equal(rowOf(lg, 'b').rating, cfg.START_RATING - pm.loss);
+  const prof = playerProfile(lg, players, [M('m1', 'a', 'b', 'a', T0 + 20)], 'b');
+  assert.equal(prof.matches[0].delta, -pm.loss);
+  assert.equal(prof.matches[0].ratingAfter, cfg.START_RATING - pm.loss);
+  // 플래티넘 이상은 보정 없음
+  const hi = Object.assign({}, c, { START_RATING: B.below });
+  const lg2 = computeLeague({ players, matches: [M('m2', 'x', 'y', 'x', T0 + 20)], now: T0 + 30 }, hi);
+  assert.equal(lg2.perMatch.get('m2').delta, lg2.perMatch.get('m2').loss);
+});

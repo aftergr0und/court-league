@@ -136,10 +136,15 @@ function computeLeague({ players, matches, now }, cfg = defaults) {
     const loserBefore = ratingOfSide(loserId);
     const gap = isTierGap(winnerBefore, loserBefore, cfg);
     const k = gap ? cfg.K_FACTOR * (cfg.TIER_GAP || defaults.TIER_GAP).eloMul : cfg.K_FACTOR;
-    const delta = eloDelta(winnerBefore, loserBefore, k);
+    const base = eloDelta(winnerBefore, loserBefore, k);
+    // 낮은 티어 상승 보정: 선수마다 자기 경기 전 점수로 따로 판단해요(가상 상대 점수는 고정이라 상관없음).
+    const boost = cfg.LOW_TIER_BOOST;
+    const boosted = (before) => boost && m.finishedAt >= (boost.since || 0) && before < boost.below;
+    const delta = W && boosted(winnerBefore) ? Math.max(1, Math.round(base * boost.gainMul)) : base; // 이긴 쪽이 얻는 점수
+    const loss = L && boosted(loserBefore) ? Math.max(1, Math.round(base * boost.lossMul)) : base; // 진 쪽이 잃는 점수
     if (W) { W.rating += delta; W.w += 1; }
-    if (L) { L.rating -= delta; L.l += 1; }
-    perMatch.set(m.id, { winnerId: m.winnerId, loserId, delta, winnerBefore, loserBefore, at: m.finishedAt, gap, bot: !(W && L) });
+    if (L) { L.rating -= loss; L.l += 1; }
+    perMatch.set(m.id, { winnerId: m.winnerId, loserId, delta, loss, winnerBefore, loserBefore, at: m.finishedAt, gap, bot: !(W && L) });
 
     const top = pickTop(stats, playerById, leader && leader.id);
     if (!top) leader = null;
@@ -210,8 +215,8 @@ function playerProfile(league, players, matches, playerId) {
       opponentName: opp ? opp.name : bot ? bot.name : '(알 수 없음)',
       bot: !!bot,
       won,
-      delta: won ? pm.delta : -pm.delta,
-      ratingAfter: won ? pm.winnerBefore + pm.delta : pm.loserBefore - pm.delta,
+      delta: won ? pm.delta : -pm.loss,
+      ratingAfter: won ? pm.winnerBefore + pm.delta : pm.loserBefore - pm.loss,
     };
   });
 

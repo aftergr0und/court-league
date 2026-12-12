@@ -407,7 +407,7 @@ function createApp(opts = {}) {
 
   function doneView(lg, m) {
     const pm = lg.perMatch.get(m.id);
-    return { id: m.id, at: m.finishedAt, winnerId: pm.winnerId, winnerName: nameOf(pm.winnerId), loserId: pm.loserId, loserName: nameOf(pm.loserId), delta: pm.delta };
+    return { id: m.id, at: m.finishedAt, winnerId: pm.winnerId, winnerName: nameOf(pm.winnerId), loserId: pm.loserId, loserName: nameOf(pm.loserId), delta: pm.delta, loss: pm.loss };
   }
   function recentDone(lg, limit) {
     return db.matches
@@ -575,8 +575,8 @@ function createApp(opts = {}) {
       lastResult = {
         matchId: last.id, at: last.finishedAt, won,
         opponentName: nameOf(last.a === me.id ? last.b : last.a),
-        delta: won ? pm.delta : -pm.delta,
-        ratingAfter: won ? pm.winnerBefore + pm.delta : pm.loserBefore - pm.delta,
+        delta: won ? pm.delta : -pm.loss,
+        ratingAfter: won ? pm.winnerBefore + pm.delta : pm.loserBefore - pm.loss,
       };
     }
     const myAthletes = (me.ownedAthleteIds || []).map(findAthlete).filter(Boolean).map(athleteView);
@@ -970,8 +970,8 @@ function createApp(opts = {}) {
     const pm = lg.perMatch.get(m.id);
     const won = pm.winnerId === me.id;
     return {
-      matchId: m.id, winnerId: pm.winnerId, delta: pm.delta,
-      you: { won, delta: won ? pm.delta : -pm.delta, rating: won ? pm.winnerBefore + pm.delta : pm.loserBefore - pm.delta },
+      matchId: m.id, winnerId: pm.winnerId, delta: pm.delta, loss: pm.loss,
+      you: { won, delta: won ? pm.delta : -pm.loss, rating: won ? pm.winnerBefore + pm.delta : pm.loserBefore - pm.loss },
     };
   });
 
@@ -1086,7 +1086,7 @@ function createApp(opts = {}) {
       })
       .sort((x, y) => athletesLib.POSITIONS.indexOf(x.pos) - athletesLib.POSITIONS.indexOf(y.pos));
     let elo = null;
-    if (pm) elo = { delta: won ? pm.delta : -pm.delta, ratingAfter: won ? pm.winnerBefore + pm.delta : pm.loserBefore - pm.delta };
+    if (pm) elo = { delta: won ? pm.delta : -pm.loss, ratingAfter: won ? pm.winnerBefore + pm.delta : pm.loserBefore - pm.loss };
     // 경기 MVP(있으면): 선수 이름은 출전 스냅샷에서 찾아요. mine = 내 팀 선수인지
     let mvp = null;
     if (m.sim.mvp) {

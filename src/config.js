@@ -30,6 +30,9 @@ module.exports = {
   RATING_ADJUSTMENTS: [
     { id: 'deflate-2026-12-12', at: Date.UTC(2026, 11, 12, 14, 0, 0), minRating: 650, delta: -200 },
   ],
+  // 낮은 티어 상승 보정(12/13 Song 요청): 경기 전 점수가 below(플래티넘) 미만인 선수는 이길 때 gainMul배, 질 때 lossMul배로 바뀌어요.
+  // 유저가 적어도 위로 올라갈 수 있게 상승폭을 하락폭보다 크게 합니다. since 이후에 끝난 경기에만 적용돼요(지난 경기 점수는 그대로).
+  LOW_TIER_BOOST: { below: 950, gainMul: 1.5, lossMul: 1, since: Date.UTC(2026, 11, 12, 15, 30, 0) },
   // 티어 차이 규칙(12/11 Song 요청): 경기 전 점수 기준 큰 티어(브론즈 0 … 다이아 4)가 minGap단계 이상 벌어지면
   // ELO 상승·하락(양쪽 모두)과 재화 보상이 이 배율로 줄어요. 플레이어 경기와 랭크 가상 상대 경기에 모두 적용됩니다.
   TIER_GAP: { minGap: 4, eloMul: 0.25, rewardMul: 0.25 }, // minGap은 세부 티어 단계 수(브론즈 3 → 2 → 1 → 실버 3 …)

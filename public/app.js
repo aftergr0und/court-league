@@ -1705,7 +1705,7 @@ function loadTraits() {
           var rec = state.data && state.data.recent.filter(function (x) { return x.id === M.id; })[0];
           var el = $('#w-elo');
           if (el && M.rbot) return; // 가상 상대 경기는 아래 경기 요약(summary)의 ELO로 채워요
-          if (el) el.textContent = M.practice ? '연습 경기 · ELO는 그대로예요' : M.stage ? '스테이지 경기 · ELO는 그대로예요' : rec ?rec.winnerName + ' +' + rec.delta + '점 · ' + rec.loserName + ' -' + rec.delta + '점 (ELO)' : '점수가 반영됐어요.';
+          if (el) el.textContent = M.practice ? '연습 경기 · ELO는 그대로예요' : M.stage ? '스테이지 경기 · ELO는 그대로예요' : rec ?rec.winnerName + ' +' + rec.delta + '점 · ' + rec.loserName + ' -' + (rec.loss != null ? rec.loss : rec.delta) + '점 (ELO)' : '점수가 반영됐어요.';
           if (state.me) loadMe();
         });
         if (state.me && (state.me.id === M.aId || state.me.id === M.bId)) {
