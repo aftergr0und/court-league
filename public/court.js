@@ -2432,7 +2432,7 @@
       spaced(c, 0); c.restore();
       var ka = smooth((nu - 150) / 220) * na, kf = Math.max(11, Math.round(fs * 0.26));
       c.save(); font(c, kf, 800); spaced(c, kf * 0.4); c.textAlign = 'center'; c.textBaseline = 'middle'; c.globalAlpha = ka; c.fillStyle = DK.gold;
-      c.fillText('— 도깨비 수호신 ⑤ —', tx, ty - fs * 0.85); spaced(c, 0); c.restore();
+      c.fillText('— 도깨비 수호신 —', tx, ty - fs * 0.85); spaced(c, 0); c.restore();
       var lw2 = w * (wide ? 0.2 : 0.36) * easeOut(nu / 400); c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = na;
       var lg = c.createLinearGradient(tx - lw2, 0, tx + lw2 + 1, 0); lg.addColorStop(0, colorA(DK.gold, 0)); lg.addColorStop(0.5, colorA(DK.gold2, 0.9)); lg.addColorStop(1, colorA(DK.gold, 0)); c.fillStyle = lg; c.fillRect(tx - lw2, ty + fs * 0.62, lw2 * 2, 2); c.restore();
     }

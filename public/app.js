@@ -580,7 +580,7 @@
       '<div class="dkr-body"><p class="dkr-kicker">' + (got ? '획득 완료' : '최종 보상') + ' · S+ 등급 선수</p>' +
       '<h3 class="dkr-name">' + esc(R.name) + ' <span class="dkr-pos">' + esc(R.position) + ' · Lv ' + R.level + '</span></h3>' +
       '<div class="dkr-stats">' + bars + '</div>' +
-      '<p class="dkr-trait"><span class="step s5">⑤</span><b>' + esc(tr.label || '') + '</b> <span class="dkr-uniq">유일한 5스텝</span></p>' +
+      '<p class="dkr-trait"><span class="step s5" title="5스텝">' + stepMark(5) + '</span><b>' + esc(tr.label || '') + '</b></p>' +
       '<ul class="dkr-skills"><li><i class="wisp"></i><b>도깨비불</b> 공이 도깨비불로 변해 천천히 떨어지고, 상대는 알아채지 못해요</li><li><i class="club"></i><b>도깨비 방망이</b> 뒤에 나타난 거대한 도깨비가 관통력 4의 강타를 내리쳐요</li></ul>' +
       '</div></div>';
   }
@@ -806,6 +806,12 @@
 /* ---------- 상점 ---------- */
   var GRADE_ORD = { D: 0, C: 1, B: 2, A: 3, S: 4, 'S+': 5 };
   var STEP_CH = ['', '①', '②', '③', '④', '⑤'];
+  // (v25) 5스텝 표시: 작은 동그라미 안에 도깨비 얼굴. inline이면 글자 사이에 들어가는 크기
+  var DK_FACE = '<path d="M8 11 L5.5 3 L12 8 Z M24 11 L26.5 3 L20 8 Z" fill="#E8B44E"/>' +
+    '<path d="M16 6.5 C9.5 6.5 6.5 11.5 6.5 16.5 C6.5 23 10.5 27.5 16 27.5 C21.5 27.5 25.5 23 25.5 16.5 C25.5 11.5 22.5 6.5 16 6.5 Z" fill="#121214" stroke="#E8B44E" stroke-width="1.4"/>' +
+    '<path d="M9.5 13.5 L14.5 15.6 L10 17.4 Z M22.5 13.5 L17.5 15.6 L22 17.4 Z" fill="#FFCF5A"/>' +
+    '<path d="M10.5 21.5 Q16 25.5 21.5 21.5 Q16 23.8 10.5 21.5 Z" fill="#C8361F"/><path d="M12.6 22 L13.6 25 L14.6 22.6 Z M19.4 22 L18.4 25 L17.4 22.6 Z" fill="#F4EEDC"/>';
+  function stepMark(step, inline) { return step === 5 ? '<svg class="dk-face' + (inline ? ' in' : '') + '" viewBox="0 0 32 32" aria-label="5스텝">' + DK_FACE + '</svg>' : (STEP_CH[step] || step || ''); }
   var KIND_LABEL = { stat: '능력치', passive: '패시브', active: '액티브' };
   function gradeBadge(g) { g = GRADE_ORD[g] != null ? g : 'D'; return '<span class="grade g-' + (g === 'S+' ? 'SP' : g) + '" title="' + g + '급">' + g + '</span>'; }
   // 보너스(특성 능력치 보너스)를 더한 값. 상한 200(관통은 4)
@@ -1045,7 +1051,7 @@
     }
     return '<button type="button" class="dk-slot p-' + pos + (on ? ' on' : '') + lbCls(a) + '" data-act="team-slot" data-pos="' + pos + '" aria-label="' + POS_NAME[pos] + ' ' + esc(a.name) + ', 눌러서 교체">' +
       '<span class="dk-pos">' + pos + '</span><span class="dk-ovr">' + gradeBadge(a.grade) + ovrOf(a) + '</span>' +
-      '<span class="dk-nm' + lbNameCls(a) + '"' + lbNameAttr(a) + '>' + esc(a.name) + '</span><span class="dk-lv">Lv ' + a.level + (a.trait ? ' · ' + (STEP_CH[a.trait.step] || '') + esc(a.trait.label) : '') + lbMark(a) + '</span>' +
+      '<span class="dk-nm' + lbNameCls(a) + '"' + lbNameAttr(a) + '>' + esc(a.name) + '</span><span class="dk-lv">Lv ' + a.level + (a.trait ? ' · ' + stepMark(a.trait.step, true) + esc(a.trait.label) : '') + lbMark(a) + '</span>' +
       '<span class="dk-swap">' + (on ? '교체할 선수를 고르세요' : '눌러서 교체') + '</span>' + lbProg(a) + '</button>';
   }
 
@@ -1230,7 +1236,7 @@ function traitHtml(t, s) {
     if (s) out += '<p class="mk-trait"><span class="chip">성격 · ' + esc(s.label) + '</span> <span class="muted">' + esc(s.desc) + '</span></p>';
     return out;
   }
-  function stepBadge(t) { return t && t.step ? '<span class="step s' + t.step + '" title="' + t.step + '스텝">' + (STEP_CH[t.step] || t.step) + '</span>' : ''; }
+  function stepBadge(t) { return t && t.step ? '<span class="step s' + t.step + '" title="' + t.step + '스텝">' + stepMark(t.step) + '</span>' : ''; }
 
   function tacticHtml(info) {
     var list = info.tactics || [], cur = (info.me && info.me.tactic) || 'balanced';
@@ -1284,11 +1290,11 @@ function loadTraits() {
     var list = state.traits.filter(function (t) {
       return (!pos || (t.pos || []).indexOf(pos) >= 0) && (!q || (t.label + ' ' + t.desc).toLowerCase().indexOf(q) >= 0);
     });
-    var groups = [5, 1, 2, 3, 4].map(function (st) {
+    var groups = [1, 2, 3, 4, 5].map(function (st) {
       var g = list.filter(function (t) { return t.step === st; });
       if (!g.length) return '';
       var lbT = st <= 3 && g.some(function (t) { return t.kind === 'stat' || t.kind === 'passive'; });
-      return '<section class="tr-grp' + (st === 5 ? ' tr-five' : '') + '"><h3>' + st + '스텝' + (st === 5 ? ' · 유일' : '') + ' <small>' + g.length + '</small></h3>' + (lbT ? '<p class="tr-foot">패시브·스탯 특성은 한계 돌파 뽑기 대상</p>' : '') + '<ul class="tr-list">' + g.map(traitRowHtml).join('') + '</ul></section>';
+      return '<section class="tr-grp"><h3>' + st + '스텝 <small>' + g.length + '</small></h3>' + (lbT ? '<p class="tr-foot">패시브·스탯 특성은 한계 돌파 뽑기 대상</p>' : '') + '<ul class="tr-list">' + g.map(traitRowHtml).join('') + '</ul></section>';
     }).join('');
     body.innerHTML = groups || '<div class="empty"><span>' + (q ? '검색한 특성이 없어요.' : '표시할 특성이 없어요.') + '</span></div>';
   }
@@ -1549,13 +1555,13 @@ function loadTraits() {
       bars += '<span class="st-l">관통</span><span class="st-pips">' + pips + '</span><span class="st-v">' + pen + '단계</span>';
       var si = p.trait && rp.skillInfo ? rp.skillInfo(p.id) : null, skLine = si ? '<span class="muted">⏱ 쿨타임 ' + Math.round(si.cd / 1000) + '초' + (si.first > 0 ? ' · 첫 사용 ' + Math.round(si.first / 1000) + '초 뒤' : '') + (si.dur > 0 ? ' · 지속 ' + Math.round(si.dur / 1000) + '초' : '') + '</span>' : '';
       return '<span class="ath-tip" role="tooltip"><b>' + (info && info.grade ? gradeBadge(info.grade) + ' ' : '') + esc(info && info.name ? info.name : POS_FULL[p.pos] || p.pos) + '</b>' + skLine +
-        '<span class="muted">' + esc(POS_FULL[p.pos] || p.pos) + (info && info.level ? ' · Lv ' + info.level : '') + (p.trait ? ' · ' + (STEP_CH[p.trait.step] || '') + esc(p.trait.label) : '') + (p.style ? ' · ' + esc(p.style.label) : '') + '</span>' +
+        '<span class="muted">' + esc(POS_FULL[p.pos] || p.pos) + (info && info.level ? ' · Lv ' + info.level : '') + (p.trait ? ' · ' + stepMark(p.trait.step, true) + esc(p.trait.label) : '') + (p.style ? ' · ' + esc(p.style.label) : '') + '</span>' +
         '<span class="ath-stats">' + bars + '</span></span>';
     }
     // 액티브(및 쿨타임 있는 패시브) 스킬 칩: 단계 배지(고리가 쿨타임 진행) + 이름 + 남은 시간/READY. 칸은 항상 만들고 값은 재생 시각으로 채워요.
     function skChipHtml(p) {
       var x = p.extraTrait, ex = '';
-      if (x) ex = '<div class="sk-chip pass extra s' + x.step + '" title="' + esc(x.label) + ' · 추가 특성"><i class="sk-ic"><b>' + (STEP_CH[x.step] || x.step) + '</b></i><span class="sk-n">+ ' + esc(x.label) + '</span></div>';
+      if (x) ex = '<div class="sk-chip pass extra s' + x.step + '" title="' + esc(x.label) + ' · 추가 특성"><i class="sk-ic"><b>' + stepMark(x.step) + '</b></i><span class="sk-n">+ ' + esc(x.label) + '</span></div>';
       return skChipMain(p) + ex;
     }
     function skChipMain(p) {
@@ -1563,11 +1569,11 @@ function loadTraits() {
       var inf = rp.skillInfo(p.id);
       if (!inf) { // 패시브·스탯 특성: 쿨타임 없이 단계 배지 + 이름만 정적으로 표시(id 없음 → paintSkills 대상 아님)
         var T = p.trait, tk = T.kind === 'stat' ? '스탯' : '패시브';
-        return '<div class="sk-chip pass s' + T.step + '" title="' + esc(T.label) + ' · ' + tk + '"><i class="sk-ic"><b>' + (STEP_CH[T.step] || T.step) + '</b></i><span class="sk-n">' + esc(T.label) + '</span></div>';
+        return '<div class="sk-chip pass s' + T.step + '" title="' + esc(T.label) + ' · ' + tk + '"><i class="sk-ic"><b>' + stepMark(T.step) + '</b></i><span class="sk-n">' + esc(T.label) + '</span></div>';
       }
       var cdTxt = Math.round(inf.cd / 1000) + '초';
       return '<div class="sk-chip s' + inf.step + ' cd" id="sk-' + p.id + '" title="' + esc(inf.label) + ' · ' + (inf.kind === 'active' ? '액티브' : '패시브') + ' · 쿨타임 ' + cdTxt + '">' +
-        '<i class="sk-ic"><b>' + (STEP_CH[inf.step] || inf.step) + '</b></i><span class="sk-n">' + esc(inf.label) + '</span><span class="sk-t"></span></div>';
+        '<i class="sk-ic"><b>' + stepMark(inf.step) + '</b></i><span class="sk-n">' + esc(inf.label) + '</span><span class="sk-t"></span></div>';
     }
     function hudTeam(ti) {
       var rows = rp.teams[ti].players.map(function (p) {
