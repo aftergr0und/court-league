@@ -92,7 +92,8 @@ function priceOf({ grade, position, potentialStats, traitKey, fixedPrice }) {
   const factor = 0.85 + 0.3 * t;
   const T = traitKey ? volley.balance.traits[traitKey] : null;
   const bonus = SH.stepBonus[T ? T.step : 0] || 0;
-  return round10((SH.basePrice[grade] || 0) * factor + bonus);
+  const mul = (SH.priceMul && SH.priceMul[grade]) || 1; // (12/13 Song) A·S급 상점 가격 인상
+  return round10(((SH.basePrice[grade] || 0) * factor + bonus) * mul);
 }
 
 // 방출(판매) 환급: gradeBase × releaseRate

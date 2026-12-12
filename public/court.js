@@ -16,6 +16,9 @@
   //   (v18) 3박자 컷신 1.7초: 빌드업 0~520 → 피크 520~1250 → 페이드 1250~1700. app.js가 rp.csLen(= CS_LEN)만큼 재생 시계를 멈춰요.
   var CS_LEN = 1700, CS_HOLD = CS_LEN, CS_CATCH = 1300, HS_SPAN = CS_HOLD + CS_CATCH;
   var FINAL_SLOW = { from: -700, to: 250, factor: 0.3, ease: 160 }; // 경기 마지막 득점 직전 슬로우 모션
+  // (12/13 Song) 180km/h 이상 강스파이크가 상대 코트 바닥에 꽂히는 순간: 거의 멈춘 듯한 슬로우(core 동안 factor) 뒤 부드럽게 원래 속도로.
+  //   착지 core(0~80ms)를 약 1초, 앞뒤 완급까지 합쳐 실제로 약 2초 정도 머물러요.
+  var SLAM_KMH = 180, SLAM_SLOW = { pre: 100, core0: -20, core1: 70, post: 380, factor: 0.1 };
   var CUE_MS = 1500, LONG_RALLY = 18, HOT_RALLY = 12, NET_FX_MS = 750, DOWN_FX_MS = 1300;
   var MEGA_IMPACT_MS = 1100;
   // SUPER DIG: 95km/h 이상 스파이크를 PERFECT로 받아낸 순간(연출만, 판정과 무관)
@@ -206,6 +209,14 @@
       return im.mega;
     });
 
+    // (12/13) 180km/h 이상 강스파이크가 상대 코트 바닥에 꽂힌 순간(도깨비 방망이 포함): 슬로우 모션 연출
+    this.slams = [];
+    this.balls.forEach(function (b) {
+      if (b.kind !== 'spike' || b.end !== 'ground' || !(kmhAt[b.t] >= SLAM_KMH)) return;
+      var tau = b.ms / 1000, lx = b.x0 + b.vx * tau;
+      var inOpp = b.vx >= 0 ? (lx > court.netX && lx <= court.length) : (lx < court.netX && lx >= 0);
+      if (inOpp) self.slams.push({ t: b.t + b.ms, x: lx, kmh: kmhAt[b.t] });
+    });
     // (v25) 스킬 스파이크·서브가 코트 바닥에 꽂히는 순간의 '지면 폭발' 목록(스킬별 연출·효과음용). 판정과 무관, 기록에서 계산만.
     //   key: sky | comet | cannon | hunt | sniper | jserve | blaster. 착탄 위치(x)는 공 궤적의 실제 바닥 도달점이에요.
     var BOOM_KEY = { sky_spike: 'sky', comet_spike: 'comet', cannon: 'cannon', hunt_exec: 'hunt', hunter: 'hunt', hunt_set: 'hunt', sniper: 'sniper', jump_serve_ace: 'jserve', server: 'jserve' };
@@ -523,7 +534,18 @@
     return null;
   };
   // 재생 속도 배율(1 = 보통). 경기를 끝내는 마지막 득점 직전만 느리게(스매시는 위의 히트스탑으로 처리).
-  Replay.prototype.slowAt = function (t) { return this.slowBase(t); };
+  Replay.prototype.slowAt = function (t) { return Math.min(this.slowBase(t), this.slamSlow(t)); };
+  // 강스파이크 착지 슬로우 배율(1 = 보통)
+  Replay.prototype.slamSlow = function (t) {
+    var L = this.slams, S = SLAM_SLOW, v = 1;
+    if (!L) return 1;
+    for (var i = 0; i < L.length; i++) {
+      var d = t - L[i].t; if (d < S.core0 - S.pre || d > S.core1 + S.post) continue;
+      var k = d < S.core0 ? smooth((d - (S.core0 - S.pre)) / S.pre) : d <= S.core1 ? 1 : 1 - smooth((d - S.core1) / S.post);
+      v = Math.min(v, 1 + (S.factor - 1) * k);
+    }
+    return v;
+  };
   Replay.prototype.slowBase = function (t) {
     var fp = this.finalPoint;
     if (!fp) return 1;
@@ -1333,6 +1355,16 @@
     // 초강력 스파이크 착지 이펙트(공·선수 위에 그림)
     if (st.impact && st.impact.mega && !ownBoom) this.drawMegaImpact2(st.impact);
 
+    // (12/13) 강스파이크 착지 슬로우: 가장자리를 어둡게 + 착지점에 하얀 섬광이 길게 남아요
+    var slm = this.replay.slamSlow ? this.replay.slamSlow(st.t) : 1;
+    if (slm < 0.999) {
+      var sk2 = (1 - slm) / (1 - SLAM_SLOW.factor);
+      c.save(); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      var vg2 = c.createRadialGradient(this.w / 2, this.h / 2, Math.min(this.w, this.h) * 0.3, this.w / 2, this.h / 2, Math.max(this.w, this.h) * 0.7);
+      vg2.addColorStop(0, 'rgba(0,0,0,0)'); vg2.addColorStop(1, 'rgba(0,0,0,0.6)');
+      c.globalAlpha = sk2; c.fillStyle = vg2; c.fillRect(0, 0, this.w, this.h);
+      c.restore();
+    }
     // 경기를 끝내는 마지막 득점 직전만 슬로우 모션(스매시는 슬로우 대신 히트스탑 — Replay.displayT): 위아래 검은 띠 + FINAL POINT
     var slow = this.replay.slowBase(st.t);
     if (slow < 0.999) {

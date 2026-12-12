@@ -89,6 +89,7 @@ module.exports = {
     odds: { C: 0.36, B: 0.32, A: 0.2, S: 0.12 }, // D급은 팔지 않아요 (12/11: A 15% → 20%, S 3% → 12%)
     basePrice: { D: 150, C: 400, B: 1000, A: 2200, S: 5000, 'S+': 8000 }, // S+(v25)는 상점에 안 나오고 방출 환급 계산에만 써요 // D는 상점에 안 나오고 방출 환급 계산에만 써요
     stepBonus: { 0: 0, 1: 100, 2: 300, 3: 700, 4: 1500, 5: 3000 },
+    priceMul: { A: 1.8, S: 1.8 }, // (12/13 Song '1.5~2배') 상점 구매가만 올려요. 방출 환급(basePrice × releaseRate)과 관리자가 직접 적은 S급 가격은 그대로
     rerollBase: 100, // n번째 새로고침 비용 = rerollBase × n
     releaseRate: 0.3, // 방출하면 gradeBase × releaseRate 환급
     priceMax: 1000000, // S급 캐릭터 직접 가격 상한

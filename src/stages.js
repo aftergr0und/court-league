@@ -234,7 +234,8 @@ const PATH = [
 
 // 다시 도전(이미 깬 스테이지) 보상: 첫 클리어 재화의 이 비율, 노력은 고정. 지면 노력만 조금.
 // (12/12 Song 요청 '스테이지를 반복해서 재화 수급': 5% → 15%, 노력 15 → 20. 가상 팀 PvP 경기를 없앤 대신 혼자 버는 길이에요.)
-const REPLAY = { currencyRate: 0.15, effortWin: 20, effortLoss: 7 };
+// (12/13 Song) 다시 이겼을 때 노력도 스테이지가 어려울수록 많이: 첫 클리어 노력 × effortRate(5 단위), 최소 effortWin.
+const REPLAY = { currencyRate: 0.15, effortWin: 20, effortRate: 0.25, effortLoss: 7 };
 
 const newById = new Map(NEW_DEFS.map((d) => [d.id, d]));
 const chapterById = new Map(CHAPTERS.map((c) => [c.id, c]));
@@ -270,7 +271,7 @@ const STAGES = [];
       reward: { currency: round50(ch.reward.currency * mul), effort: Math.round(ch.reward.effort * mul / 5) * 5 },
       team: Object.assign(team, { theme: def.theme, themeName: def.themeName, tagline: def.tagline, boost: def.boost || 0 }),
     };
-    st.replayReward = { currency: round50(st.reward.currency * REPLAY.currencyRate), effort: REPLAY.effortWin };
+    st.replayReward = { currency: round50(st.reward.currency * REPLAY.currencyRate), effort: Math.max(REPLAY.effortWin, Math.round(st.reward.effort * REPLAY.effortRate / 5) * 5) };
     STAGES.push(st);
     prev = p;
   });

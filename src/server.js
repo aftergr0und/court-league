@@ -901,7 +901,7 @@ function createApp(opts = {}) {
       active: active ? stageView(active) : null, // 첫 클리어 도전(1개)
       replays: replays.map(stageView), // 깬 스테이지 다시 하기(최대 replayMax개)
       replayMax: STAGE_REPLAY_MAX,
-      replay: { currencyRate: stagesLib.REPLAY.currencyRate, effortWin: stagesLib.REPLAY.effortWin, effortLoss: stagesLib.REPLAY.effortLoss },
+      replay: { currencyRate: stagesLib.REPLAY.currencyRate, effortWin: stagesLib.REPLAY.effortWin, effortRate: stagesLib.REPLAY.effortRate, effortLoss: stagesLib.REPLAY.effortLoss },
     };
   });
   route('POST', '/api/stages/:id/start', ({ req, params }) => {

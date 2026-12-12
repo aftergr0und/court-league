@@ -151,7 +151,7 @@ test('가격 공식: gradeBase × 능력치 보정(0.85~1.15) + 특성 스텝 �
     const score = athletes.positionScore(s.position, s.potentialStats);
     const t = Math.min(1, Math.max(0, (score - lo) / (hi - lo)));
     const step = s.traitKey ? T[s.traitKey].step : 0;
-    const expected = near10(SH.basePrice[s.grade] * (0.85 + 0.3 * t) + SH.stepBonus[step]);
+    const expected = near10((SH.basePrice[s.grade] * (0.85 + 0.3 * t) + SH.stepBonus[step]) * ((SH.priceMul && SH.priceMul[s.grade]) || 1)); // (12/13) A·S급 가격 배율
     assert.equal(s.price, expected);
     assert.equal(s.price % 10, 0);
   }

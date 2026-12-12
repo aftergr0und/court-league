@@ -290,10 +290,10 @@ module.exports = {
     dok_onefoot: { step: 4, kind: 'active', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi', addedIn: 25, label: '외다리 강타', desc: '외다리 도깨비의 무거운 한 방. 10초 동안 스파이크가 전부 강타(구속 ×1.3, 데미지 ×1.75, 상대 리시브 성공 -15%, 블로킹이 어려워져요) (쿨타임 42초)', pos: ['WS'], firstMs: 15000, cdMs: 42000, durationMs: 10000, fx: { strong: true, speed: 1.3, dmg: 1.75, opp: 0.15, block: 0.5 } },
 
     // ── 5스텝(v25, 유일): 도깨비 수호신. S+ 선수 '도깨비'만 가져요(도깨비 리그 마지막 보상). 능력치 상승(statBonus) + 액티브.
-    //   발동하면 두 스파이크 중 하나(wispChance 확률로 도깨비불, 아니면 도깨비 방망이):
+    //   발동하면 두 스파이크 중 하나(wispChance 30% 도깨비불, 70% 도깨비 방망이 · 12/13 Song):
     //   · 도깨비불: 공이 도깨비불로 변해 천천히(wisp.flightMs) 떨어지고, 상대는 알아채지 못해 리시브·블로킹 없이 그대로 득점
     //   · 도깨비 방망이: 뒤에 나타난 거대한 도깨비가 내리치는 강타. 관통력 4, 구속·데미지 배율, 블로킹이 거의 불가
-    dokkaebi: { step: 5, kind: 'active', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi', addedIn: 25, label: '도깨비 수호신', desc: '능력치 상승(공격력 +15, 방어력 +15, 스피드 +30). 발동하면 두 스파이크 중 하나가 무작위로 나가요. 도깨비불: 공이 도깨비불로 변해 천천히 떨어지고, 상대는 알아채지 못한 채 그대로 바닥에 닿아요. 도깨비 방망이: 뒤에 나타난 거대한 도깨비가 관통력 4의 강타(구속 ×1.3, 데미지 ×2.2, 블로킹 거의 불가)를 내리쳐요 (쿨타임 45초)', pos: ['WS'], statBonus: { attack: 15, defense: 15, speed: 30 }, firstMs: 12000, cdMs: 45000, wispChance: 0.5, wisp: { flightMs: 2300, depth: [2.5, 10] }, club: { penetration: 4, speedMul: 1.3, dmgMul: 2.2, blockMul: 0.15, oppReceivePenalty: 0.2 } },
+    dokkaebi: { step: 5, kind: 'active', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi', addedIn: 25, label: '도깨비 수호신', desc: '능력치 상승(공격력 +15, 방어력 +15, 스피드 +30). 발동하면 두 스파이크 중 하나가 나가요(도깨비불 30%, 도깨비 방망이 70%). 도깨비불: 공이 도깨비불로 변해 천천히 떨어지고, 상대는 알아채지 못한 채 그대로 바닥에 닿아요. 도깨비 방망이: 뒤에 나타난 거대한 도깨비가 관통력 4의 강타(구속 ×1.3, 데미지 ×2.2, 블로킹 거의 불가)를 내리쳐요 (쿨타임 45초)', pos: ['WS'], statBonus: { attack: 15, defense: 15, speed: 30 }, firstMs: 12000, cdMs: 45000, wispChance: 0.3, wisp: { flightMs: 2300, depth: [2.5, 10] }, club: { penetration: 4, speedMul: 1.3, dmgMul: 2.2, blockMul: 0.15, oppReceivePenalty: 0.2 } },
   },
 
   // 선수 등급(v15): 등급마다 시장(상점) 생성 규칙. 능력치는 잠재능력치(0~200, Lv30에서 100%) 기준이에요.

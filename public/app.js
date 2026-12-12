@@ -581,7 +581,7 @@
       '<h3 class="dkr-name">' + esc(R.name) + ' <span class="dkr-pos">' + esc(R.position) + ' · Lv ' + R.level + '</span></h3>' +
       '<div class="dkr-stats">' + bars + '</div>' +
       '<p class="dkr-trait"><span class="step s5" title="5스텝">' + stepMark(5) + '</span><b>' + esc(tr.label || '') + '</b></p>' +
-      '<ul class="dkr-skills"><li><i class="wisp"></i><b>도깨비불</b> 공이 도깨비불로 변해 천천히 떨어지고, 상대는 알아채지 못해요</li><li><i class="club"></i><b>도깨비 방망이</b> 뒤에 나타난 거대한 도깨비가 관통력 4의 강타를 내리쳐요</li></ul>' +
+      '<ul class="dkr-skills"><li><i class="wisp"></i><b>도깨비불 30%</b> 공이 도깨비불로 변해 천천히 떨어지고, 상대는 알아채지 못해요</li><li><i class="club"></i><b>도깨비 방망이 70%</b> 뒤에 나타난 거대한 도깨비가 관통력 4의 강타를 내리쳐요</li></ul>' +
       '</div></div>';
   }
   function dkMaskSvg() { // 도깨비 얼굴(뿔·눈·송곳니) 문양
@@ -1039,7 +1039,8 @@
     }
     var cost = L.drawCost, poor = effort != null && effort < cost;
     h += '<button type="button" class="btn" data-act="lb-draw" data-id="' + id + '"' + (poor ? ' disabled' : '') + '>' + (L.extra ? '다시 뽑기' : '특성 뽑기') + ' (노력 ' + cost + ')</button>' +
-      (poor ? '<small class="muted">노력이 ' + (cost - effort) + ' 모자라요.</small>' : '');
+      (poor ? '<small class="muted">노력이 ' + (cost - effort) + ' 모자라요.</small>' : '') +
+      '<small class="muted lb-note">※ 특성 뽑기에는 스텝 3 패시브 능력까지만 등장해요.</small>'; // (12/13 Song)
     return h + '</div>';
   }
 
