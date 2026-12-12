@@ -486,68 +486,81 @@
   };
 
   // ---- 따라가기 카메라(가로): 시각 t만으로 정해지는 순수 함수 → 탐색·되감기·배속·히트스탑·컷신 정지에도 같은 시각엔 같은 화면이에요 ----
-  //  목표 T(t): 공이 보이면 공 x, 서브 직전엔 서버(토스 중엔 공+서버 쪽 여유), 공이 사라지면 떨어진 자리를 잠깐 보여 준 뒤 서버 쪽으로 서서히.
-  //  카메라 = S(t) + 데드존(F(t) − S(t)). F는 앞쪽(+CAM_LEAD)을 내다보는 좁은 가우시안(공이 갈 곳을 미리), S는 넓은 가우시안(느린 기준선).
-  //  데드존: 공이 기준선 근처에서 작게 움직이는 동안은 화면이 흔들리지 않고, 멀리 가면 부드럽게 따라가요(상태 없는 '데드존+스프링' 대용).
-  var CAM_DT = 25, CAM_LEAD = 150, CAM_SIG_F = 400, CAM_SIG_S = 1100, CAM_DEAD = 2.5, CAM_LEAD_X = 2.5, CAM_BEAT = 250, CAM_SETTLE = 500;
-  var CAM_KF = null, CAM_KS = null;
-  function gaussKernel(sigMs, leadMs) { // CAM_DT 간격 가중치(합 1), 중심 leadMs, ±3σ
-    var n = Math.ceil(3 * sigMs / CAM_DT), w = [], sum = 0, k, v;
-    for (k = -n; k <= n; k++) { v = Math.exp(-0.5 * Math.pow(k * CAM_DT / sigMs, 2)); w.push(v); sum += v; }
+  //  1) 랠리(서브 접촉 → 공이 떨어질 때): 공 x를 좁은 가우시안(앞뒤 대칭이라 늦지 않음)으로 부드럽게 따라가요.
+  //  2) 득점: 공이 떨어진 자리로 옮겨가 CAM_LOCK_POST 뒤부터는 완전히 고정(서브 준비가 끝날 때까지).
+  //  3) 토스 직전: 서버 쪽으로 빠르게 휙(CAM_WHIP ms, ease-in-out) → 접촉까지 멈춤 → 서브 공을 다시 따라가요.
+  var CAM_DT = 25, CAM_SIG = 230, CAM_LOCK_PRE = 200, CAM_LOCK_POST = 300, CAM_WHIP = 340, CAM_SERVE_IN = 450, CAM_LEAD_X = 2.5, CAM_EDGE = 1.5;
+  var CAM_PAD = 5.6; // 따라가기 화면이 엔드라인 밖으로 나갈 수 있는 거리(m). 전체 보기 여백(VIEW_PAD)보다 조금 넓어서, 도움닫기 서버가 가장자리에 잘리지 않아요
+  var CAM_W = null;
+  function camKernel() { // CAM_DT 간격 가우시안 가중치(합 1), ±3σ
+    var n = Math.ceil(3 * CAM_SIG / CAM_DT), w = [], sum = 0, k, v;
+    for (k = -n; k <= n; k++) { v = Math.exp(-0.5 * Math.pow(k * CAM_DT / CAM_SIG, 2)); w.push(v); sum += v; }
     for (k = 0; k < w.length; k++) w[k] /= sum;
-    return { n: n, w: w, off: Math.round(leadMs / CAM_DT) };
+    return { n: n, w: w };
   }
-  Replay.prototype.serveLeadX = function (t) { // 곧 서브할 선수 쪽(네트 방향) 여유 거리(부호 포함)와 서브 접촉 시각
-    var T = this.touches, i, e, p;
-    for (i = 0; i < T.length; i++) { e = T[i]; if (e.t < t - 2) continue; if (e.action !== 'serve') continue; p = this.players[e.p]; return { lead: p && p.team === 0 ? CAM_LEAD_X : -CAM_LEAD_X, t: e.t, p: e.p }; }
-    return null;
+  function ease5(a) { a = clamp(a, 0, 1); return a * a * a * (a * (a * 6 - 15) + 10); } // 시작·끝의 속도·가속이 0
+  Replay.prototype.camClampX = function (x) { // 화면 가장자리 밖의 쓸모없는 이동은 잘라 내요(부드러운 마무리는 camVx0Soft가 담당)
+    var L = this.court.length, half = Math.min(L + 2 * VIEW_PAD, FOLLOW_SPAN) / 2, lo = -CAM_PAD + half - CAM_EDGE, hi = L + CAM_PAD - half + CAM_EDGE;
+    return lo > hi ? L / 2 : clamp(x, lo, hi);
   };
-  Replay.prototype.serveTarget = function (t) { // 득점 뒤~서브 전: 서브 4초 전부터 네트 → 서버 쪽으로 서서히(먼저 득점 장면을 잠깐 보여 준 뒤 이동)
-    var net = this.court.netX, sl = this.serveLeadX(t);
-    if (!sl || sl.t - t > 6000) return net;
-    var k = smooth(clamp(1 - (sl.t - t - 600) / 3400, 0, 1));
-    return lerp(net, this.playerX(sl.p, t) + sl.lead, k);
-  };
-  Replay.prototype.camTarget = function (t) {
-    var b = this.ballAt(t), i = lastIdx(this.balls, t), s = this.balls[i], nx = this.balls[i + 1], sl, te, ex;
-    var tail = s && t > s.t + s.ms; // 공이 떨어진 뒤(구르는 동안·사라진 뒤)
-    if (b.vis && isFinite(b.x) && b.kind !== 'toss' && !tail) {
-      if (b.kind === 'serve' && s) { // 서브 직후엔 서버 쪽 여유를 서서히 걷어요(토스 때의 목표와 이어지도록)
-        var tl = this._svLead && this._svLead[s.t];
-        if (tl === undefined) { var se = this.serveTouchAt(s.t), sp = se && this.players[se.p]; tl = (this._svLead || (this._svLead = {}))[s.t] = sp ? (sp.team === 0 ? CAM_LEAD_X : -CAM_LEAD_X) : 0; }
-        return b.x + tl * (1 - smooth((t - s.t) / 700));
+  // 서브 한 건마다: 접촉 시각 t, 서버 쪽 화면 중심 H, 휙 구간 [ws, we], 그 랠리의 공이 떨어지는 시각 te와 그 자리 lx
+  Replay.prototype.camSegs = function () {
+    if (this._camSegs) return this._camSegs;
+    var self = this, segs = [], balls = this.balls;
+    this.touches.forEach(function (e) {
+      if (e.action !== 'serve') return;
+      var p = self.players[e.p], team = p ? p.team : 0, bi = lastIdx(balls, e.t), b = balls[bi] && balls[bi].t === e.t ? balls[bi] : null;
+      var sx = p ? self.playerX(e.p, e.t - 1) : self.court.netX, C = SERVE_CFG[e.serveType];
+      segs.push({ t: e.t, H: self.camClampX(sx + (team === 0 ? CAM_LEAD_X : -CAM_LEAD_X)), x0: self.camClampX(b ? b.x0 : sx),
+        toss: C ? C.T + C.lift : 650, te: Infinity, lx: null, ws: 0, we: 0 });
+    });
+    segs.forEach(function (g, i) {
+      var nx = segs[i + 1], limit = nx ? nx.t : Infinity, pt = null, k, b;
+      for (k = 0; k < self.points.length; k++) if (self.points[k].t > g.t && self.points[k].t <= limit) { pt = self.points[k]; break; }
+      if (pt || nx) {
+        k = lastIdx(balls, pt ? pt.t : nx.t - 1); b = balls[k];
+        if (b) { g.te = b.t + b.ms; g.lx = self.camClampX(b.x0 + b.vx * b.ms / 1000); }
       }
-      return b.x;
-    }
-    if (!s) return this.serveTarget(t);
-    te = s.t + s.ms; ex = s.x0 + s.vx * s.ms / 1000;
-    if (nx && nx.kind === 'serve') {
-      // 득점 뒤: 떨어진 자리를 잠깐(CAM_BEAT) 보여 준 뒤, 공 쥐기·토스가 시작되고 CAM_SETTLE 안에 서버 쪽으로 이동 → 이동 구간이 일정해서 급하게 쏠리지 않아요
-      sl = this.serveLeadX(t);
-      var svt = sl ? (b.vis && b.kind === 'toss' ? b.x + sl.lead : this.playerX(sl.p, t) + sl.lead) : this.court.netX;
-      var A = te + CAM_BEAT, B = Math.max(nx.t + (this.serveTypeAt(nx.t) ? HOLD_FROM : -650) + CAM_SETTLE, A + 900);
-      return lerp(ex, svt, smooth((t - A) / (B - A)));
-    }
-    return ex;
+    });
+    segs.forEach(function (g, i) { // 휙: 공을 띄우기 직전에 끝나요. 준비가 아주 짧아도 고정이 끝난 뒤 ~ 접촉 전에
+      var prev = segs[i - 1], free = prev && prev.te < Infinity ? prev.te + CAM_LOCK_POST : -Infinity;
+      var we = g.t - g.toss - 30, ws = Math.max(we - CAM_WHIP, free);
+      we = Math.min(g.t - 50, Math.max(we, ws + CAM_WHIP));
+      g.ws = Math.min(ws, we - 100); g.we = we;
+    });
+    return (this._camSegs = segs);
   };
-  Replay.prototype.camTargetK = function (k) { // 격자 k(CAM_DT 간격)의 목표(캐시)
-    var c = this._ctC || (this._ctC = {}), v = c[k];
-    if (v === undefined) v = c[k] = this.camTarget(k * CAM_DT);
+  Replay.prototype.camBallX = function (k) { // 격자 k(CAM_DT 간격)의 공 x(캐시). 안 보이면 null
+    var c = this._cbx || (this._cbx = {}), v = c[k];
+    if (v === undefined) { var b = this.ballAt(k * CAM_DT); v = c[k] = b.vis && isFinite(b.x) ? this.camClampX(b.x) : null; }
     return v;
   };
-  Replay.prototype.camGrid = function (k) { // 격자 k에서의 카메라 중심(m)(캐시)
-    var c = this._cgC || (this._cgC = {}), v = c[k];
+  Replay.prototype.camRallyK = function (i, k) { // i번째 서브의 랠리를 따라가는 중심(격자 k, 캐시). 랠리 밖 시각은 시작·끝 자리로 채워 다른 랠리가 섞이지 않아요
+    var g = this.camSegs()[i], c = g.cache || (g.cache = {}), v = c[k];
     if (v !== undefined) return v;
-    if (!CAM_KF) { CAM_KF = gaussKernel(CAM_SIG_F, CAM_LEAD); CAM_KS = gaussKernel(CAM_SIG_S, 0); }
-    var f = 0, sl = 0, j, a;
-    for (j = -CAM_KF.n; j <= CAM_KF.n; j++) f += CAM_KF.w[j + CAM_KF.n] * this.camTargetK(k + j + CAM_KF.off);
-    for (j = -CAM_KS.n; j <= CAM_KS.n; j++) sl += CAM_KS.w[j + CAM_KS.n] * this.camTargetK(k + j);
-    a = f - sl;
-    return (c[k] = sl + a * smooth(Math.abs(a) / (1.6 * CAM_DEAD)));
+    if (!CAM_W) CAM_W = camKernel();
+    var sum = 0, j, tau, x, last = g.x0;
+    for (j = -CAM_W.n; j <= CAM_W.n; j++) {
+      tau = (k + j) * CAM_DT;
+      if (tau <= g.t) x = g.x0;
+      else if (tau >= g.te) x = g.lx;
+      else { x = this.camBallX(k + j); if (x === null) x = last; }
+      last = x; sum += CAM_W.w[j + CAM_W.n] * x;
+    }
+    return (c[k] = sum);
   };
   Replay.prototype.camXAt = function (t) {
-    var u = t / CAM_DT, k = Math.floor(u), q = u - k;
-    return lerp(this.camGrid(k), this.camGrid(k + 1), q);
+    var segs = this.camSegs(), i = lastIdx(segs, t), g = segs[i], nx = segs[i + 1];
+    if (g && t < g.te + CAM_LOCK_POST) { // 랠리(+떨어진 자리에 자리 잡는 시간)
+      var u = t / CAM_DT, k = Math.floor(u), v = lerp(this.camRallyK(i, k), this.camRallyK(i, k + 1), u - k);
+      v = lerp(g.H, v, smooth((t - g.t) / CAM_SERVE_IN));
+      if (g.te < Infinity) v = lerp(v, g.lx, smooth((t - (g.te - CAM_LOCK_PRE)) / (CAM_LOCK_PRE + CAM_LOCK_POST)));
+      return v;
+    }
+    var hold = g ? g.lx : this.court.netX; // 첫 서브 전에는 코트 가운데
+    if (hold == null) hold = this.court.netX;
+    if (nx && t >= nx.ws) return lerp(hold, nx.H, ease5((t - nx.ws) / (nx.we - nx.ws)));
+    return hold;
   };
 
   Replay.prototype.playerX = function (id, t) {
@@ -671,7 +684,7 @@
       var over = t - (s.t + s.ms), ow = over / 1000, ex = s.x0 + s.vx * endTau, ey = Math.max(0, s.y0 + s.vy * endTau - 0.5 * G * endTau * endTau), vye = s.vy - G * endTau, sg = s.vx >= 0 ? 1 : -1, dx;
       // 다음 서브 준비(공을 쥐는 순간)가 시작되면 떨어진 공은 먼저 사라져요(예전엔 네트에 걸린 공이 서버 손으로 순간이동)
       var tailMs = function (ms) { return next && next.kind === 'serve' ? Math.min(ms, next.t + (self.serveTypeAt(next.t) ? HOLD_FROM : -650) - (s.t + s.ms) - 30) : ms; };
-      if (s.end === 'ground') {
+      if (s.end === 'ground' || (s.end === 'out' && ey < 0.05)) { // 라인 밖 바닥에 떨어진 공도 그 자리에서 튕겨요(그대로 날아가 버리지 않게)
         if (over >= tailMs(900)) return { vis: false };
         // 바닥: 작게 튕기고(반발 0.32, 첫 튕김 ≤ 3.4m/s) 구르며 멈춰요. 구르는 거리는 최대 약 0.9m.
         var rv = clamp(s.vx * 0.12, -2, 2); dx = rv * 0.32 * (1 - Math.exp(-ow / 0.32));
@@ -1051,7 +1064,7 @@
   };
   // 가장자리 부드러운 제한: 벽에 부딪혀 '탁' 멈추지 않고 끝 1.2m 안에서 속도가 서서히 줄어요(C1 연속, 한계값에는 점근)
   Renderer.prototype.camVx0Soft = function (cx) {
-    var lo = -VIEW_PAD, hi = this.L + VIEW_PAD - this.span, m = 1.2, v = cx - this.span / 2;
+    var pad = this.span < this.fullSpan ? CAM_PAD : VIEW_PAD, lo = -pad, hi = this.L + pad - this.span, m = 1.2, v = cx - this.span / 2;
     if (hi - lo < 2 * m) return clamp(v, lo, hi);
     if (v < lo + m) v = lo + m * Math.exp((v - lo - m) / m);
     else if (v > hi - m) v = hi - m * Math.exp((hi - m - v) / m);
@@ -1059,25 +1072,12 @@
   };
   // 보기 방식 바꾸기('auto'·'zoom'·'full'). 바뀐 뒤 실제로 확대 중인지 돌려줘요.
   Renderer.prototype.setView = function (v) { this.view = v; this.size(); return this.follow; };
-  // 따라가기 카메라: 공(없으면 네트)을 향해 부드럽게 이동. 서브 도움닫기처럼 공이 코트 밖이어도 따라가요.
+  // 따라가기 카메라: 랠리는 공을 따라가고, 득점하면 떨어진 자리에 고정, 토스 직전에 서버 쪽으로 휙(Replay.camXAt).
   Renderer.prototype.followCam = function (st) {
     if (!this.follow) return;
     // 시각 st.t만으로 정해지는 순수 함수(Replay.camXAt): 상태·벽시계 시간에 의존하지 않아 탐색·되감기·정지(히트스탑·컷신)에도 안 튀어요.
     this.camX = this.replay.camXAt(st.t);
     this.vx0 = this.camVx0Soft(this.camX);
-  };
-  // 공이 안 보일 때(득점 뒤~서브 전) 카메라 목표: 곧 서브할 선수 쪽(없으면 네트). 서버가 걸어가는 동안 미리 따라가요.
-  Renderer.prototype.serveCamX = function (st) {
-    var R = this.replay, T = R.touches || [], net = R.court.netX;
-    for (var i = 0; i < T.length; i++) {
-      var e = T[i]; if (e.t < st.t) continue; if (e.t - st.t > 6000) break;
-      if (e.action !== 'serve') continue;
-      var p = st.players && st.players[e.p]; if (!p || !isFinite(p.x)) break;
-      // 서브 4초 전부터 네트 → 서버로 서서히(먼저 득점 장면을 잠깐 보여 준 뒤 이동)
-      var k = smooth(clamp(1 - (e.t - st.t - 600) / 3400, 0, 1));
-      return lerp(net, p.x + (p.team === 0 ? 2.5 : -2.5), k);
-    }
-    return net;
   };
   Renderer.prototype.X = function (x) { return (x - this.vx0) * this.s; };
   Renderer.prototype.Y = function (y) { return this.ground - y * this.s; };
@@ -1118,7 +1118,8 @@
     // 카메라: 110km/h 이상 스파이크가 상대 코트 바닥에 꽂히는 순간 공 쪽으로 확대합니다.
     var cam = this.replay.cameraAt(st.t), z = cam.z, tx = 0, ty = 0;
     if (z > 1.001) {
-      tx = clamp(this.w / 2 - z * this.X(cam.x), this.w - z * this.w, 0);
+      // 따라가기 보기에서는 화면 가운데를 축으로 확대해요(득점 자리에 고정한 화면이 네트 쪽으로 밀리지 않게)
+      tx = clamp(this.w / 2 - z * (this.follow ? this.w / 2 : this.X(cam.x)), this.w - z * this.w, 0);
       ty = clamp(this.h * 0.58 - z * this.Y(cam.y), this.h - z * this.h, 0);
     }
     this.cam = { z: z, tx: tx, ty: ty };
