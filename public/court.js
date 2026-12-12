@@ -384,6 +384,14 @@
     // (v17) 컷신은 더 이상 히트스탑(그리는 시각만 붙잡고 나중에 빨리 따라잡기)을 쓰지 않아요 — 따라잡는 동안 경기가 건너뛰듯 보였어요.
     //   대신 화면(app.js)이 재생 시계 자체를 CS_LEN 동안 멈춰요(cutsceneCross). 멈춘 만큼 실시간 중계가 서버보다 살짝 늦어지는 건 마지막 득점 슬로우와 같아요.
     this.hitStops.sort(function (a, b) { return a.t - b.t; });
+    // (12/13) 히트스탑을 차례로 이어 붙여요: 각 멈춤은 '화면이 그 순간에 닿는 실제 시각(r)'에 시작하고, 그때 이미 밀린 시간(L0)을 안고 멈췄다가 함께 따라잡아요.
+    //   → 강타 히트스탑 뒤 따라잡는 중에 나온 킬 블록도 제 순간에 확실히 멈춰요(예전엔 둘 중 큰 쪽만 써서 묻혔어요).
+    var prevH = null;
+    this.hitStops.forEach(function (h) {
+      var lo = h.t, hi = h.t + HS_SPAN + 4000;
+      if (prevH) for (var it = 0; it < 40; it++) { var md = (lo + hi) / 2; if (md - lagIn(prevH, md) < h.t) lo = md; else hi = md; }
+      h.r = prevH ? hi : h.t; h.L0 = prevH ? Math.max(0, lagIn(prevH, h.r)) : 0; prevH = h;
+    });
     this.lastStands = [];
     this.skUse = {}; // 선수별 발동 기록(HUD 쿨타임용): [{ t, off }] (off는 최후의 저항이 끝나는 시각)
     this._hud = {};
@@ -515,6 +523,13 @@
   //   서버 시계(실시간 중계의 기준)는 그대로 흐르고 화면에 보이는 시각만 displayT(t)로 되돌려 그려요 → 모두 같은 시각을 기준으로 보고,
   //   t만으로 정해지는 순수 함수라 탐색·되감기·배속에도 같은 시각엔 같은 그림이에요(예전 슬로우 모션처럼 누적 지연이 생기지 않음).
   //   멈춘 만큼 늦어진 화면은 HS_CATCH 동안 아주 조금 빠르게(최대 약 1.4배) 부드럽게 따라잡아요.
+  function lagIn(h, t) { // 히트스탑 h가 맡은 구간에서 실제 시각 t의 밀린 시간(ms)
+    var u = t - h.r, cm = h.cm || HS_CATCH, tot = h.L0 + h.hold;
+    if (u < 0) return 0;
+    if (u < h.hold) return h.L0 + u;
+    if (u < h.hold + cm) { var q = (u - h.hold) / cm; return tot * (1 - q * q * q * (q * (q * 6 - 15) + 10)); }
+    return 0;
+  }
   function lagOf(u, hold, cm) { // 이벤트 후 경과 u(ms)에서 화면이 서버 시각보다 늦은 정도(ms)
     if (u < 0) return 0;
     if (u < hold) return u;
@@ -529,13 +544,17 @@
     if (lo >= L.length || L[lo] > t) return 1;
     return clamp(1 - (t - L[lo]) / SLOT_X, 0, 1);
   };
+  // 실제 시각 t에서 화면이 밀린 시간(ms): 화면이 이미 닿은 마지막 히트스탑이 맡아요
+  Replay.prototype.lagAt = function (t) {
+    var hs = this.hitStops, lo = 0, hi = hs.length - 1, k = -1;
+    while (lo <= hi) { var m = (lo + hi) >> 1; if (hs[m].r <= t) { k = m; lo = m + 1; } else hi = m - 1; }
+    return k < 0 ? 0 : lagIn(hs[k], t);
+  };
   Replay.prototype.displayT = function (t) {
-    var hs = this.hitStops, i = lastIdx(hs, t), lag = 0, hold = null;
-    for (var k = i; k >= 0; k--) {
-      var u = t - hs[k].t; if (u >= HS_SPAN) break;
-      var l = lagOf(u, hs[k].hold, hs[k].cm); if (l > lag) lag = l;
-      if (hs[k].kind && u >= 0 && u < hs[k].hold + 140 && (!hold || u < hold.u)) hold = { u: u, hold: hs[k].hold, kind: hs[k].kind, t: hs[k].t };
-    }
+    var hs = this.hitStops, lag = this.lagAt(t), hold = null;
+    var lo = 0, hi = hs.length - 1, k = -1;
+    while (lo <= hi) { var m = (lo + hi) >> 1; if (hs[m].r <= t) { k = m; lo = m + 1; } else hi = m - 1; }
+    if (k >= 0 && hs[k].kind) { var u = t - hs[k].r; if (u < hs[k].hold + 140) hold = { u: u, hold: hs[k].hold, kind: hs[k].kind, t: hs[k].t }; }
     this.hsNow = { raw: t, disp: t - lag, hold: hold };
     return t - lag;
   };
@@ -558,7 +577,7 @@
     return null;
   };
   // 재생 속도 배율(1 = 보통). 경기를 끝내는 마지막 득점 직전만 느리게(스매시는 위의 히트스탑으로 처리).
-  Replay.prototype.slowAt = function (t) { return Math.min(this.slowBase(t), this.slamSlow(t)); };
+  Replay.prototype.slowAt = function (t) { var d = this.hitStops && this.hitStops.length ? t - this.lagAt(t) : t; return Math.min(this.slowBase(d), this.slamSlow(d)); }; // (12/13) 화면에 보이는 시각 기준: 히트스탑으로 밀린 동안 착지 전부터 느려지지 않게
   // 강스파이크 착지 슬로우 배율(1 = 보통)
   Replay.prototype.slamSlow = function (t) {
     var L = this.slams, S = SLAM_SLOW, v = 1;
@@ -2586,7 +2605,7 @@
     var c = this.ctx, s = this.s, dpr = this.dpr, cv = this.canvas, i, j;
     for (i = 0; i < L.length; i++) {
       var h = L[i], hn = this.replay.hsNow, age = st.t - h.t;
-      if (hn && Math.abs(hn.disp - st.t) < 0.5) age = Math.max(age, hn.raw - h.t - 12) * 0.85; // 멈춘 동안에도 실제 시간으로 퍼지게
+      if (hn && hn.hold && hn.hold.kind === 'smash' && Math.abs(hn.hold.t - h.t - 12) < 2 && Math.abs(hn.disp - st.t) < 0.5) age = Math.max(age, hn.hold.u) * 0.85; // 멈춘 동안에도 실제 시간으로 퍼지게
       if (age < -2 || age > SMASH_WARP_MS) continue;
       var b = this.replay.ballAt(h.t + 1); if (!b || !isFinite(b.x)) continue;
       var x = this.X(b.x), y = this.Y(b.y) - s * 0.2, k = clamp(age / SMASH_WARP_MS, 0, 1), str = Math.pow(1 - k, 1.4) * (0.8 + 0.2 * clamp((h.kmh - 180) / 60, 0, 1));
