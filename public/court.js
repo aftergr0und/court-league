@@ -18,7 +18,7 @@
   var FINAL_SLOW = { from: -700, to: 250, factor: 0.3, ease: 160 }; // 경기 마지막 득점 직전 슬로우 모션
   // (12/13 Song) 180km/h 이상 강스파이크가 상대 코트 바닥에 꽂히는 순간: 거의 멈춘 듯한 슬로우(core 동안 factor) 뒤 부드럽게 원래 속도로.
   //   착지 core(0~80ms)를 약 1초, 앞뒤 완급까지 합쳐 실제로 약 2초 정도 머물러요.
-  var SLAM_KMH = 180, SLAM_SLOW = { pre: 100, core0: -20, core1: 70, post: 380, factor: 0.1 };
+  var SLAM_KMH = 180, SLAM_SLOW = { pre: 1, core0: 0, core1: 90, post: 380, factor: 0.1 }; // (12/13 Song) 착지 전에는 그대로, 바닥에 닿는 순간부터 슬로우
   var SMASH_HOLD = 130, SMASH_WARP_MS = 560; // (12/13) 180km/h 이상 타격: 히트스탑(ms)과 공간 왜곡 연출 길이
   var CUE_MS = 1500, LONG_RALLY = 18, HOT_RALLY = 12, NET_FX_MS = 750, DOWN_FX_MS = 1300;
   var MEGA_IMPACT_MS = 1100;
