@@ -723,6 +723,7 @@
   S.fx_dok_ttukttak = function (t) { [0, 0.16].forEach(function (d) { kick(t + d, 0.5, true); smp(t + d, 'block', 0.4, 1.4, { punch: 1 }); bell(t + d, N[d ? 8 : 6], 0.07, 0.6, 0.9); }); };
   S.fx_dok_onefoot = function (t) { dkTaiko(t, 0.8); kick(t + 0.02, 0.7, true); fizz(t + 0.04, 8, 0.12, 0.4, 900); };
   S.fx_dok_lure = function (t) { dkWhistle(t, 0.8, 0.06, 520, 880); dkWhistle(t + 0.15, 0.7, 0.04, 990, 700); for (var i = 0; i < 3; i++) cBell(t + 0.1 + i * 0.12, N[7 + i], 0.04, 1.0); };
+  S.smashWarp = function (t) { cTone(t, 'sine', 170, 38, 0.38, 0.55, 0.002, 0.2); cSweep(t, 0.32, 4200, 260, 0.2, 1.1, 'bandpass', 0.04); noise(t, 0.05, 0.3, 'highpass', 3000, 0.7, master); };
   S.dkWispHit = function (t) { dkWhistle(t, 0.5, 0.05, 700, 1100); cBell(t + 0.02, N[9], 0.04, 1.0); }; // 거의 들리지 않는 '스윽'
   S.dkWispLand = function (t) { cTone(t, 'sine', 300, 150, 0.9, 0.12, 0.02, 0.85); for (var i = 0; i < 4; i++) cBell(t + 0.05 + i * 0.09, N[Math.max(0, 8 - i * 2)], 0.035, 1.1); cheer(t + 0.25, 'cheer_big', 0.4, 2); };
   // (12/13) 땅을 흔들며 솟는 도깨비: 낮은 지진음 + 북 박동 + 으르렁 → 치켜든 방망이가 휘익 내려와요
@@ -753,6 +754,7 @@
       else if (a === 'set') L.push({ t: e.t, fn: 'set', e: e });
       else if (a === 'spike' && e.skill === 'dokkaebi') { L.push({ t: e.t, fn: e.variant === 'wisp' ? 'dkWispHit' : 'dkClubHit', e: e }); if (e.variant !== 'wisp') L.push({ t: e.t - 1000, fn: 'dkClubRise', e: e }); } // (v25)
       else if (a === 'spike') L.push({ t: e.t, fn: 'spike', e: e });
+      if (a === 'spike' && e.kmh >= 180) L.push({ t: e.t, fn: 'smashWarp', e: e }); // (12/13) 180km/h 이상 타격: 공기가 찌그러지는 '훅' 소리
       else if (a === 'free' && e.third) L.push({ t: e.t, fn: 'cover', e: e });
       else if (a === 'dump' || a === 'free') L.push({ t: e.t, fn: 'soft', e: e });
       else if (a === 'block') L.push({ t: e.t, fn: e.result === 'stuff' ? 'stuff' : 'blockTouch', e: e });

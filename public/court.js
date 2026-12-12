@@ -19,6 +19,7 @@
   // (12/13 Song) 180km/h 이상 강스파이크가 상대 코트 바닥에 꽂히는 순간: 거의 멈춘 듯한 슬로우(core 동안 factor) 뒤 부드럽게 원래 속도로.
   //   착지 core(0~80ms)를 약 1초, 앞뒤 완급까지 합쳐 실제로 약 2초 정도 머물러요.
   var SLAM_KMH = 180, SLAM_SLOW = { pre: 100, core0: -20, core1: 70, post: 380, factor: 0.1 };
+  var SMASH_HOLD = 130, SMASH_WARP_MS = 560; // (12/13) 180km/h 이상 타격: 히트스탑(ms)과 공간 왜곡 연출 길이
   var CUE_MS = 1500, LONG_RALLY = 18, HOT_RALLY = 12, NET_FX_MS = 750, DOWN_FX_MS = 1300;
   var MEGA_IMPACT_MS = 1100;
   // SUPER DIG: 95km/h 이상 스파이크를 PERFECT로 받아낸 순간(연출만, 판정과 무관)
@@ -324,12 +325,15 @@
       if (e.action === 'block' && e.result === 'stuff' && self.players[e.p]) self.killBlocks.push({ t: e.t, p: e.p, team: self.players[e.p].team });
       if (e.action === 'spike' && e.kmh >= HIT_STOP_KMH) self.hardHits.push({ t: e.t, kmh: e.kmh });
     });
+    // (12/13) 180km/h 이상 스파이크를 치는 순간: 히트스탑 + 공간 왜곡 연출
+    this.smashHits = this.touches.filter(function (e) { return e.action === 'spike' && e.kmh >= SLAM_KMH && self.players[e.p]; }).map(function (e) { return { t: e.t, kmh: e.kmh, p: e.p, team: self.players[e.p].team }; });
     // 히트스탑 목록(재생 시각순): 강한 스파이크 타격, 초강력 스파이크 착지, 킬 블록, SUPER DIG·SAVE
     this.hitStops = [];
     // (v19) 스매시 히트스탑 제거: 강한 스파이크 타격(hardHits)과 초강력 스파이크 착지(megaImpacts)는 더 이상 화면을 멈추지 않아요.
     //   킬 블록과 SUPER DIG·SAVE는 그대로예요.
     this.killBlocks.forEach(function (k) { self.hitStops.push({ t: k.t, hold: HS_HOLD.block }); });
     this.superDigs.forEach(function (d) { self.hitStops.push({ t: d.t, hold: HS_HOLD.dig }); });
+    this.smashHits.forEach(function (h) { self.hitStops.push({ t: h.t + 1, hold: SMASH_HOLD, cm: 300 }); });
     this.hitStops.sort(function (a, b) { return a.t - b.t; });
     // 배너는 한 번에 하나: KILL BLOCK·SUPER DIG 배너가 떠 있는 동안 생긴 상황 배너는 그 배너가 빠진 뒤에 이어서 띄워요
     this.cues.forEach(function (q) {
@@ -1357,6 +1361,7 @@
     // 초강력 스파이크 착지 이펙트(공·선수 위에 그림)
     if (st.impact && st.impact.mega && !ownBoom) this.drawMegaImpact2(st.impact);
 
+    this.drawSmashWarp(st); // (12/13) 180km/h 이상 타격 순간의 공간 왜곡
     // (12/13) 강스파이크 착지 슬로우: 가장자리를 어둡게 + 착지점에 하얀 섬광이 길게 남아요
     var slm = this.replay.slamSlow ? this.replay.slamSlow(st.t) : 1;
     if (slm < 0.999) {
@@ -2523,6 +2528,37 @@
   Renderer.prototype.drawDokkaebiWorld = function (st, layer) {
     var list = this.replay.dkAt && this.replay.dkAt(st.t); if (!list) return;
     for (var i = 0; i < list.length; i++) { if (list[i].variant === 'wisp') this.dkWisp(st, list[i], layer); else this.dkGiant(st, list[i], layer); }
+  };
+  // (12/13) 180km/h 이상 스파이크를 치는 순간: 타점에서 공기가 찌그러지듯 퍼지는 굴절 고리(화면을 고리 모양으로 살짝 늘이고 줄여요) + 가운데가 볼록해지는 렌즈 + 섬광
+  Renderer.prototype.drawSmashWarp = function (st) {
+    var L = this.replay.smashHits; if (!L || !L.length) return;
+    var c = this.ctx, s = this.s, dpr = this.dpr, cv = this.canvas, i, j;
+    for (i = 0; i < L.length; i++) {
+      var h = L[i], age = st.t - h.t; if (age < -2 || age > SMASH_WARP_MS) continue;
+      var b = this.replay.ballAt(h.t + 1); if (!b || !isFinite(b.x)) continue;
+      var x = this.X(b.x), y = this.Y(b.y) - s * 0.2, k = clamp(age / SMASH_WARP_MS, 0, 1), str = Math.pow(1 - k, 1.4) * (0.8 + 0.2 * clamp((h.kmh - 180) / 60, 0, 1));
+      var R = s * (0.9 + 8.5 * easeOut(k)), bw = s * (0.9 + 1.4 * k), X = x * dpr, Y = y * dpr;
+      c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+      // ① 굴절 고리: 고리 안쪽 띠는 바깥으로 밀고(확대), 바깥쪽 띠는 안으로 당겨요(축소) → 공간이 일렁이는 느낌
+      var bands = [[R - bw, R - bw * 0.5, 1 + 0.07 * str], [R - bw * 0.5, R, 1 + 0.035 * str], [R, R + bw * 0.5, 1 - 0.035 * str], [R + bw * 0.5, R + bw, 1 - 0.06 * str]];
+      for (j = 0; j < bands.length; j++) {
+        var r0 = Math.max(0, bands[j][0]) * dpr, r1 = bands[j][1] * dpr, sc = bands[j][2]; if (r1 <= r0) continue;
+        c.save(); c.beginPath(); c.arc(X, Y, r1, 0, 6.283); c.arc(X, Y, r0, 0, 6.283, true); c.clip();
+        c.globalAlpha = 0.9; c.drawImage(cv, X - X * sc, Y - Y * sc, cv.width * sc, cv.height * sc); c.restore();
+      }
+      // ② 가운데 렌즈: 처음 잠깐 볼록하게 부풀었다가 가라앉아요
+      var lens = age < 240 ? Math.sin(Math.PI * clamp(age / 240, 0, 1)) : 0;
+      if (lens > 0.02) { var lr = s * 1.3 * dpr, ls = 1 + 0.12 * lens; c.save(); c.beginPath(); c.arc(X, Y, lr, 0, 6.283); c.clip(); c.drawImage(cv, X - X * ls, Y - Y * ls, cv.width * ls, cv.height * ls); c.restore(); }
+      c.restore();
+      // ③ 빛: 고리 가장자리의 얇은 빛 + 색수차 테두리 + 타격 섬광 + 사방으로 튀는 짧은 공기 결
+      c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
+      c.globalAlpha = 0.55 * str; c.strokeStyle = '#FFFFFF'; c.lineWidth = 1.6; c.beginPath(); c.arc(x, y, R, 0, 6.283); c.stroke();
+      c.globalAlpha = 0.35 * str; c.lineWidth = 2.4; c.strokeStyle = '#FF5A7A'; c.beginPath(); c.arc(x - s * 0.06, y, R + s * 0.08, 0, 6.283); c.stroke(); c.strokeStyle = '#5AD8FF'; c.beginPath(); c.arc(x + s * 0.06, y, R - s * 0.08, 0, 6.283); c.stroke();
+      if (age < 160) { var fa = 1 - age / 160; glow(c, x, y, s * (1.2 + 1.5 * (1 - fa)), '#FFFFFF', 0.9 * fa); }
+      c.globalAlpha = 0.7 * str; c.strokeStyle = '#FFFFFF'; c.lineWidth = 1.2; c.beginPath();
+      for (j = 0; j < 14; j++) { var an = j * 0.4488 + rnd(j + h.t % 97) * 0.3, q0 = R * (0.55 + 0.15 * rnd(j + 3)), q1 = R * (0.8 + 0.25 * rnd(j + 5)); c.moveTo(x + Math.cos(an) * q0, y + Math.sin(an) * q0); c.lineTo(x + Math.cos(an) * q1, y + Math.sin(an) * q1); }
+      c.stroke(); c.restore();
+    }
   };
   Renderer.prototype.dkShake = function (st) { // 방망이 타격·착지 흔들림 세기(0~3.4)
     var list = this.replay.dkAt && this.replay.dkAt(st.t), m = 0; if (!list) return 0;
