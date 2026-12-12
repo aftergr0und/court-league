@@ -56,7 +56,7 @@
   var SKILL_EN = { dok_gamtu: 'GOBLIN HAT', dok_ttukttak: 'TTUKTTAK TOSS', dok_onefoot: 'ONE-LEG SMASH', dok_lure: 'WILL-O-WISP', dokkaebi: 'DOKKAEBI', sky_spike: 'SKY SPIKE', hunter: 'HUNTER', zero_tempo: 'ZERO TEMPO', absolute_guard: 'ABSOLUTE GUARD', aurora_set: 'AURORA SET', tidal_dig: 'TIDAL DIG', comet_spike: 'COMET SPIKE', last_stand: 'LAST STAND', cannon: 'CANNON EX', wall: 'IRON WALL', server: 'SERVE MASTER', iron: 'IRON BODY', sniper: 'SNIPER', quick_combo: 'QUICK COMBO', hunt_set: 'HUNTER TOSS', iron_wall_dig: 'IRON DIG', poacher: 'POACHER', jump_serve_ace: 'JUMP SERVE ACE', hunt_exec: 'HUNTER EX' };
 
   // (v25) 5스텝 도깨비 수호신: 발동마다 전용 컷신(DK_CS_LEN ms, 재생 시계를 그만큼 멈춰요) + 코트 위 도깨비불·거대 도깨비 연출
-  var DK_CS_LEN = 2700, DK_GIANT_PRE = 1000, DK_LAND_MS = 1500;
+  var DK_CS_LEN = 2700, DK_GIANT_PRE = 1000, DK_LAND_MS = 2000;
   var POINT_FX_MS = 900; // 득점 섬광
   var SET_FX_MS = 1400; // 세트 종료 띠
 
@@ -2322,7 +2322,7 @@
   }
   // 도깨비 얼굴(정면): 금빛 뿔·검은 갈기·금 테두리·불타는 눈·송곳니. S = 얼굴 크기. o.eye 0~1(눈빛), o.rage 0~1(입 벌림)
   function dkHead(c, cx, cy, S, o) {
-    var w = S * 0.46, eye = o.eye || 0, rage = o.rage || 0, rim = o.rim || DK.gold, a = o.a == null ? 1 : o.a, i;
+    var w = S * 0.46, eye = o.eye || 0, rage = o.rage || 0, rim = o.rim || DK.gold, a = o.a == null ? 1 : o.a, i, look = o.look || 0, fcx = cx + look * w * 0.24; // look: 바라보는 쪽(-1 왼쪽 ~ 1 오른쪽)
     if (a <= 0.01) return;
     c.save(); c.globalAlpha = a; c.lineJoin = 'round';
     var hg = c.createLinearGradient(0, cy - S * 0.95, 0, cy - S * 0.3); hg.addColorStop(0, '#FFF1C4'); hg.addColorStop(0.5, DK.gold2); hg.addColorStop(1, '#6B4310');
@@ -2343,21 +2343,21 @@
     var fg = c.createRadialGradient(cx, cy - S * 0.1, S * 0.05, cx, cy, S * 0.6); fg.addColorStop(0, '#26262C'); fg.addColorStop(1, '#09090C');
     c.fillStyle = fg; c.fill(); c.strokeStyle = rim; c.lineWidth = Math.max(1.5, S * 0.022); c.stroke();
     c.strokeStyle = colorA(DK.gold, 0.6); c.lineWidth = Math.max(1, S * 0.012);
-    c.beginPath(); c.moveTo(cx - w * 0.3, cy - S * 0.31); c.quadraticCurveTo(cx, cy - S * 0.37, cx + w * 0.3, cy - S * 0.31); c.stroke();
+    c.beginPath(); c.moveTo(fcx - w * 0.3, cy - S * 0.31); c.quadraticCurveTo(fcx, cy - S * 0.37, fcx + w * 0.3, cy - S * 0.31); c.stroke();
     c.fillStyle = DK.red;
-    [-1, 1].forEach(function (sd) { c.beginPath(); c.moveTo(cx + sd * w * 0.12, cy - S * 0.12); c.lineTo(cx + sd * w * 0.78, cy - S * 0.26); c.lineTo(cx + sd * w * 0.7, cy - S * 0.16); c.closePath(); c.fill(); });
+    [-1, 1].forEach(function (sd) { c.beginPath(); c.moveTo(fcx + sd * w * 0.12, cy - S * 0.12); c.lineTo(fcx + sd * w * 0.78, cy - S * 0.26); c.lineTo(fcx + sd * w * 0.7, cy - S * 0.16); c.closePath(); c.fill(); });
     [-1, 1].forEach(function (sd) {
-      var ex = cx + sd * w * 0.42, ey = cy - S * 0.06;
-      c.fillStyle = '#1A0A04'; c.beginPath(); c.ellipse(ex, ey, w * 0.24, S * 0.075, sd * -0.18, 0, 6.283); c.fill();
-      if (eye > 0.01) { c.fillStyle = colorA('#FFC23D', eye); c.beginPath(); c.ellipse(ex, ey, w * 0.2, S * 0.058, sd * -0.18, 0, 6.283); c.fill(); c.fillStyle = colorA('#FFFFFF', eye); c.beginPath(); c.ellipse(ex + sd * w * 0.02, ey, w * 0.05, S * 0.03, 0, 0, 6.283); c.fill(); }
+      var ex = fcx + sd * w * 0.42, ey = cy - S * 0.06;
+      c.fillStyle = '#1A0A04'; c.beginPath(); var far = look && sd === -Math.sign(look) ? 0.8 : 1; c.ellipse(ex, ey, w * 0.24 * far, S * 0.075, sd * -0.18, 0, 6.283); c.fill();
+      if (eye > 0.01) { c.fillStyle = colorA('#FFC23D', eye); c.beginPath(); c.ellipse(ex, ey, w * 0.2 * far, S * 0.058, sd * -0.18, 0, 6.283); c.fill(); c.fillStyle = colorA('#FFFFFF', eye); c.beginPath(); c.ellipse(ex + (look || sd) * w * 0.05, ey, w * 0.05, S * 0.03, 0, 0, 6.283); c.fill(); }
     });
     c.fillStyle = '#1C1C21'; c.strokeStyle = colorA(DK.gold, 0.55); c.lineWidth = Math.max(1, S * 0.01);
-    c.beginPath(); c.moveTo(cx, cy + S * 0.02); c.quadraticCurveTo(cx + w * 0.2, cy + S * 0.15, cx + w * 0.16, cy + S * 0.18); c.lineTo(cx - w * 0.16, cy + S * 0.18); c.quadraticCurveTo(cx - w * 0.2, cy + S * 0.15, cx, cy + S * 0.02); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(fcx, cy + S * 0.02); c.quadraticCurveTo(fcx + w * 0.2, cy + S * 0.15, fcx + w * 0.16, cy + S * 0.18); c.lineTo(fcx - w * 0.16, cy + S * 0.18); c.quadraticCurveTo(fcx - w * 0.2, cy + S * 0.15, fcx, cy + S * 0.02); c.fill(); c.stroke();
     var mh = S * (0.07 + 0.12 * rage), my = cy + S * 0.31;
-    c.fillStyle = '#3A0806'; c.beginPath(); c.moveTo(cx - w * 0.62, my - S * 0.04); c.quadraticCurveTo(cx, my - S * 0.02 + mh * 0.2, cx + w * 0.62, my - S * 0.04); c.quadraticCurveTo(cx, my + mh, cx - w * 0.62, my - S * 0.04); c.fill();
+    c.fillStyle = '#3A0806'; c.beginPath(); c.moveTo(fcx - w * 0.62, my - S * 0.04); c.quadraticCurveTo(fcx, my - S * 0.02 + mh * 0.2, fcx + w * 0.62, my - S * 0.04); c.quadraticCurveTo(fcx, my + mh, fcx - w * 0.62, my - S * 0.04); c.fill();
     c.fillStyle = '#F2EAD6';
-    for (i = -3; i <= 3; i++) { var tx = cx + i * w * 0.15; c.beginPath(); c.moveTo(tx - w * 0.06, my - S * 0.03); c.lineTo(tx + w * 0.06, my - S * 0.03); c.lineTo(tx, my + S * 0.025); c.closePath(); c.fill(); }
-    [-1, 1].forEach(function (sd) { var fx = cx + sd * w * 0.42; c.beginPath(); c.moveTo(fx - w * 0.07, my); c.lineTo(fx + w * 0.07, my); c.lineTo(fx + sd * w * 0.02, my - S * 0.14); c.closePath(); c.fill(); });
+    for (i = -3; i <= 3; i++) { var tx = fcx + i * w * 0.15; c.beginPath(); c.moveTo(tx - w * 0.06, my - S * 0.03); c.lineTo(tx + w * 0.06, my - S * 0.03); c.lineTo(tx, my + S * 0.025); c.closePath(); c.fill(); }
+    [-1, 1].forEach(function (sd) { var fx = fcx + sd * w * 0.42; c.beginPath(); c.moveTo(fx - w * 0.07, my); c.lineTo(fx + w * 0.07, my); c.lineTo(fx + sd * w * 0.02, my - S * 0.14); c.closePath(); c.fill(); });
     c.restore();
   }
   // 도깨비 방망이(금징이 박힌 몽둥이). 손잡이 (x, y)에서 각도 ang 방향으로 길이 L. heat 0~1 = 달아오름
@@ -2491,44 +2491,88 @@
   };
   Renderer.prototype.dkShake = function (st) { // 방망이 타격·착지 흔들림 세기(0~3.4)
     var list = this.replay.dkAt && this.replay.dkAt(st.t), m = 0; if (!list) return 0;
-    for (var i = 0; i < list.length; i++) { var o = list[i], d = st.t - o.landT, dh = st.t - o.hitT; if (o.variant === 'club') { if (d >= 0 && d < 600) m = Math.max(m, 3.4 * Math.pow(1 - d / 600, 2)); if (dh >= 0 && dh < 260) m = Math.max(m, 1.6 * (1 - dh / 260)); } }
+    for (var i = 0; i < list.length; i++) { var o = list[i], d = st.t - o.landT, dh = st.t - o.hitT; if (o.variant === 'club') { if (d >= 0 && d < 900) m = Math.max(m, 6.5 * Math.pow(1 - d / 900, 2)); if (dh >= 0 && dh < 300) m = Math.max(m, 2.4 * (1 - dh / 300)); var dr = st.t - (o.hitT - DK_GIANT_PRE); if (dr >= 0 && dr < 700) m = Math.max(m, 1.3 * (1 - dr / 700)); } }
     return m;
   };
   Renderer.prototype.dkGiant = function (st, o, layer) {
     var c = this.ctx, s = this.s, t = st.t, d = t - o.hitT, dl = t - o.landT, dir = o.team === 0 ? 1 : -1, i;
     var p = st.players[o.p], px = p ? p.x : o.x0;
     if (layer === 'back') {
-      // 공격수 뒤에서 거대한 도깨비가 땅을 뚫고 솟아올라 방망이를 치켜들고, 타격 순간 내려쳐요. 타격 뒤 0.6초에 걸쳐 연기처럼 사라짐
-      var app = smooth((d + DK_GIANT_PRE) / 650), fade = 1 - smooth((d - 150) / 450), a = app * fade; if (a <= 0.01) return;
-      var gx = this.X(px - dir * 1.6), gy = this.ground, H = Math.min(s * 6.2, (this.ground - 4) / 1.12) * (0.85 + 0.15 * app), sink = (1 - app) * H * 0.5;
+      // (12/13) 거대한 도깨비의 상체가 땅을 흔들며 솟아올라(상대 쪽을 바라봄) 관절 달린 팔로 방망이를 치켜들었다가, 타격 순간 공을 향해 내리쳐요
+      var since = d + DK_GIANT_PRE, rise = dkEase(since / 620), fade = 1 - smooth((d - 220) / 520), a = smooth(since / 120) * fade; if (a <= 0.01) return;
+      var H = Math.min(s * 5.4, (this.ground - 6) / 1.2), gy = this.ground, R = this;
+      var quake = 1 - smooth((since - 520) / 260), slamQ = d >= 0 && d < 260 ? 1 - d / 260 : 0, fl = Math.floor(t / 26);
+      var jx = (rnd(fl) - 0.5) * s * (0.4 * quake + 0.3 * slamQ), jy = (rnd(fl + 5) - 0.5) * s * (0.25 * quake + 0.2 * slamQ);
+      var gx = this.X(px - dir * 1.6) + jx, sink = (1 - rise) * H * 0.85 + jy;
+      var shY = gy - H * 0.6 + sink;
+      // 방망이 자세: 솟는 동안 앞으로 늘어뜨림 → 치켜듦(-450~-150ms) → 내려침(-150~0ms)
+      var wu = dkEase((d + 450) / 300), sw = d < -150 ? 0 : dkEase((d + 150) / 150), ft = d <= 0 ? 0 : easeOut(d / 140), lean = 0.1 * sw + 0.06 * ft - 0.05 * wu * (1 - sw); // ft: 공을 친 뒤 바닥 쪽으로 끝까지 내려치는 마무리
+      var hit = this.replay.ballAt(o.hitT + 1), hbx = (hit && hit.vis !== false && isFinite(hit.x)) ? this.X(hit.x) : gx + dir * H, hby = (hit && isFinite(hit.y)) ? this.Y(hit.y) - s * 0.2 : gy - H * 0.7;
+      var L1 = H * 0.22, L2 = H * 0.21, aw = H * 0.09;
+      // 오른쪽을 본다고 놓고 계산한 뒤 dir로 뒤집어요(P: 몸 기준 좌표 → 화면, A: 각도 → 화면 각도)
+      var P = function (dx, dy) { var cl = Math.cos(lean), sl = Math.sin(lean), rx = dx * cl - dy * sl, ry = dx * sl + dy * cl; return { x: gx + dir * rx, y: gy + ry }; };
+      var A = function (th) { return (dir > 0 ? th : Math.PI - th) + dir * lean; };
+      var lerp = function (p, q, k) { return p + (q - p) * k; };
+      var shF = P(H * 0.27, shY - gy + H * 0.05), shB = P(-H * 0.27, shY - gy + H * 0.03);
+      // 내려칠 때 손 위치(앞팔 끝)에서 공까지 → 방망이 각도·길이
+      var a1s = A(0.35), a2s = A(0.55), hsx = shF.x + Math.cos(a1s) * L1 + Math.cos(a2s) * L2, hsy = shF.y + Math.sin(a1s) * L1 + Math.sin(a2s) * L2;
+      var cAng = Math.atan2(hby - hsy, (hbx - hsx) * dir), clubL = clamp(Math.hypot(hbx - hsx, hby - hsy), H * 0.38, H * 0.66);
+      var A1 = A(lerp(lerp(1.2, -2.0, wu), 0.35, sw) + 0.45 * ft), A2 = A(lerp(lerp(0.3, -3.3, wu), 0.55, sw) + 0.5 * ft), C = A(lerp(lerp(-0.6, -3.5, wu), cAng, sw) + (Math.max(cAng + 0.5, 1.0) - cAng) * ft - lean);
+      var ex = shF.x + Math.cos(A1) * L1, ey = shF.y + Math.sin(A1) * L1, hx = ex + Math.cos(A2) * L2, hy = ey + Math.sin(A2) * L2;
+      // 뒷팔: 솟는 동안 땅을 짚고 밀어 올렸다가, 다 올라오면 주먹을 허리춤에
+      var gp = P(-H * 0.62, 0), fp = P(-H * 0.36, shY - gy + H * 0.34), tk = smooth((rise - 0.6) / 0.35), tbx = lerp(gp.x, fp.x, tk), tby = lerp(gp.y - s * 0.1, fp.y, tk);
+      var bdx = tbx - shB.x, bdy = tby - shB.y, bd = Math.min(Math.hypot(bdx, bdy), (L1 + L2) * 0.999), bA = Math.atan2(bdy, bdx);
+      var bk = Math.acos(clamp((L1 * L1 + bd * bd - L2 * L2) / (2 * L1 * bd), -1, 1)), bA1 = bA + dir * bk; // 팔꿈치는 바깥(뒤)으로
+      var bex = shB.x + Math.cos(bA1) * L1, bey = shB.y + Math.sin(bA1) * L1, bhx = shB.x + Math.cos(bA) * bd, bhy = shB.y + Math.sin(bA) * bd;
+      var limb = function (x0, y0, x1, y1, x2, y2, wd, rimA) { // 관절 팔: 금빛 테두리 → 먹빛 살 → 팔꿈치·주먹
+        c.lineCap = 'round'; c.lineJoin = 'round';
+        c.globalAlpha = 0.95 * a * rimA; c.strokeStyle = DK.gold; c.lineWidth = wd + Math.max(2, s * 0.09); c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.lineTo(x2, y2); c.stroke();
+        c.globalAlpha = 0.97 * a; c.strokeStyle = DK.ink; c.lineWidth = wd; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); c.lineWidth = wd * 0.85; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
+        c.fillStyle = '#1E1E24'; c.beginPath(); c.arc(x1, y1, wd * 0.48, 0, 6.283); c.fill();
+        c.fillStyle = DK.ink; c.strokeStyle = DK.gold; c.lineWidth = Math.max(1, s * 0.05); c.beginPath(); c.arc(x2, y2, wd * 0.62, 0, 6.283); c.fill(); c.stroke();
+        c.strokeStyle = colorA(DK.gold, 0.7); c.lineWidth = Math.max(1, s * 0.05); var ang = Math.atan2(y2 - y1, x2 - x1); for (var q = 0; q < 2; q++) { var bx2 = x1 + (x2 - x1) * (0.62 + q * 0.12), by2 = y1 + (y2 - y1) * (0.62 + q * 0.12); c.beginPath(); c.moveTo(bx2 + Math.cos(ang + 1.57) * wd * 0.45, by2 + Math.sin(ang + 1.57) * wd * 0.45); c.lineTo(bx2 - Math.cos(ang + 1.57) * wd * 0.45, by2 - Math.sin(ang + 1.57) * wd * 0.45); c.stroke(); } // 금팔찌
+      };
       c.save();
-      c.globalCompositeOperation = 'lighter'; glow(c, gx, gy - H * 0.35, H * 0.7, DK.ember, 0.35 * a); glow(c, gx, gy, H * 0.45, DK.gold, 0.25 * a);
+      c.globalCompositeOperation = 'lighter'; glow(c, gx, gy - H * 0.35, H * 0.75, DK.ember, 0.32 * a); glow(c, gx, gy, H * 0.5, DK.gold, (0.2 + 0.35 * quake) * a);
+      // 땅이 갈라지며 달아오르는 틈(솟는 동안)
+      var crk = smooth(since / 160) * (1 - smooth((d - 300) / 400));
+      if (crk > 0.01) { c.globalCompositeOperation = 'lighter'; c.strokeStyle = DK.ember; c.lineWidth = 1.6; c.globalAlpha = crk * (0.6 + 0.4 * Math.sin(t / 40)); c.beginPath(); for (i = 0; i < 7; i++) { var cs = i % 2 ? 1 : -1, cl2 = H * (0.3 + 0.35 * rnd(i + 21)); c.moveTo(gx + cs * H * 0.12, gy + 1); c.lineTo(gx + cs * cl2 * 0.55, gy + 1 + s * 0.08 * rnd(i)); c.lineTo(gx + cs * cl2, gy + 1); } c.stroke(); }
       c.globalCompositeOperation = 'source-over';
-      var shY = gy - H * 0.62 + sink, shW = H * 0.3;
-      c.globalAlpha = 0.9 * a; c.fillStyle = DK.ink; c.strokeStyle = DK.gold; c.lineWidth = Math.max(1.5, s * 0.06);
-      c.beginPath(); c.moveTo(gx - shW, shY + H * 0.05); c.quadraticCurveTo(gx, shY - H * 0.06, gx + shW, shY + H * 0.05); c.lineTo(gx + shW * 0.6, gy + 2); c.lineTo(gx - shW * 0.6, gy + 2); c.closePath(); c.fill(); c.stroke();
-      var beltY = gy - H * 0.2 + sink * 0.3;
-      c.fillStyle = '#C9932E'; c.fillRect(gx - shW * 0.62, beltY, shW * 1.24, H * 0.06);
-      c.fillStyle = DK.black; for (i = 0; i < 6; i++) c.fillRect(gx - shW * 0.55 + i * shW * 0.22, beltY, shW * 0.06, H * 0.06);
-      dkHead(c, gx, shY - H * 0.16, H * 0.34, { eye: smooth((d + 700) / 250), rage: smooth((d + 250) / 200) * fade, a: 0.95 * a });
-      c.save(); c.globalCompositeOperation = 'lighter'; var ee = smooth((d + 700) / 250) * a;
-      if (ee > 0.01) [-1, 1].forEach(function (sd) { glow(c, gx + sd * H * 0.34 * 0.46 * 0.42, shY - H * 0.16 - H * 0.34 * 0.06, H * 0.05, '#FFB02E', ee); });
+      c.save(); c.beginPath(); c.rect(-this.w, -this.h, this.w * 3, gy + this.h + 1); c.clip(); // 땅 밑은 가려요
+      limb(shB.x, shB.y, bex, bey, bhx, bhy, aw * 0.92, 0.6); // 뒷팔(몸 뒤)
+      // 몸통: 넓은 어깨 + 가슴 근육선 + 금빛 염주
+      var tp = function (dx, dy) { return P(dx, shY - gy + dy); };
+      var p0 = tp(-H * 0.33, H * 0.07), p1 = tp(0, -H * 0.05), p2 = tp(H * 0.33, H * 0.07), p3 = tp(H * 0.25, H * 0.75), p4 = tp(-H * 0.25, H * 0.75), pm = tp(-H * 0.12, -H * 0.04), pn = tp(H * 0.12, -H * 0.04);
+      c.globalAlpha = 0.95 * a; c.fillStyle = DK.ink; c.strokeStyle = DK.gold; c.lineWidth = Math.max(1.5, s * 0.07);
+      c.beginPath(); c.moveTo(p0.x, p0.y); c.quadraticCurveTo(pm.x, pm.y, p1.x, p1.y); c.quadraticCurveTo(pn.x, pn.y, p2.x, p2.y); c.lineTo(p3.x, p3.y); c.lineTo(p4.x, p4.y); c.closePath(); c.fill(); c.stroke();
+      c.strokeStyle = colorA(DK.gold, 0.45); c.lineWidth = Math.max(1, s * 0.045);
+      [-1, 1].forEach(function (sd) { var q0 = tp(sd * H * 0.02, H * 0.13), q1 = tp(sd * H * 0.15, H * 0.24), q2 = tp(sd * H * 0.24, H * 0.14); c.beginPath(); c.moveTo(q0.x, q0.y); c.quadraticCurveTo(q1.x, q1.y, q2.x, q2.y); c.stroke(); });
+      var m0 = tp(0, H * 0.27), m1 = tp(0, H * 0.6); c.beginPath(); c.moveTo(m0.x, m0.y); c.lineTo(m1.x, m1.y); c.stroke();
+      for (i = 0; i < 2; i++) { var r0 = tp(-H * 0.1, H * (0.36 + i * 0.12)), r1 = tp(H * 0.1, H * (0.36 + i * 0.12)); c.beginPath(); c.moveTo(r0.x, r0.y); c.lineTo(r1.x, r1.y); c.stroke(); }
+      for (i = 0; i <= 8; i++) { var bb = tp(-H * 0.2 + i * H * 0.05, H * (0.02 + 0.09 * Math.sin(Math.PI * i / 8))); c.fillStyle = i % 2 ? DK.gold2 : '#8A5A1A'; c.beginPath(); c.arc(bb.x, bb.y, H * 0.022, 0, 6.283); c.fill(); }
+      // 머리: 상대 쪽(dir)을 바라봐요
+      var hd = tp(H * 0.05, -H * 0.17);
+      dkHead(c, hd.x, hd.y, H * 0.34, { eye: smooth((since - 200) / 250), rage: smooth((d + 250) / 200) * fade, a: 0.97 * a, look: dir });
+      c.save(); c.globalCompositeOperation = 'lighter'; var ee = smooth((since - 200) / 250) * a, hw = H * 0.34 * 0.46;
+      if (ee > 0.01) [-1, 1].forEach(function (sd) { glow(c, hd.x + dir * hw * 0.24 + sd * hw * 0.42 * (sd === -dir ? 0.82 : 1), hd.y - H * 0.34 * 0.06, H * 0.05, '#FFB02E', ee); });
       c.restore();
-      // 팔과 방망이: 치켜들었다가 타격 120ms 전부터 내려침
-      var lift = smooth((d + 650) / 300), swing = d < -120 ? 0 : dkEase((d + 120) / 120);
-      var up = dir > 0 ? -2.3 : -0.84, down = dir > 0 ? 0.55 : 2.59, rest = dir > 0 ? 0.9 : 2.24;
-      var ang = rest + (up - rest) * lift; ang = ang + (down - ang) * swing;
-      var sx = gx + dir * shW * 0.85, sy = shY + H * 0.04, armL = H * 0.28, hx = sx + Math.cos(ang) * armL * 0.6, hy = sy + Math.sin(ang) * armL * 0.6;
-      c.globalAlpha = 0.9 * a; c.strokeStyle = DK.ink; c.lineWidth = H * 0.07; c.lineCap = 'round'; c.beginPath(); c.moveTo(sx, sy); c.lineTo(hx, hy); c.stroke();
-      c.strokeStyle = DK.gold; c.lineWidth = Math.max(1, s * 0.04); c.beginPath(); c.moveTo(sx, sy); c.lineTo(hx, hy); c.stroke();
-      c.globalAlpha = 1;
-      if (swing > 0.05 && swing < 1) { c.globalCompositeOperation = 'lighter'; for (i = 1; i <= 4; i++) dkClub(c, hx, hy, ang - (down - up) * 0.09 * i, H * 0.62, a * 0.16 * (5 - i) / 4, 0.8); }
-      c.globalCompositeOperation = 'source-over'; dkClub(c, hx, hy, ang, H * 0.62, a, smooth((d + 300) / 300));
+      // 앞팔 + 방망이(휘두를 때 잔상)
+      if (sw > 0.05 && sw < 1) { c.globalCompositeOperation = 'lighter'; for (i = 1; i <= 4; i++) dkClub(c, hx, hy, C - dir * 0.22 * i * (1 - sw * 0.5), clubL, a * 0.16 * (5 - i) / 4, 0.85); c.globalCompositeOperation = 'source-over'; }
+      dkClub(c, hx, hy, C, clubL, a, smooth((d + 450) / 400));
+      limb(shF.x, shF.y, ex, ey, hx, hy, aw, 1);
+      c.restore(); // 땅 가림 해제
+      // 솟을 때 튀는 흙덩이·먼지
+      if (since < 900) {
+        c.globalCompositeOperation = 'source-over';
+        for (i = 0; i < 18; i++) { var st0 = rnd(i + 3) * 380, q2 = (since - st0) / 700; if (q2 <= 0 || q2 >= 1) continue; var va = -Math.PI * (0.15 + 0.7 * rnd(i + 9)), vv = H * (0.6 + 0.9 * rnd(i + 1)), rx2 = gx + Math.cos(va) * vv * q2 * 0.8 + (rnd(i) - 0.5) * H * 0.5, ry2 = gy + Math.sin(va) * vv * q2 + H * 1.6 * q2 * q2; if (ry2 > gy) continue; var rs = s * (0.12 + 0.18 * rnd(i + 4)); c.globalAlpha = a * (1 - q2 * 0.5); c.fillStyle = i % 3 ? '#1A1512' : '#3A2A1A'; c.save(); c.translate(rx2, ry2); c.rotate(q2 * 8 * (rnd(i) - 0.5)); c.fillRect(-rs, -rs * 0.7, rs * 2, rs * 1.4); c.restore(); }
+        c.globalCompositeOperation = 'lighter'; for (i = 0; i < 6; i++) glow(c, gx + (i - 2.5) * H * 0.14, gy - s * 0.3, H * 0.16, '#6A4A2A', 0.3 * quake * a);
+      }
       // 타격 순간: 공 자리에서 큰 섬광과 고리
       if (d >= 0 && d < 450) {
-        var hit = this.replay.ballAt(o.hitT + 1), bx = this.X(hit.x), by = this.Y(hit.y) - s * 0.2, k = d / 450;
-        c.globalCompositeOperation = 'lighter'; glow(c, bx, by, s * (1.5 + 3 * k), DK.ember, (1 - k) * 0.9); glow(c, bx, by, s * 1.1, '#FFFFFF', (1 - k) * (1 - k));
-        c.globalAlpha = 1 - k; c.strokeStyle = DK.gold2; c.lineWidth = 3 * (1 - k) + 0.5; c.beginPath(); c.ellipse(bx, by, s * (0.5 + 3 * k), s * (0.9 + 4 * k), 0, 0, 6.283); c.stroke();
+        var k = d / 450;
+        c.globalCompositeOperation = 'lighter'; glow(c, hbx, hby, s * (1.8 + 3.6 * k), DK.ember, (1 - k) * 0.95); glow(c, hbx, hby, s * 1.3, '#FFFFFF', (1 - k) * (1 - k));
+        c.globalAlpha = 1 - k; c.strokeStyle = DK.gold2; c.lineWidth = 3 * (1 - k) + 0.5; c.beginPath(); c.ellipse(hbx, hby, s * (0.5 + 3 * k), s * (0.9 + 4 * k), 0, 0, 6.283); c.stroke();
+        c.strokeStyle = '#FFFFFF'; c.lineWidth = 1.2; c.beginPath(); for (i = 0; i < 12; i++) { var ra = i * 0.5236 + 0.2; c.moveTo(hbx + Math.cos(ra) * s * (0.6 + 2 * k), hby + Math.sin(ra) * s * (0.6 + 2 * k)); c.lineTo(hbx + Math.cos(ra) * s * (1.2 + 4 * k), hby + Math.sin(ra) * s * (1.2 + 4 * k)); } c.stroke();
       }
       c.restore();
       return;
@@ -2543,11 +2587,22 @@
     }
     if (dl >= 0 && dl < DK_LAND_MS && o.landX != null) {
       var lx = this.X(o.landX), lyy = this.Y(o.landY), e1 = easeOut(dl / 700), fa = 1 - dl / DK_LAND_MS;
-      glow(c, lx, lyy, s * (2 + 5 * e1), DK.ember, 0.9 * fa); glow(c, lx, lyy - s * 1.2 * e1, s * (1.5 + 3 * e1), DK.gold, 0.6 * fa); glow(c, lx, lyy, s * 1.2, '#FFFFFF', Math.max(0, 1 - dl / 220));
+      // (12/13) 더 강렬하게: 화면 섬광 → 솟는 충격 돔 → 지연 2차 충격파 → 날아가는 돌덩이 → 오래 남는 불탄 구덩이
+      var Wd = this.w, Hd = this.h;
+      c.save(); c.globalCompositeOperation = 'source-over'; c.globalAlpha = Math.min(1, fa * 1.3); c.fillStyle = '#0A0605'; c.beginPath(); c.ellipse(lx, lyy + 1, s * 2.2 * smooth(dl / 100), s * 0.4 * smooth(dl / 100), 0, 0, 6.283); c.fill(); c.restore();
+      gRing(c, lx, lyy + 1, s * 2.2 * smooth(dl / 100), s * 0.4 * smooth(dl / 100), DK.ember, fa * (0.7 + 0.3 * Math.sin(t / 60)), 2);
+      if (dl < 280) { c.globalAlpha = 1; c.fillStyle = colorA(dl < 80 ? '#FFFFFF' : DK.ember, (dl < 80 ? 0.6 : 0.4) * (1 - dl / 280)); c.fillRect(-Wd, -Hd, Wd * 3, Hd * 3); }
+      if (dl < 750) { var dome = easeOut(dl / 420), dR = s * (2 + 8 * dome); c.globalAlpha = 1; var dg = c.createRadialGradient(lx, lyy, dR * 0.2, lx, lyy, dR); dg.addColorStop(0, colorA('#FFF2D0', 0.25 * (1 - dl / 750))); dg.addColorStop(0.75, colorA(DK.ember, 0.4 * (1 - dl / 750))); dg.addColorStop(1, colorA(DK.ember, 0)); c.fillStyle = dg; c.beginPath(); c.ellipse(lx, lyy, dR, dR * 0.75, 0, Math.PI, 6.283); c.closePath(); c.fill(); }
+      var d2 = dl - 170; if (d2 > 0 && d2 < 1000) { var e2 = easeOut(d2 / 1000); gRing(c, lx, lyy, s * (1 + 13 * e2), s * (0.2 + 1.8 * e2), DK.ember, (1 - d2 / 1000) * 0.55, 6); gRing(c, lx, lyy, s * (1 + 13 * e2), s * (0.2 + 1.8 * e2), DK.gold2, (1 - d2 / 1000) * 0.85, 2); }
+      for (i = 0; i < 3; i++) { var pd = dl - i * 90, pq = Math.sin(Math.PI * clamp(pd / 800, 0, 1)); if (pq <= 0.01) continue; var pxx = lx + (i - 1) * s * 1.6, ph2 = s * (5 + 3 * (i === 1)) * pq, pgg = c.createLinearGradient(0, lyy, 0, lyy - ph2); pgg.addColorStop(0, colorA('#FFE2A0', 0.6 * pq)); pgg.addColorStop(0.3, colorA(DK.ember, 0.55 * pq)); pgg.addColorStop(1, colorA(DK.ember, 0)); c.globalAlpha = 1; c.fillStyle = pgg; c.fillRect(pxx - s * 0.35 * pq, lyy - ph2, s * 0.7 * pq, ph2); }
+      for (i = 0; i < 24; i++) { var ra = -Math.PI * (0.12 + 0.76 * rnd(i + 51)), rv = s * (6 + 10 * rnd(i + 57)), q3 = dl / 1000, rxx = lx + Math.cos(ra) * rv * q3, ryy = lyy + Math.sin(ra) * rv * q3 + 0.5 * s * 14 * q3 * q3; if (ryy > this.ground + 2) continue; var rsz = s * (0.14 + 0.24 * rnd(i + 59)); c.save(); c.globalCompositeOperation = 'source-over'; c.globalAlpha = Math.min(1, fa * 1.4); c.translate(rxx, ryy); c.rotate(q3 * 10 * (rnd(i + 61) - 0.5)); c.fillStyle = '#16110D'; c.strokeStyle = DK.ember; c.lineWidth = 1; c.beginPath(); c.moveTo(-rsz, -rsz * 0.4); c.lineTo(-rsz * 0.2, -rsz * 0.8); c.lineTo(rsz, -rsz * 0.2); c.lineTo(rsz * 0.5, rsz * 0.7); c.lineTo(-rsz * 0.7, rsz * 0.5); c.closePath(); c.fill(); c.stroke(); c.restore(); }
+      for (i = 0; i < 14; i++) { var up2 = ((dl / 1600) + rnd(i + 71)) % 1; glow(c, lx + (rnd(i + 73) - 0.5) * s * 4, lyy - up2 * s * 5, s * 0.1, i % 2 ? DK.gold2 : DK.ember, fa * Math.sin(Math.PI * up2)); }
+      c.globalCompositeOperation = 'lighter'; c.globalAlpha = 1;
+      glow(c, lx, lyy, s * (3 + 7 * e1), DK.ember, 0.95 * fa); glow(c, lx, lyy - s * 1.2 * e1, s * (1.5 + 3 * e1), DK.gold, 0.6 * fa); glow(c, lx, lyy, s * 1.2, '#FFFFFF', Math.max(0, 1 - dl / 220));
       for (i = 0; i < 3; i++) { c.globalAlpha = fa * (0.9 - i * 0.25); c.strokeStyle = i ? DK.gold2 : '#FFFFFF'; c.lineWidth = 3 - i * 0.8; c.beginPath(); c.ellipse(lx, lyy, s * (0.6 + (5 + i * 2.5) * e1), s * (0.12 + (0.9 + i * 0.3) * e1), 0, 0, 6.283); c.stroke(); }
       c.globalAlpha = 1;
       var pil = Math.sin(Math.PI * clamp(dl / 900, 0, 1));
-      if (pil > 0.01) { var pg = c.createLinearGradient(0, lyy, 0, lyy - s * 7 * pil); pg.addColorStop(0, colorA(DK.ember, 0.75 * pil)); pg.addColorStop(1, colorA(DK.gold, 0)); c.fillStyle = pg; c.fillRect(lx - s * 0.8 * pil, lyy - s * 7 * pil, s * 1.6 * pil, s * 7 * pil); }
+      if (pil > 0.01) { var pg = c.createLinearGradient(0, lyy, 0, lyy - s * 11 * pil); pg.addColorStop(0, colorA('#FFF2D0', 0.85 * pil)); pg.addColorStop(0.25, colorA(DK.ember, 0.8 * pil)); pg.addColorStop(1, colorA(DK.gold, 0)); c.fillStyle = pg; c.fillRect(lx - s * 1.2 * pil, lyy - s * 11 * pil, s * 2.4 * pil, s * 11 * pil); }
       for (i = 0; i < 46; i++) { var pa = -Math.PI * (0.06 + 0.88 * rnd(i + 31)), v0 = s * (5 + 9 * rnd(i + 7)), qq = dl / 1000, sx2 = lx + Math.cos(pa) * v0 * qq, sy2 = lyy + Math.sin(pa) * v0 * qq + 0.5 * s * 9.8 * qq * qq; if (sy2 > this.ground + 2) continue; glow(c, sx2, sy2, s * (0.08 + 0.12 * rnd(i)), i % 3 ? DK.gold2 : DK.ember, fa); }
       for (var lyr = 0; lyr < 2; lyr++) { // 바닥 균열(검은 선 위에 달아오른 선)
         c.globalCompositeOperation = lyr ? 'lighter' : 'source-over'; c.globalAlpha = lyr ? 0.9 * fa : Math.min(1, fa * 1.5) * 0.8; c.strokeStyle = lyr ? DK.ember : '#050302'; c.lineWidth = lyr ? 1.2 : 3;

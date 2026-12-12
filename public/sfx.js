@@ -725,11 +725,18 @@
   S.fx_dok_lure = function (t) { dkWhistle(t, 0.8, 0.06, 520, 880); dkWhistle(t + 0.15, 0.7, 0.04, 990, 700); for (var i = 0; i < 3; i++) cBell(t + 0.1 + i * 0.12, N[7 + i], 0.04, 1.0); };
   S.dkWispHit = function (t) { dkWhistle(t, 0.5, 0.05, 700, 1100); cBell(t + 0.02, N[9], 0.04, 1.0); }; // 거의 들리지 않는 '스윽'
   S.dkWispLand = function (t) { cTone(t, 'sine', 300, 150, 0.9, 0.12, 0.02, 0.85); for (var i = 0; i < 4; i++) cBell(t + 0.05 + i * 0.09, N[Math.max(0, 8 - i * 2)], 0.035, 1.1); cheer(t + 0.25, 'cheer_big', 0.4, 2); };
+  // (12/13) 땅을 흔들며 솟는 도깨비: 낮은 지진음 + 북 박동 + 으르렁 → 치켜든 방망이가 휘익 내려와요
+  S.dkClubRise = function (t) { noise(t, 1.0, 0.32, 'lowpass', 140, 0.8, master); cTone(t, 'sine', 48, 36, 1.0, 0.5, 0.15, 0.2); for (var i = 0; i < 4; i++) dkTaiko(t + i * 0.13, 0.45 + i * 0.08); fizz(t + 0.05, 10, 0.12, 0.5, 500); dkGrowl(t + 0.35, 0.55, 0.16); cSweep(t + 0.55, 0.32, 300, 2800, 0.22, 1, 'lowpass', 0.9); cSweep(t + 0.84, 0.16, 2800, 500, 0.3, 1.2, 'bandpass', 0.2); };
   S.dkClubHit = function (t) { kick(t, 1); smp(t, 'hit_spike', 1, 0.6, { punch: 1 }); cTone(t, 'sine', 90, 40, 0.4, 0.5, 0.003, 0.15); dkTaiko(t + 0.01, 0.8); };
   S.dkClubLand = function (t) {
     duck(t); kick(t, 1); kick(t + 0.01, 1, true); cleanBoom(t, 1, true);
     smp(t, 'floor', 0.9, 0.6, { punch: 1 }); cTone(t, 'sine', 80, 28, 0.9, 0.9, 0.003, 0.12); cSweep(t, 0.8, 2600, 140, 0.4, 0.7, 'lowpass', 0.05);
     fizz(t + 0.04, 16, 0.18, 0.6, 800); dkGong(t + 0.03, 0.22); cheer(t + 0.12, 'cheer_big', 0.7, 2.4);
+    // (12/13) 더 강렬하게: 갈라지는 굉음 + 2차 폭발 + 깊은 진동 꼬리 + 돌 무너짐
+    noise(t, 0.09, 0.5, 'highpass', 2500, 0.7, master); smp(t + 0.005, 'hit_spike', 1, 0.45, { punch: 1 }); smp(t + 0.01, 'block', 0.8, 0.4, { punch: 1 });
+    cTone(t, 'sine', 55, 18, 1.6, 0.9, 0.003, 0.25); cTone(t, 'triangle', 110, 30, 0.7, 0.4, 0.003, 0.2);
+    kick(t + 0.16, 1); kick(t + 0.17, 1, true); cleanBoom(t + 0.16, 1, true); smp(t + 0.16, 'floor', 0.8, 0.5, { punch: 1 });
+    noise(t + 0.1, 1.8, 0.35, 'lowpass', 160, 0.7, master); fizz(t + 0.25, 22, 0.16, 1.2, 400); dkGrowl(t + 0.2, 0.9, 0.22); dkGong(t + 0.2, 0.3);
   };
 
   // 특성 컷신별 소리(기 모으기, 타격)
@@ -744,7 +751,7 @@
       if (a === 'serve') L.push({ t: e.t, fn: 'serve', e: e });
       else if (a === 'receive') { if (!digT[Math.round(e.t)]) L.push({ t: e.t, fn: e.slide ? 'slide' : 'receive', e: e }); }
       else if (a === 'set') L.push({ t: e.t, fn: 'set', e: e });
-      else if (a === 'spike' && e.skill === 'dokkaebi') L.push({ t: e.t, fn: e.variant === 'wisp' ? 'dkWispHit' : 'dkClubHit', e: e }); // (v25)
+      else if (a === 'spike' && e.skill === 'dokkaebi') { L.push({ t: e.t, fn: e.variant === 'wisp' ? 'dkWispHit' : 'dkClubHit', e: e }); if (e.variant !== 'wisp') L.push({ t: e.t - 1000, fn: 'dkClubRise', e: e }); } // (v25)
       else if (a === 'spike') L.push({ t: e.t, fn: 'spike', e: e });
       else if (a === 'free' && e.third) L.push({ t: e.t, fn: 'cover', e: e });
       else if (a === 'dump' || a === 'free') L.push({ t: e.t, fn: 'soft', e: e });
