@@ -5444,7 +5444,10 @@
       }
     }
     c.globalAlpha = 1;
-    var bodyCol = depleted ? '#3A4150' : team.body, rimCol = depleted ? '#56607A' : team.rim, skin = '#E9EEF7';
+    // (12/13) '도깨비'(S+) 선수 전용 스킨·아우라: 먹빛 몸통 + 금빛 테두리, 붉은 얼굴에 두 뿔, 발밑 금빛 고리와 몸을 감싸고 도는 푸른 도깨비불
+    var RP = this.replay.players[p.id], dokS = !!(RP && RP.trait && RP.trait.key === 'dokkaebi'), tA = st.t;
+    if (dokS && !this._ghosting) this.drawDokAura(x, footY, hipY, headY, s, tA, depleted, f, 'back');
+    var bodyCol = depleted ? '#3A4150' : dokS ? '#1A1418' : team.body, rimCol = depleted ? '#56607A' : dokS ? DK.gold : team.rim, skin = '#E9EEF7';
     var self = this;
     function leg(fx, fy, far) { // 발 목표: 엉덩이 아래 기준. 공중이면 접어 올림
       var tx = hipX + f * fx * s, ty = Math.min(footY + fy * s, hipY + legLen * 0.99);
@@ -5464,20 +5467,69 @@
     if (hot && !depleted) { c.shadowColor = team.glow; c.shadowBlur = 16; }
     c.fillStyle = bodyCol; c.strokeStyle = rimCol; c.lineWidth = hot ? 2.5 : 2;
     rrect(c, -bodyW / 2, -torsoL - s * 0.05, bodyW, torsoL + s * 0.18, bodyW / 2); c.fill(); c.stroke();
+    if (dokS && !depleted) { // 허리에 팀 색 띠, 가슴에 금빛 번개 무늬
+      c.save(); rrect(c, -bodyW / 2, -torsoL - s * 0.05, bodyW, torsoL + s * 0.18, bodyW / 2); c.clip();
+      c.fillStyle = team.glow; c.globalAlpha = 0.85; c.fillRect(-bodyW / 2, -s * 0.12, bodyW, s * 0.11);
+      c.globalAlpha = 0.9; c.strokeStyle = DK.gold2; c.lineWidth = Math.max(1, s * 0.035); c.beginPath();
+      c.moveTo(-bodyW * 0.3, -torsoL * 0.86); c.lineTo(0, -torsoL * 0.72); c.lineTo(-bodyW * 0.12, -torsoL * 0.6); c.lineTo(bodyW * 0.3, -torsoL * 0.44); c.stroke();
+      c.restore();
+    }
     var hv = p.hv;
     if (hv && hv.hit > 0 && !depleted) { c.shadowBlur = 0; c.globalAlpha = hv.dt < 33 ? 0.95 : 0.4 * hv.hit; c.fillStyle = hv.dt < 33 ? '#FFFFFF' : '#FF6B81'; c.fill(); c.globalAlpha = 1; }
     c.shadowBlur = 0;
-    c.fillStyle = depleted ? '#AAB3C5' : team.ink; c.font = '700 ' + Math.max(8, s * 0.3) + 'px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = depleted ? '#AAB3C5' : dokS ? DK.gold2 : team.ink; c.font = '700 ' + Math.max(8, s * 0.3) + 'px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillText(p.pos, 0, -torsoL * 0.48); c.textBaseline = 'alphabetic';
     c.restore();
     var white = hv && hv.hit > 0 && hv.dt < 33 && !depleted;
-    c.fillStyle = white ? '#FFFFFF' : skin; c.strokeStyle = 'rgba(8,12,22,0.6)'; c.lineWidth = 1.5; c.beginPath(); c.arc(headX, headY, headR, 0, 6.3); c.fill(); c.stroke();
+    if (dokS && !depleted) { // 뿔 두 개(머리 뒤에 먼저 그려 밑동이 머리에 묻혀요)
+      var hrA = P.lean * f;
+      for (var hn = -1; hn <= 1; hn += 2) {
+        var ha = hrA + hn * 0.42, bx = headX + Math.sin(ha) * headR * 0.78, byy = headY - Math.cos(ha) * headR * 0.78, tx2 = headX + Math.sin(ha + hn * 0.22) * headR * 2.15, ty2 = headY - Math.cos(ha + hn * 0.22) * headR * 2.15;
+        var nx = Math.cos(ha) * headR * 0.34, ny = Math.sin(ha) * headR * 0.34;
+        c.fillStyle = '#F3E6C4'; c.strokeStyle = 'rgba(8,12,22,0.7)'; c.lineWidth = 1.2; c.beginPath();
+        c.moveTo(bx - nx, byy - ny); c.quadraticCurveTo((bx + tx2) / 2 + hn * nx * 0.6, (byy + ty2) / 2 + hn * ny * 0.6, tx2, ty2); c.lineTo(bx + nx, byy + ny); c.closePath(); c.fill(); c.stroke();
+      }
+    }
+    c.fillStyle = white ? '#FFFFFF' : dokS && !depleted ? '#D9483B' : skin; c.strokeStyle = 'rgba(8,12,22,0.6)'; c.lineWidth = 1.5; c.beginPath(); c.arc(headX, headY, headR, 0, 6.3); c.fill(); c.stroke();
+    if (dokS && !depleted && !white) { // 금빛 눈 하나가 상대 쪽을 노려봐요
+      c.save(); c.globalCompositeOperation = 'lighter'; glow(c, headX + f * headR * 0.42, headY - headR * 0.08, headR * 0.7, DK.gold2, 0.55); c.restore();
+      c.fillStyle = '#FFE9A8'; c.beginPath(); c.ellipse(headX + f * headR * 0.42, headY - headR * 0.08, headR * 0.17, headR * 0.11, 0, 0, 6.3); c.fill();
+    }
     arm(P.hFx, P.hFy, false);
+    if (dokS && !this._ghosting) this.drawDokAura(x, footY, hipY, headY, s, tA, depleted, f, 'front');
     if (FX_V3 && p.act && (p.act.action === 'spike' || (p.act.action === 'serve' && p.act.serveType === 'spike'))) this.drawSpikeSwing(p, armX, armY, f, team);    // 체력 막대: 머리 위(서 있을 때 높이 기준으로 흔들림 적게)
     var bw = s * 1.1, by = Math.min(headY, footY - s * 2.0) - headR - s * 0.37;
     if (!this._ghosting) this.drawHp(p, x, by, bw);
   };
   // 스파이크 팔 휘두름 잔상(초승달 모양 빛) + 도약·착지 먼지(?fx=new)
+  // (12/13) 도깨비 선수 아우라. back: 발밑 금빛 고리 + 몸 뒤 검푸른 기운 + 뒤쪽을 도는 도깨비불, front: 앞쪽을 도는 도깨비불과 위로 흩날리는 불씨
+  Renderer.prototype.drawDokAura = function (x, footY, hipY, headY, s, t, dep, f, layer) {
+    var c = this.ctx, k = dep ? 0.35 : 1, i, g = this.ground, midY = (hipY + headY) / 2, H = g - headY + s * 0.4;
+    c.save();
+    if (layer === 'back') {
+      c.globalCompositeOperation = 'lighter';
+      var br = 0.75 + 0.25 * Math.sin(t / 380);
+      var rg = c.createRadialGradient(x, midY, s * 0.2, x, midY, H * 0.75); rg.addColorStop(0, colorA(DK.wisp, 0.3 * k * br)); rg.addColorStop(0.55, colorA(DK.wispDeep, 0.18 * k)); rg.addColorStop(1, colorA(DK.wispDeep, 0));
+      c.fillStyle = rg; c.beginPath(); c.ellipse(x, midY, H * 0.5, H * 0.72, 0, 0, 6.283); c.fill();
+      // 발밑 금빛 고리 두 겹(천천히 돌며 일렁임)
+      c.lineWidth = Math.max(1, s * 0.05); c.strokeStyle = DK.gold;
+      for (i = 0; i < 2; i++) { var rr = s * (0.75 + 0.3 * i + 0.06 * Math.sin(t / 260 + i)); c.globalAlpha = (0.55 - 0.2 * i) * k * br; c.beginPath(); c.ellipse(x, g + 1, rr, rr * 0.2, 0, 0, 6.283); c.stroke(); }
+      c.globalAlpha = 0.5 * k; c.setLineDash([s * 0.12, s * 0.18]); c.lineDashOffset = -t / 40; c.strokeStyle = DK.gold2; c.beginPath(); c.ellipse(x, g + 1, s * 1.25, s * 0.25, 0, 0, 6.283); c.stroke(); c.setLineDash([]);
+      c.globalCompositeOperation = 'source-over';
+    }
+    // 몸을 감싸고 도는 도깨비불 3개: 뒤쪽 반 바퀴는 back, 앞쪽 반 바퀴는 front
+    for (i = 0; i < 3; i++) {
+      var ph = t / 900 + i * 2.094, sn = Math.sin(ph), front = Math.cos(ph) > 0;
+      if (front !== (layer === 'front')) continue;
+      var wx = x + sn * s * 0.95, wy = midY + Math.sin(ph * 2 + i) * s * 0.35 - s * 0.2 * i, sc = 0.8 + 0.25 * Math.cos(ph);
+      dkFlame(c, wx, wy, s * 0.24 * sc, t, i + 7, [DK.wispDeep, DK.wisp, '#FFFFFF'], (front ? 0.9 : 0.55) * k);
+    }
+    if (layer === 'front') { // 위로 흩날리는 금빛 불씨
+      c.globalCompositeOperation = 'lighter'; c.fillStyle = DK.gold2;
+      for (i = 0; i < 6; i++) { var u = ((t / 1300 + rnd(i * 5 + 1)) % 1), ex = x + (rnd(i * 3 + 2) - 0.5) * s * 1.1 + Math.sin(t / 300 + i) * s * 0.1, ey = g - u * H * 1.05; c.globalAlpha = 0.7 * k * Math.sin(Math.PI * u); c.beginPath(); c.arc(ex, ey, Math.max(0.8, s * 0.035), 0, 6.283); c.fill(); }
+    }
+    c.restore();
+  };
   Renderer.prototype.drawSpikeSwing = function (p, ax, ay, f, team) {
     var c = this.ctx, s = this.s, d = p.act.d;
     if (p.act.quick && d < -30) d = -30 + (d + 30) * 0.6;
