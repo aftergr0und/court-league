@@ -861,7 +861,9 @@ body.sheet-open { overflow: hidden; }
 .stg-rw .money, .stg-rw .eff { font-size: .95rem; }
 .stg-lock { font-size: .8rem; margin: 4px 0 0; }
 .stg-act { margin-top: 6px; }
-.stg-act .btn { width: 100%; }
+.stg-act { display: flex; flex-wrap: wrap; gap: 6px; }
+.stg-act .btn { flex: 1 1 8rem; }
+.stg-active + .stg-active { margin-top: 6px; }
 .stg-res { margin: 0 0 8px; font-size: .95rem; }
 .stg-res.first { padding: 10px 12px; border-radius: 12px; background: var(--bg); }
 .stg-res.first strong { font-size: 1.05rem; margin-right: 6px; }

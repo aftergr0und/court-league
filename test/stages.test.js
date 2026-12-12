@@ -231,3 +231,42 @@ test('가상 팀 PvP 경기(연습·랭크 상대)는 기본으로 막혀 있다
     assert.equal(stages.getStage('olympus').replayReward.currency, 1450);
   } finally { await t.close(); }
 });
+
+test('깬 스테이지는 동시에 3경기까지, 새 스테이지 도전은 그와 별개로 1경기', async () => {
+  const t = await boot();
+  try {
+    const A = await t.addUser('에이');
+    await t.play(A, 'pebble', true); // pebble 클리어 → squirrel·sledge·puddle 열림
+    const ids = [];
+    for (let i = 0; i < 3; i++) {
+      const r = await t.call('POST', '/api/stages/pebble/start', { token: A.token });
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      assert.equal(r.json.firstClear, false);
+      ids.push(r.json.match.id);
+    }
+    const full = await t.call('POST', '/api/stages/pebble/start', { token: A.token });
+    assert.equal(full.status, 409);
+    assert.equal(full.json.code, 'stage_replay_full');
+    // 다시 하기 3경기가 돌아가도 새 스테이지 도전은 1개 할 수 있다
+    const first = await t.call('POST', '/api/stages/squirrel/start', { token: A.token });
+    assert.equal(first.status, 200);
+    assert.equal(first.json.firstClear, true);
+    const second = await t.call('POST', '/api/stages/sledge/start', { token: A.token });
+    assert.equal(second.status, 409);
+    assert.equal(second.json.code, 'stage_in_progress');
+    const v = (await t.call('GET', '/api/stages', { token: A.token })).json;
+    assert.equal(v.replays.length, 3);
+    assert.equal(v.replayMax, 3);
+    assert.equal(v.active.stage, 'squirrel');
+    // 다시 하기 경기들이 끝나면 각각 다시 하기 보상
+    const endAt = Math.max(...t.app.store.data.matches.filter((m) => ids.includes(m.id)).map((m) => m.sim.endsAt));
+    t.app.store.data.matches.filter((m) => ids.includes(m.id)).forEach((m) => { m.winnerId = m.a; });
+    t.clock.t = endAt + 1000;
+    await t.call('GET', '/api/state');
+    for (const id of ids) {
+      const sm = (await t.call('GET', `/api/matches/${id}/summary`, { token: A.token })).json;
+      assert.equal(sm.reward, stages.getStage('pebble').replayReward.currency);
+      assert.equal(sm.stage.firstClear, false);
+    }
+  } finally { await t.close(); }
+});

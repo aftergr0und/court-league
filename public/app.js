@@ -461,7 +461,10 @@
     return esc(names.join(', ')) + ' 중 ' + s.need + '팀을 이기면 열려요 (' + got + '/' + s.need + ')';
   }
   function stageCard(s, p) {
-    var t = s.team, act = p.active, mineActive = act && act.stage === s.id;
+    // 이 스테이지로 진행 중인 경기(첫 클리어 도전 또는 다시 하기 여러 개)
+    var t = s.team, act = p.active, reps = p.replays || [], repMax = p.replayMax || 1;
+    var running = (act && act.stage === s.id ? [act] : []).concat(reps.filter(function (m) { return m.stage === s.id; }));
+    var mineActive = running.length > 0, repFull = reps.length >= repMax;
     var tag = s.final ? '<span class="stg-tag fin">FINAL</span>' : s.boss ? '<span class="stg-tag boss">BOSS</span>' : s.gate ? '<span class="stg-tag gate">관문</span>' : '';
     var head = '<div class="stg-top"><span class="stg-no">' + s.no + '</span>' + tag +
       (s.status === 'cleared' ? '<span class="stg-st ok">✓ 클리어</span>' : s.status === 'locked' ? '<span class="stg-st">🔒</span>' : mineActive ? '<span class="stg-st live">진행 중</span>' : '<span class="stg-st new">도전 가능</span>') + '</div>';
@@ -472,8 +475,9 @@
         '<p class="stg-rw">첫 클리어 <b class="money">+' + num(s.reward.currency) + '</b> · 노력 <b class="eff">+' + num(s.reward.effort) + '</b></p></article>';
     }
     var btn;
-    if (mineActive) btn = '<a class="btn primary small" href="#watch=' + encodeURIComponent(act.id) + '">경기 보기</a>';
-    else if (s.status === 'cleared') btn = '<button type="button" class="btn small" data-act="stage" data-id="' + esc(s.id) + '"' + (act ? ' disabled' : '') + '>다시 도전</button>';
+    var watchBtns = running.map(function (m, i) { return '<a class="btn primary small" href="#watch=' + encodeURIComponent(m.id) + '">경기 보기' + (running.length > 1 ? ' ' + (i + 1) : '') + '</a>'; }).join('');
+    if (s.status === 'cleared') btn = watchBtns + '<button type="button" class="btn small" data-act="stage" data-id="' + esc(s.id) + '"' + (repFull ? ' disabled title="다시 하기는 동시에 ' + repMax + '경기까지예요"' : '') + '>' + (mineActive ? '하나 더 ' : '') + '다시 도전</button>';
+    else if (mineActive) btn = watchBtns;
     else btn = '<button type="button" class="btn primary small" data-act="stage" data-id="' + esc(s.id) + '"' + (act ? ' disabled' : '') + '>도전</button>';
     var rw = s.status === 'cleared'
       ? '<p class="stg-rw muted">다시 깨면 +' + num(s.replayReward.currency) + ' · 노력 +' + num(s.replayReward.effort) + '</p>'
@@ -492,10 +496,9 @@
     var f = p.total ? p.cleared / p.total : 0;
     var head = '<section class="card stg-head"><div class="stg-prog"><span><b>' + p.cleared + '</b> / ' + p.total + ' 스테이지</span><span class="muted">' + Math.round(f * 100) + '%</span></div>' +
       '<div class="stg-bar"><i style="width:' + (f * 100).toFixed(1) + '%"></i></div>' +
-      (p.active
-        ? '<div class="stg-active"><span><span class="live-dot"></span>진행 중 · <strong>' + esc(p.active.stageName || p.active.otherName) + '</strong></span><a class="btn primary small" href="#watch=' + encodeURIComponent(p.active.id) + '">경기 보기</a></div>' +
-          '<p class="hint">스테이지는 한 번에 하나만 진행할 수 있어요. 이 경기가 끝나면 다음 도전이 열려요.</p>'
-        : '<p class="hint">스테이지는 한 번에 하나씩 도전해요. 처음 이기면 큰 보상, 깬 스테이지를 다시 이기면 그 보상의 ' + Math.round(((p.replay && p.replay.currencyRate) || 0) * 100) + '%를 또 받아요. 점수(ELO)는 바뀌지 않아요.</p>') +
+      (p.active ? '<div class="stg-active"><span><span class="live-dot"></span>새 도전 · <strong>' + esc(p.active.stageName || p.active.otherName) + '</strong></span><a class="btn primary small" href="#watch=' + encodeURIComponent(p.active.id) + '">경기 보기</a></div>' : '') +
+      (p.replays || []).map(function (m) { return '<div class="stg-active"><span><span class="live-dot"></span>다시 하기 · <strong>' + esc(m.stageName || m.otherName) + '</strong></span><a class="btn small" href="#watch=' + encodeURIComponent(m.id) + '">경기 보기</a></div>'; }).join('') +
+      '<p class="hint">새 스테이지 도전은 한 번에 하나, 깬 스테이지 다시 하기는 동시에 ' + (p.replayMax || 1) + '경기까지 (' + (p.replays || []).length + '/' + (p.replayMax || 1) + ') 할 수 있어요. 처음 이기면 큰 보상, 다시 이기면 그 보상의 ' + Math.round(((p.replay && p.replay.currencyRate) || 0) * 100) + '%를 받아요. 점수(ELO)는 바뀌지 않아요.</p>' +
       '</section>';
     var body = p.chapters.map(function (ch) {
       var open = openNow[ch.id] != null ? openNow[ch.id] : ch.id === cur;
@@ -1864,8 +1867,10 @@ function loadTraits() {
       var doneS = busy(b, '준비 중…');
       api('/api/stages/' + encodeURIComponent(id) + '/start', { method: 'POST' }).then(function (r) {
         state.autoWatched[r.match.id] = true; state.meInfo = null;
+        // 다시 하기는 여러 개를 연달아 걸 수 있게 스테이지 화면에 남아요. 새 도전은 바로 중계로.
+        if (!r.firstClear && parseHash().name === 'stage') { toast('다시 하기 경기를 시작했어요.'); doneS(); return loadStages(); }
         location.hash = '#watch=' + encodeURIComponent(r.match.id);
-      }).catch(function (err) { doneS(); handleErr(err); if (err.code === 'stage_in_progress') loadStages(); });
+      }).catch(function (err) { doneS(); handleErr(err); if (err.code === 'stage_in_progress' || err.code === 'stage_replay_full') loadStages(); });
       return;
     }
     if (act === 'match-mode') { state.matchMode = b.dataset.mode; lsSet('court-match-mode', state.matchMode); showMatchMode(); return; }
@@ -2277,7 +2282,7 @@ if (act === 'lg-edit') { state.legendEdit = state.legendEdit === id ? null : id;
     if (document.hidden) return;
     state.tick += 1;
     var name = parseHash().name;
-    if (name === 'stage' && state.me && state.stages && state.stages.active && state.tick % 2 === 0) loadStages(); // 진행 중인 스테이지가 끝나면 바로 반영
+    if (name === 'stage' && state.me && state.stages && (state.stages.active || (state.stages.replays || []).length) && state.tick % 2 === 0) loadStages(); // 진행 중인 스테이지가 끝나면 바로 반영
     if (name === 'match' && state.me) {
       loadMe().then(function () { updateMatchParts(); });
     } else if (state.me && name !== 'admin' && name !== 'watch' && state.tick % 2 === 0) {

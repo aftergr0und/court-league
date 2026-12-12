@@ -85,7 +85,11 @@ function createApp(opts = {}) {
   const stageClearsOf = (playerId, exceptId) => new Set(db.matches
     .filter((m) => m.stage && m.status === 'done' && m.a === playerId && m.winnerId === playerId && m.id !== exceptId)
     .map((m) => m.stage));
-  const openStageMatchOf = (playerId) => db.matches.find((m) => m.stage && m.a === playerId && (m.status === 'waiting' || m.status === 'playing')) || null;
+  // 진행 중인 스테이지 경기: 첫 클리어 도전(한 번에 1개)과 깬 스테이지 다시 하기(m.stageReplay, 동시에 STAGE_REPLAY_MAX개, 12/12 Song 요청)
+  const openStagesOf = (playerId) => db.matches.filter((m) => m.stage && m.a === playerId && (m.status === 'waiting' || m.status === 'playing'));
+  const openStageMatchOf = (playerId) => openStagesOf(playerId).find((m) => !m.stageReplay) || null;
+  const openStageReplaysOf = (playerId) => openStagesOf(playerId).filter((m) => m.stageReplay);
+  const STAGE_REPLAY_MAX = 3;
   const nameOf = (id) => {
     if (isAnyBot(id)) { const t = botTeamOf(id); return t ? t.name : '가상 상대'; }
     return findPlayer(id) ? findPlayer(id).name : '(알 수 없음)';
@@ -859,12 +863,16 @@ function createApp(opts = {}) {
     const me = requirePlayer(req);
     const cleared = stageClearsOf(me.id);
     const active = openStageMatchOf(me.id);
+    const replays = openStageReplaysOf(me.id);
+    const stageView = (m) => Object.assign(matchView(m, me.id), { stageName: stagesLib.getStage(m.stage) ? stagesLib.getStage(m.stage).team.name : null });
     const chapters = stagesLib.view(cleared);
     const total = stagesLib.STAGES.length;
     const current = stagesLib.STAGES.filter((s) => stagesLib.statusOf(s, cleared) === 'open').map((s) => s.id);
     return {
       chapters, cleared: cleared.size, total, open: current,
-      active: active ? Object.assign(matchView(active, me.id), { stageName: active.stage && stagesLib.getStage(active.stage) ? stagesLib.getStage(active.stage).team.name : null }) : null,
+      active: active ? stageView(active) : null, // 첫 클리어 도전(1개)
+      replays: replays.map(stageView), // 깬 스테이지 다시 하기(최대 replayMax개)
+      replayMax: STAGE_REPLAY_MAX,
       replay: { currencyRate: stagesLib.REPLAY.currencyRate, effortWin: stagesLib.REPLAY.effortWin, effortLoss: stagesLib.REPLAY.effortLoss },
     };
   });
@@ -874,21 +882,31 @@ function createApp(opts = {}) {
     if (!st) throw new HttpError(404, '스테이지를 찾을 수 없어요.', 'no_stage');
     const cleared = stageClearsOf(me.id);
     if (!stagesLib.isUnlocked(st, cleared)) throw new HttpError(403, '아직 열리지 않은 스테이지예요.', 'stage_locked');
-    const active = openStageMatchOf(me.id);
-    if (active) {
-      const err = new HttpError(409, '진행 중인 스테이지가 끝나야 다음 스테이지에 도전할 수 있어요.', 'stage_in_progress');
-      err.extra = { matchId: active.id };
-      throw err;
+    const replay = cleared.has(st.id); // 이미 깬 스테이지면 '다시 하기'(동시에 여러 개 가능)
+    if (replay) {
+      const reps = openStageReplaysOf(me.id);
+      if (reps.length >= STAGE_REPLAY_MAX) {
+        const err = new HttpError(409, `깬 스테이지는 동시에 ${STAGE_REPLAY_MAX}경기까지 할 수 있어요. 하나가 끝나면 다시 도전하세요.`, 'stage_replay_full');
+        err.extra = { matchIds: reps.map((m) => m.id) };
+        throw err;
+      }
+    } else {
+      const active = openStageMatchOf(me.id);
+      if (active) {
+        const err = new HttpError(409, '새 스테이지 도전은 한 번에 하나예요. 진행 중인 도전이 끝나면 다음 스테이지에 도전할 수 있어요.', 'stage_in_progress');
+        err.extra = { matchId: active.id };
+        throw err;
+      }
     }
     const open = db.matches.filter(isOpen);
     if (open.filter((m) => m.a === me.id).length >= cfg.MAX_OPEN_MATCHES) {
       throw new HttpError(409, `동시에 만들 수 있는 경기는 ${cfg.MAX_OPEN_MATCHES}개까지예요.`, 'too_many');
     }
-    const m = { id: newId('m'), kind: 'volley', stage: st.id, a: me.id, b: st.team.botId, status: 'playing', createdAt: now(), joinedAt: now(), autoJoined: true, attempts: 0 };
+    const m = { id: newId('m'), kind: 'volley', stage: st.id, stageReplay: replay || undefined, a: me.id, b: st.team.botId, status: 'playing', createdAt: now(), joinedAt: now(), autoJoined: true, attempts: 0 };
     db.matches.push(m);
     startVolley(m);
     store.save();
-    return { match: matchView(m, me.id), firstClear: !cleared.has(st.id) };
+    return { match: matchView(m, me.id), firstClear: !replay };
   });
 
   function loadMatch(id) {
