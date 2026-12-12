@@ -33,7 +33,7 @@ test('도깨비 수호신: 유일한 5스텝, WS 액티브 + 능력치 상승, �
   assert.equal(w.grade, 'S+');
 });
 
-test('도깨비불: 공이 천천히 떨어지고 아무도 받지 못해 득점 / 도깨비 방망이: 관통력 4 강타', () => {
+test('도깨비불: 공이 천천히 떨어지고 아무도 받지 못해 득점 / 도깨비 방망이: 관통력 3 강타', () => {
   const only = (variant) => ({ traits: { dokkaebi: Object.assign({}, T.dokkaebi, { wispChance: variant === 'wisp' ? 1 : 0 }) } });
   let wisps = 0, wispPts = 0;
   for (let seed = 1; seed <= 8; seed++) {
@@ -61,7 +61,7 @@ test('도깨비불: 공이 천천히 떨어지고 아무도 받지 못해 득점
     for (const e of ev) if (e.type === 'touch' && e.action === 'spike' && e.skill === 'dokkaebi') { assert.equal(e.variant, 'club'); assert.ok(e.strong); clubs++; }
   }
   assert.ok(clubs >= 6, `방망이 ${clubs}번`);
-  // 관통력 4: 방망이 공은 shot.penetration 4 (엔진 직접 확인)
+  // 관통력 3: 방망이 공은 shot.penetration 3 (엔진 직접 확인)
   const atk = require('../src/volley/attack');
   assert.equal(typeof atk.launch, 'function');
 });

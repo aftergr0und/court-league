@@ -151,7 +151,7 @@ function launch(ctx, { by, from, tMs, typeKey, kind, sigmaMul = 1, depthRange = 
     dmgBonus: sd.bonus,
     momentum: mo !== 1,
     comeback: !!(ctx.comeback && ctx.comeback[team] > 0),
-    penetration: skill && skill.penetration != null ? skill.penetration : by.stats.penetration, // 도깨비 방망이(v25): 이번 공만 관통력 4
+    penetration: skill && skill.penetration != null ? skill.penetration : by.stats.penetration, // 도깨비 방망이(v25): 이번 공만 관통력 3(12/13 Song: 4 → 3)
   }, skillFields);
 }
 
@@ -247,7 +247,7 @@ function spike(ctx, team, tossInfo, anchorMs) {
   if (kind === 'spike' && !tossInfo.quick && readiness >= 0.5) {
     const lead = tossInfo.setMs != null ? Math.max(tossInfo.setMs, tossInfo.contactMs - 700) : tossInfo.contactMs - 700;
     if (skills.canUse(ctx, atker, 'dokkaebi', lead)) {
-      // v25 5스텝 도깨비 수호신: 도깨비불(아무도 모르게 떨어지는 느린 공) 또는 도깨비 방망이(거대한 도깨비의 관통력 4 강타)
+      // v25 5스텝 도깨비 수호신: 도깨비불(아무도 모르게 떨어지는 느린 공) 또는 도깨비 방망이(거대한 도깨비의 관통력 3 강타)
       const T = cfg.traits.dokkaebi;
       const variant = ctx.rng.chance(T.wispChance) ? 'wisp' : 'club';
       skills.use(ctx, atker, lead, { variant });

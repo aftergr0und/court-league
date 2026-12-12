@@ -581,7 +581,7 @@
       '<h3 class="dkr-name">' + esc(R.name) + ' <span class="dkr-pos">' + esc(R.position) + ' · Lv ' + R.level + '</span></h3>' +
       '<div class="dkr-stats">' + bars + '</div>' +
       '<p class="dkr-trait"><span class="step s5" title="5스텝">' + stepMark(5) + '</span><b>' + esc(tr.label || '') + '</b></p>' +
-      '<ul class="dkr-skills"><li><i class="wisp"></i><b>도깨비불 20%</b> 공이 도깨비불로 변해 천천히 떨어지고, 상대는 알아채지 못해요</li><li><i class="club"></i><b>도깨비 방망이 80%</b> 뒤에 나타난 거대한 도깨비가 관통력 4의 강타(최저 150km/h)를 내리쳐요</li></ul>' +
+      '<ul class="dkr-skills"><li><i class="wisp"></i><b>도깨비불 20%</b> 공이 도깨비불로 변해 천천히 떨어지고, 상대는 알아채지 못해요</li><li><i class="club"></i><b>도깨비 방망이 80%</b> 뒤에 나타난 거대한 도깨비가 관통력 3의 강타(최저 150km/h)를 내리쳐요</li></ul>' +
       '</div></div>';
   }
   function dkMaskSvg() { // 도깨비 얼굴(뿔·눈·송곳니) 문양
