@@ -2424,7 +2424,7 @@
     if (na > 0.01) {
       var title = wisp ? '도깨비불' : '도깨비 방망이', fs = Math.round(wide ? Math.min(h * 0.24, w * 0.075, 96) : Math.min(h * 0.17, w * (wisp ? 0.14 : 0.1), 96)), sc = 1 + 0.9 * (1 - easeOut(nu / 260)), ty = wide ? h * 0.56 : h * 0.74, tx = wide ? w * 0.67 : w / 2;
       c.save(); c.translate(tx, ty); c.scale(sc, sc); font(c, fs, 900); c.textAlign = 'center'; c.textBaseline = 'middle'; spaced(c, fs * 0.08);
-      c.globalAlpha = na; c.lineJoin = 'round'; c.lineWidth = fs * 0.16; c.strokeStyle = '#030304'; c.strokeText(title, 0, 0);
+      c.globalAlpha = na; c.shadowColor = colorA(acc, 0.9); c.shadowBlur = fs * 0.35; // (12/13 Song) 검은 테두리 대신 빛 번짐
       var tg = c.createLinearGradient(0, -fs * 0.5, 0, fs * 0.5);
       if (wisp) { tg.addColorStop(0, '#FFFFFF'); tg.addColorStop(0.5, DK.wisp2); tg.addColorStop(1, DK.wispDeep); } else { tg.addColorStop(0, '#FFF5D6'); tg.addColorStop(0.5, DK.gold2); tg.addColorStop(1, '#8A5A14'); }
       c.fillStyle = tg; c.fillText(title, 0, 0);
@@ -2516,7 +2516,7 @@
         for (i = 0; i < 8; i++) { var side = i % 2 ? 1 : -1, len = s * (1.2 + 2.6 * rnd(i + 3)) * smooth(dl / 140); c.beginPath(); c.moveTo(lx, lyy + 1); c.lineTo(lx + side * len * 0.45, lyy + 1 + s * 0.1 * rnd(i)); c.lineTo(lx + side * len, lyy + 1 + s * 0.05 * rnd(i + 2)); c.stroke(); }
       }
       var ta = o.ground ? smooth(dl / 120) * (1 - smooth((dl - 1000) / 400)) : 0; // 글자는 바닥에 꽂혔을 때만
-      if (ta > 0.01) { c.globalCompositeOperation = 'source-over'; c.globalAlpha = ta; font(c, Math.max(13, Math.round(s * 0.8)), 900); c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = s * 0.18; c.strokeStyle = '#050506'; var tyy = lyy - s * (3.2 + 0.6 * easeOut(dl / 500)); c.strokeText('도깨비 방망이!', lx, tyy); c.fillStyle = DK.gold2; c.fillText('도깨비 방망이!', lx, tyy); }
+      if (ta > 0.01) { c.globalCompositeOperation = 'source-over'; c.globalAlpha = ta; font(c, Math.max(13, Math.round(s * 0.8)), 900); c.textAlign = 'center'; c.shadowColor = colorA(DK.ember, 0.95); c.shadowBlur = s * 0.6; var tyy = lyy - s * (3.2 + 0.6 * easeOut(dl / 500)); c.fillStyle = DK.gold2; c.fillText('도깨비 방망이!', lx, tyy); }
     }
     c.restore();
   };
@@ -2536,8 +2536,8 @@
         for (id in st.players) {
           var q = st.players[id]; if (q.team === o.team) continue;
           var qa = smooth((d - 150) / 250) * (1 - smooth(dl / 200)), bob = Math.sin(t / 220 + q.x) * s * 0.12; if (qa <= 0.01) continue;
-          c.save(); c.globalAlpha = qa; font(c, Math.max(12, Math.round(s * 0.62)), 900); c.textAlign = 'center'; c.lineWidth = s * 0.12; c.strokeStyle = '#050810'; c.lineJoin = 'round';
-          var qx = this.X(q.x), qy = this.ground - (q.jump || 0) * s - s * 2.75 + bob; c.strokeText('?', qx, qy); c.fillStyle = DK.wisp2; c.fillText('?', qx, qy); c.restore();
+          c.save(); c.globalAlpha = qa; font(c, Math.max(12, Math.round(s * 0.62)), 900); c.textAlign = 'center'; c.shadowColor = colorA(DK.wisp, 0.95); c.shadowBlur = s * 0.45;
+          var qx = this.X(q.x), qy = this.ground - (q.jump || 0) * s - s * 2.75 + bob; c.fillStyle = DK.wisp2; c.fillText('?', qx, qy); c.restore();
         }
       }
       return;
@@ -2567,7 +2567,7 @@
       c.globalAlpha = fa; c.strokeStyle = DK.wisp2; c.lineWidth = 1.5; c.beginPath(); c.ellipse(lx, ly, s * (0.5 + 4.5 * e1), s * (0.1 + 0.6 * e1), 0, 0, 6.283); c.stroke(); c.globalAlpha = 1;
       for (i = 0; i < 7; i++) { var off = (i - 3) * s * 0.55 * e1, up = s * (0.2 + 2.4 * easeOut((dl - i * 40) / 1100)); dkFlame(c, lx + off, ly - up * (i % 2 ? 0.7 : 1), s * (0.12 + 0.06 * rnd(i)), t, 40 + i, [DK.wispDeep, DK.wisp, '#FFFFFF'], fa * (0.9 - Math.abs(i - 3) * 0.08)); }
       var ta = smooth(dl / 200) * (1 - smooth((dl - 1000) / 400));
-      if (ta > 0.01) { c.globalCompositeOperation = 'source-over'; c.globalAlpha = ta; font(c, Math.max(13, Math.round(s * 0.72)), 900); c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = s * 0.16; c.strokeStyle = '#02050C'; var ty2 = ly - s * (3 + 0.5 * e1); c.strokeText('도깨비불…', lx, ty2); c.fillStyle = DK.wisp2; c.fillText('도깨비불…', lx, ty2); }
+      if (ta > 0.01) { c.globalCompositeOperation = 'source-over'; c.globalAlpha = ta; font(c, Math.max(13, Math.round(s * 0.72)), 900); c.textAlign = 'center'; c.shadowColor = colorA(DK.wisp, 0.95); c.shadowBlur = s * 0.55; var ty2 = ly - s * (3 + 0.5 * e1); c.fillStyle = DK.wisp2; c.fillText('도깨비불…', lx, ty2); }
     }
     c.restore();
   };
