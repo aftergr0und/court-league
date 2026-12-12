@@ -1,8 +1,8 @@
 /* 레이아웃: 스코어보드처럼 한 줄에 순위·이름·점수를 정렬하고, 티어는 이름 옆 배지로 붙인다. */
-/* 숫자·라벨 전용 서체: Barlow Condensed Italic (SIL OFL 1.1, 셀프호스팅 latin 서브셋). 한글은 UI 서체로 폴백. */
-@font-face { font-family: "CL Num"; font-style: italic; font-weight: 500 600; font-display: swap; src: url("/fonts/barlow-condensed-latin-600-italic.woff2") format("woff2"); size-adjust: 110%; }
-@font-face { font-family: "CL Num"; font-style: italic; font-weight: 700; font-display: swap; src: url("/fonts/barlow-condensed-latin-700-italic.woff2") format("woff2"); size-adjust: 110%; }
-@font-face { font-family: "CL Num"; font-style: italic; font-weight: 800 900; font-display: swap; src: url("/fonts/barlow-condensed-latin-800-italic.woff2") format("woff2"); size-adjust: 110%; }
+/* 숫자 전용 서체: Barlow Condensed Italic (SIL OFL 1.1, 셀프호스팅 latin 서브셋). unicode-range로 숫자·기호에만 쓰고, 영문 글자는 Space Grotesk, 한글은 UI 서체. */
+@font-face { font-family: "CL Num"; font-style: italic; font-weight: 500 600; font-display: swap; src: url("/fonts/barlow-condensed-latin-600-italic.woff2") format("woff2"); size-adjust: 110%; unicode-range: U+0025, U+002B-003A, U+2212; }
+@font-face { font-family: "CL Num"; font-style: italic; font-weight: 700; font-display: swap; src: url("/fonts/barlow-condensed-latin-700-italic.woff2") format("woff2"); size-adjust: 110%; unicode-range: U+0025, U+002B-003A, U+2212; }
+@font-face { font-family: "CL Num"; font-style: italic; font-weight: 800 900; font-display: swap; src: url("/fonts/barlow-condensed-latin-800-italic.woff2") format("woff2"); size-adjust: 110%; unicode-range: U+0025, U+002B-003A, U+2212; }
 :root {
   --bg: #F4F5F3;
   --surface: #FFFFFF;
@@ -23,7 +23,7 @@
   --red: #FF4D5E;
   --floor: #DCE4E0;
   --font-ui: "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
-  --font-num: "CL Num", "Barlow Condensed", "Arial Narrow", "Noto Sans KR", system-ui, sans-serif;
+  --font-num: "CL Num", "Space Grotesk", "Noto Sans KR", system-ui, sans-serif;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {

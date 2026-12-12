@@ -970,13 +970,13 @@
     return narrow ? this.h * 0.5 : Math.min(Math.max(this.h * f, min), this.h * 0.7);
   };
 
-  // ---- 아레나 공통 그리기 도구: 스코어바와 같은 반투명 남색 알약 + Barlow Condensed 대문자 ----
-  var FONT = '"CL Num", "Barlow Condensed", "Arial Narrow", "Noto Sans KR", system-ui, sans-serif';
+  // ---- 아레나 공통 그리기 도구: 스코어바와 같은 반투명 남색 알약 + Space Grotesk 대문자 ----
+  var FONT = '"CL Num", "Space Grotesk", "Noto Sans KR", system-ui, sans-serif'; // 숫자만 CL Num(unicode-range), 영문 배너 글자는 Space Grotesk
   // 숫자 서체(CL Num)가 준비되기 전에 구워 둔 글자 스프라이트는 캐시하지 않고, 준비되면 비워요.
   var FONT_OK = typeof document === 'undefined' || !document.fonts || !document.fonts.load;
   if (!FONT_OK) {
     var fontDone = function () { FONT_OK = true; TITLE_SPR = {}; };
-    Promise.all(['600', '700', '900'].map(function (w) { return document.fonts.load(w + ' 20px "CL Num"', '0123456789ABC'); })).then(fontDone, fontDone);
+    Promise.all(['600', '700', '900'].map(function (w) { return document.fonts.load(w + ' 20px "CL Num"', '0123456789'); }).concat(document.fonts.load('700 20px "Space Grotesk"', 'KILL BLOCK'))).then(fontDone, fontDone);
   }
   function font(c, px, w) { c.font = (w || 700) + ' ' + px + 'px ' + FONT; }
   function rrect(c, x, y, w, h, r) { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); }
