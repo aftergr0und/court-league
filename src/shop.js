@@ -117,11 +117,12 @@ function rerollCost(rerolls) {
  * @param {Set<string>} [o.ownedLegendIds] 이 사람이 이미 가진 캐릭터 ID(상점에서 빼요)
  * @returns 구매 시 선수를 만들 수 있는 명세 { slot, grade, position, name, story, level, potentialStats, traitKey, wsStyle, legendId?, price }
  */
-// (12/13) S급 캐릭터 풀 = 관리자가 만든 캐릭터(먼저 만든 순) + 자동 캐릭터(src/auto-legends.js). 특성 하나당 한 명만 들어가요.
+// (12/13) S급 캐릭터 풀 = 관리자가 만든 캐릭터(먼저 만든 순) + 자동 캐릭터(src/auto-legends.js). 특성 하나당 한 명, 4스텝 이상 특성만.
 //   예전 예시 캐릭터(lg_example_*)는 자동 캐릭터로 바뀌면서 상점에 더 나오지 않아요(이미 가진 선수는 그대로).
 function legendPool(dbLegends) {
   const out = [], seen = new Set();
-  const custom = (dbLegends || []).filter((l) => l && l.active !== false && !/^lg_example_/.test(l.id)).slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  const T = volley.balance.traits;
+  const custom = (dbLegends || []).filter((l) => l && l.active !== false && !/^lg_example_/.test(l.id) && T[l.traitKey] && T[l.traitKey].step >= 4) // S급은 4스텝 이상만.slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
   for (const l of custom) { if (seen.has(l.traitKey)) continue; seen.add(l.traitKey); out.push(l); }
   for (const l of AUTO_LEGENDS) if (!seen.has(l.traitKey)) { seen.add(l.traitKey); out.push(l); }
   return out;
@@ -262,7 +263,7 @@ function checkLegend(o) {
   const tk = o.traitKey;
   if (!tk || !T[tk]) return { error: 'S급 캐릭터의 특성을 골라 주세요.' };
   if (!T[tk].pos.includes(o.position)) return { error: `'${T[tk].label}' 특성은 ${T[tk].pos.join('/')} 포지션만 가질 수 있어요.` };
-  if (T[tk].step < 3) return { error: 'S급 캐릭터의 특성은 3·4스텝 특성만 고를 수 있어요.' };
+  if (T[tk].step < 4) return { error: 'S급 캐릭터의 특성은 4스텝 이상만 고를 수 있어요.' };
   let wsStyle = null;
   if (o.position === 'WS' && o.wsStyle != null && o.wsStyle !== '' && o.wsStyle !== 'auto') {
     if (!Object.keys(volley.balance.wsStyles || {}).includes(o.wsStyle)) return { error: `윙스파이커 성격은 ${Object.keys(volley.balance.wsStyles).join('/')} 중 하나여야 해요.` };

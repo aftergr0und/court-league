@@ -99,12 +99,12 @@ test('S급: 캐릭터 풀(관리자 캐릭터 + 자동 캐릭터, 특성당 한 
   assert.deepEqual(gen('u', 12, 0, 0, LEGENDS, allS), gen('u', 12, 0, 0, LEGENDS, allS));
 });
 
-test('S급 풀: 3·4스텝 특성(도깨비 리그 전용 제외)마다 정확히 한 명, 관리자 캐릭터가 같은 특성 자동 캐릭터보다 우선, 예시 캐릭터는 빠짐', () => {
+test('S급 풀: 4스텝 특성(도깨비 리그 전용 제외)마다 정확히 한 명, 관리자 캐릭터가 같은 특성 자동 캐릭터보다 우선, 예시 캐릭터는 빠짐', () => {
   const ex = shop.exampleLegends(0);
   const pool = shop.legendPool(LEGENDS.concat(ex));
   const keys = pool.map((l) => l.traitKey);
   assert.equal(new Set(keys).size, keys.length, '특성 중복 없음');
-  const elig = Object.keys(T).filter((k) => T[k].step >= 3 && T[k].step <= 4 && T[k].theme !== 'dokkaebi');
+  const elig = Object.keys(T).filter((k) => T[k].step === 4 && T[k].theme !== 'dokkaebi');
   assert.deepEqual(keys.slice().sort(), elig.slice().sort());
   assert.equal(pool.find((l) => l.traitKey === 'zero_tempo').id, 'lg_t_s');
   assert.ok(pool.every((l) => !l.id.startsWith('lg_example_')));

@@ -1301,7 +1301,7 @@ function loadTraits() {
   }
   // S급 캐릭터는 포지션에 맞는 3~4스텝 특성만 가질 수 있어요.
   function legendTraitOpts(pos, cur) {
-    var list = (state.traits || []).filter(function (t) { return (t.step === 3 || t.step === 4) && (t.pos || []).indexOf(pos) >= 0; });
+    var list = (state.traits || []).filter(function (t) { return t.step === 4 && (t.pos || []).indexOf(pos) >= 0; });
     return '<option value="">특성을 고르세요</option>' + list.map(function (t) {
       return '<option value="' + esc(t.key) + '"' + (t.key === cur ? ' selected' : '') + '>' + STEP_CH[t.step] + ' ' + esc(t.label) + ' · ' + esc(KIND_LABEL[t.kind] || t.kind) + '</option>';
     }).join('');
@@ -1331,7 +1331,7 @@ function loadTraits() {
       '<div class="two">' + nf('defense', '잠재 방어', ps.defense != null ? ps.defense : 150, 0, 200) + nf('speed', '잠재 스피드', ps.speed != null ? ps.speed : 150, 0, 200) + nf('attack', '잠재 공격', ps.attack != null ? ps.attack : 150, 0, 200) + '</div>' +
       '<div class="two">' + nf('penetration', '관통력', ps.penetration != null ? ps.penetration : 2, 0, 4) + nf('agility', '잠재 민첩 (리베로)', ps.agility != null ? ps.agility : 150, 0, 200, pos !== 'L') +
       '<label class="field"><span>성격 (윙스파이커)</span>' + styleSelect('wsStyle', l && l.wsStyle ? l.wsStyle : '').replace('<select', '<select' + (pos !== 'WS' ? ' disabled' : '')) + '</label></div>' +
-      '<label class="field"><span>특성 (3·4스텝, 포지션에 맞는 것만)</span><select name="traitKey">' + legendTraitOpts(pos, l ? l.traitKey : '') + '</select></label>' +
+      '<label class="field"><span>특성 (4스텝, 포지션에 맞는 것만)</span><select name="traitKey">' + legendTraitOpts(pos, l ? l.traitKey : '') + '</select></label>' +
       '<div class="arow"><button type="submit" class="btn primary small">' + (l ? '수정 저장' : 'S급 풀에 등록') + '</button>' + (l ? '<button type="button" class="btn small" data-act="lg-edit" data-id="' + esc(l.id) + '">취소</button>' : '') + '</div></form>';
   }
   function legendGrantForm(l) {
