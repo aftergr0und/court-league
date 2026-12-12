@@ -272,7 +272,7 @@ test('구매: 재화 차감 + 선수 생성(등급·특성·성격 저장) + 거
   const t = await boot();
   try {
     const u = await t.addUser('유저');
-    await t.grant(u.id, 5000);
+    await t.grant(u.id, 20000); // (12/13) 가격 ×1.8 반영
     const s = (await t.call('GET', '/api/shop', { token: u.token })).json;
     const slot = s.slots[2]; // WS
     const before = userOf(t.app, u.id).currency;
@@ -349,7 +349,7 @@ test('새로고침: n번째 비용은 100×n(거래 shop_reroll), 슬롯이 새�
     assert.equal(r2.json.transaction.amount, -200);
     assert.equal(r2.json.shop.rerollCost, 300);
     // 새로고침 뒤 산 슬롯은 초기화
-    await t.grant(u.id, 3000);
+    await t.grant(u.id, 20000); // (12/13) A·S급 상점 가격 ×1.8 반영
     const s2 = r2.json.shop;
     assert.equal((await buy(t, u, s2, 1)).status, 200);
     const r3 = await t.call('POST', '/api/shop/reroll', { token: u.token });
@@ -369,7 +369,7 @@ test('방출: 덱 선수는 안 되고, 환급(gradeBase×0.3)을 받으며, 선
   const t = await boot();
   try {
     const u = await t.addUser('유저');
-    await t.grant(u.id, 5000);
+    await t.grant(u.id, 20000); // (12/13) 가격 ×1.8 반영
     const me = (await t.call('GET', '/api/me', { token: u.token })).json;
     const starter = me.athletes.find((a) => a.position === 'S');
     assert.equal(starter.releasePrice, shop.releasePrice('C'));

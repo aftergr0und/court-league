@@ -715,6 +715,14 @@
       dkTaiko(p + 0.45, 0.7); dkTaiko(p + 0.62, 0.75);
     }
   };
+  // (12/13) 도깨비 리그 4스텝 컷신 소리 + 홀림불 발동음
+  S.cs_dok_gamtu = function (t) { duck(t); dkTaiko(t + 0.02, 0.7); airSwell(t, 0.5, 0.14); dkWhistle(t + 0.2, 0.9, 0.06, 660, 990); var p = t + 0.52; dkGong(p, 0.28); kick(p, 0.7, true); for (var i = 0; i < 6; i++) cBell(p + 0.04 + i * 0.07, N[Math.min(10, 4 + i)], 0.04, 1.1); };
+  S.cs_dok_ttukttak = function (t) { duck(t); dkTaiko(t + 0.02, 0.7); airSwell(t, 0.5, 0.12); var p = t + 0.52; [0, 0.26].forEach(function (d) { kick(p + d, 0.8, true); smp(p + d, 'block', 0.55, 1.3, { punch: 1 }); bell(p + d + 0.01, N[d ? 8 : 6], 0.1, 0.8, 0.9); fizz(p + d + 0.02, 6, 0.12, 0.3, 1600); }); dkGong(p + 0.5, 0.18); };
+  S.cs_dok_onefoot = function (t) { duck(t); dkTaiko(t + 0.02, 0.8); cSweep(t + 0.1, 0.4, 300, 2200, 0.18, 1, 'lowpass', 0.95); var p = t + 0.52; kick(p, 1); kick(p + 0.01, 1, true); cleanBoom(p, 1, true); smp(p, 'floor', 0.9, 0.6, { punch: 1 }); cTone(p, 'sine', 75, 28, 0.8, 0.8, 0.003, 0.12); fizz(p + 0.04, 14, 0.16, 0.6, 800); dkGrowl(p + 0.05, 0.5, 0.14); };
+  S.fx_dok_gamtu = function (t) { dkTaiko(t, 0.5); dkWhistle(t + 0.05, 0.6, 0.05, 700, 1050); cBell(t + 0.1, N[8], 0.05, 1); };
+  S.fx_dok_ttukttak = function (t) { [0, 0.16].forEach(function (d) { kick(t + d, 0.5, true); smp(t + d, 'block', 0.4, 1.4, { punch: 1 }); bell(t + d, N[d ? 8 : 6], 0.07, 0.6, 0.9); }); };
+  S.fx_dok_onefoot = function (t) { dkTaiko(t, 0.8); kick(t + 0.02, 0.7, true); fizz(t + 0.04, 8, 0.12, 0.4, 900); };
+  S.fx_dok_lure = function (t) { dkWhistle(t, 0.8, 0.06, 520, 880); dkWhistle(t + 0.15, 0.7, 0.04, 990, 700); for (var i = 0; i < 3; i++) cBell(t + 0.1 + i * 0.12, N[7 + i], 0.04, 1.0); };
   S.dkWispHit = function (t) { dkWhistle(t, 0.5, 0.05, 700, 1100); cBell(t + 0.02, N[9], 0.04, 1.0); }; // 거의 들리지 않는 '스윽'
   S.dkWispLand = function (t) { cTone(t, 'sine', 300, 150, 0.9, 0.12, 0.02, 0.85); for (var i = 0; i < 4; i++) cBell(t + 0.05 + i * 0.09, N[Math.max(0, 8 - i * 2)], 0.035, 1.1); cheer(t + 0.25, 'cheer_big', 0.4, 2); };
   S.dkClubHit = function (t) { kick(t, 1); smp(t, 'hit_spike', 1, 0.6, { punch: 1 }); cTone(t, 'sine', 90, 40, 0.4, 0.5, 0.003, 0.15); dkTaiko(t + 0.01, 0.8); };
@@ -780,7 +788,7 @@
       } catch (err) {}
     });
     (rp.cutscenes || []).forEach(function (c) { if (S['cs_' + c.key]) L.push({ t: c.t, fn: 'cs_' + c.key, e: c }); });
-    (rp.infield || []).forEach(function (f) { if (f.step < 4 && S['fx_' + f.key]) L.push({ t: f.t0, fn: 'fx_' + f.key, e: f }); }); // (v23) 3스텝 액티브 발동음(컷신이 없는 것만)
+    (rp.infield || []).forEach(function (f) { if ((f.step < 4 || (f.key.slice(0, 4) === 'dok_' && !(rp.cutscenes || []).some(function (q) { return Math.abs(q.t - f.t0) < 5; }))) && S['fx_' + f.key]) L.push({ t: f.t0, fn: 'fx_' + f.key, e: f }); }); // (v23) 3스텝 액티브 발동음(컷신이 없는 것만)
     (rp.effects || []).forEach(function (e) { if (e.kind === 'penetration') L.push({ t: e.t, fn: 'pierce', e: e }); });
     (rp.netHits || []).forEach(function (e) { L.push({ t: e.t, fn: 'net', e: e }); });
     (rp.downs || []).forEach(function (e) { L.push({ t: e.t, fn: 'down', e: e }); });
