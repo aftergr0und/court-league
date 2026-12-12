@@ -749,3 +749,61 @@ em.bn { margin-left: 2px; font-size: 0.78em; }
 .lb-gain { margin-left: 4px; }
 .lb-ready { display: block; color: var(--bonus); font-weight: 700; font-size: 0.74rem; }
 .tr-foot { margin: 2px 0 0; color: var(--muted); font-size: 0.74rem; }
+
+/* ---------- 편의성 다듬기(2026-12-12) ---------- */
+/* 한글은 낱말 단위로 줄바꿈(긴 낱말만 중간에서 끊어요) */
+body { word-break: keep-all; overflow-wrap: break-word; }
+.hint { margin: 0; color: var(--muted); font-size: 0.82rem; }
+/* 탭: 누르는 면적을 넓혀요 */
+.tabs { gap: 8px; }
+.tabs .tab { min-height: 44px; min-width: 40px; padding: 0 6px; }
+.tab-badge { top: 4px; right: -6px; }
+.tab[aria-current="page"]::after { bottom: 4px; }
+/* 링크처럼 보이는 작은 동작(다시 보기 등)도 누르기 쉽게 */
+.rp { display: inline-block; padding: 5px 4px; margin: -5px 0 -5px 2px; }
+@media (pointer: coarse) {
+  .btn.small { min-height: 40px; }
+  .cb { min-width: 40px; height: 38px; }
+}
+
+/* 경기 탭: 상대 고르기(친구 · 랭크 상대 · 연습) */
+#open-area { display: grid; gap: 14px; }
+#open-area:empty { display: none; }
+.seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+.seg button { min-height: 44px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: 700 0.92rem var(--font-ui); cursor: pointer; }
+.seg button[aria-pressed="true"] { color: var(--fg); border-bottom-color: var(--fg); }
+.card[data-panel][hidden] { display: none; }
+.practice-row[hidden], .rbot-tier[hidden], .rbot-rec[hidden] { display: none; }
+.rbot-rec h3 { margin: 0; font-size: 0.82rem; }
+.rbot-rec { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.practice-row .btn { flex: none; }
+
+/* 경기 결과 표: 좁은 화면에서도 다 보이게 */
+.sum-tbl .nm { text-align: left; font-family: var(--font-ui); color: inherit; white-space: normal; }
+.sum-tbl .lb-gain { display: block; margin: 0; }
+.sum-tbl td, .sum-tbl th { padding: 8px 4px; }
+.sum-tbl td:first-child, .sum-tbl th:first-child { white-space: nowrap; }
+
+/* 중계 조작 줄: 휴대폰에서는 재생 위치 막대를 한 줄 전체로 */
+@media (max-width: 640px) {
+  .arena .ctl > div.grow { order: -1; flex-basis: 100%; }
+  .stat-tbl th, .stat-tbl td { padding-left: 3px; padding-right: 3px; }
+}
+
+/* 상점 카드 머리 */
+.mk-head { flex-wrap: nowrap; }
+.mk-head .nm { min-width: 0; }
+.mk-price small { font: 500 0.7rem var(--font-ui); color: var(--muted); margin-right: 2px; }
+.mk-meta { margin: -4px 0 0; color: var(--muted); font-size: 0.8rem; }
+
+/* 선수단: 보유 재화 줄, 선수 시트 */
+.dk-wallet { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: baseline; }
+.dk-wallet span { display: inline-flex; gap: 6px; align-items: baseline; }
+.dk-wallet small { color: var(--muted); font-size: 0.75rem; font-weight: 700; }
+body.sheet-open { overflow: hidden; }
+.sheet-head { position: sticky; top: -18px; z-index: 2; margin: -18px -16px 0; padding: 14px 16px 8px; background: var(--surface); flex-wrap: nowrap; }
+.sheet-x { flex: none; width: 40px; height: 40px; margin-right: -8px; border: 0; background: none; color: var(--muted); font: 400 1.1rem var(--font-ui); cursor: pointer; }
+.starting { margin: 0; font-weight: 700; font-size: 0.88rem; }
+.sum-tbl th.nm { color: var(--muted); }
+/* 휴대폰: 중계 버튼이 두 줄이 되면 줄을 꽉 채워요 */
+@media (max-width: 640px) { .arena .ctl > .cb { flex: 1 0 auto; } }

@@ -22,6 +22,13 @@
   }
   function pct(r) { return Math.round(r * 100) + '%'; }
   function signed(n) { return (n > 0 ? '+' : '') + n; }
+  // 재화·노력처럼 커지는 숫자는 세 자리마다 쉼표
+  function num(n) { return n == null ? '' : Number(n).toLocaleString('ko-KR'); }
+  // 요청을 보내는 동안 버튼을 잠그고 글자를 바꿔요. 돌려받은 함수를 부르면 원래대로.
+  function busy(b, label) {
+    var old = b.textContent; b.disabled = true; b.textContent = label;
+    return function () { b.disabled = false; b.textContent = old; };
+  }
   /* ---------- 티어 엠블럼(미니멀 SVG) ----------
    * 단계마다 실루엣이 달라요: 원 → 육각형 → 방패 → 마름모 → 보석 → 왕관. 브론즈·실버·골드는 갈매기표 1·2·3개. */
   var TIER_ART = {
@@ -64,6 +71,8 @@
     shop: null, shopErr: null, shopOffset: 0, shopLoadedAt: 0, shopLoading: false, buyConfirm: null, rerollConfirm: false,
     adminMarket: null, legends: null, legendEdit: null, legendGrant: null, traits: null,
     trainConfirm: null, trainOpen: null, adminDetail: {},
+    teamSort: lsGet('court-team-sort') || '', traitPos: lsGet('court-trait-pos') || '', traitQ: '',
+    matchMode: lsGet('court-match-mode') || 'friend', rbotQ: '', lastSum: null,
     tick: 0
   };
   var POS_NAME = { S: '세터', L: '리베로', WS: '윙스파이커' };
@@ -78,6 +87,7 @@
     if (tok) headers['x-token'] = tok;
     if (opts.admin && state.adminToken) headers['x-admin-token'] = state.adminToken;
     return fetch(path, { method: opts.method || 'GET', headers: headers, body: opts.body ? JSON.stringify(opts.body) : undefined })
+      .catch(function () { var err = new Error('서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.'); err.code = 'network'; throw err; })
       .then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (json) {
           if (!res.ok) {
@@ -235,33 +245,51 @@
     var autoIds = {};
     (d.players || []).forEach(function (p) { if (p.autoAccept) autoIds[p.id] = true; });
     var noPin = !!(state.data && state.data.rules && state.data.rules.matchPin === false); // 서버가 PIN 없이 바로 경기를 시작하는 모드
-    var want = parseHash().id; // 프로필·결과 화면의 '경기 신청'에서 넘어오면 그 상대를 미리 골라 둬요.
+    // 프로필·결과 화면의 '경기 신청'에서 넘어오면 그 상대를, 아니면 지난번에 신청한 상대를 미리 골라 둬요.
+    var want = parseHash().id || lsGet('court-last-opp');
+    if (parseHash().id) state.matchMode = 'friend';
     var opts = others.map(function (r) { return '<option value="' + esc(r.playerId) + '"' + (r.playerId === want ? ' selected' : '') + '>' + esc(r.name) + ' · ' + r.rating + '점' + (r.ovr != null ? ' · 팀 종합 ' + r.ovr : '') + (!noPin && autoIds[r.playerId] ? ' · 자동 수락' : '') + '</option>'; }).join('');
+    // 지금 해야 할 일(신청 받음·시작·방금 끝난 경기)을 위에, 새 경기 고르기는 아래 탭으로 나눠요.
+    var modes = [['friend', '친구'], ['rbot', '랭크 상대'], ['practice', '연습']];
     view.innerHTML =
       '<section class="card me-card" id="me-card"></section>' +
-      '<section class="card"><h2>경기 신청</h2>' +
+      '<div id="open-area"></div>' +
+      '<div class="seg" role="group" aria-label="상대 고르기">' + modes.map(function (m) {
+        return '<button type="button" data-act="match-mode" data-mode="' + m[0] + '">' + m[1] + '</button>';
+      }).join('') + '</div>' +
+      '<section class="card" data-panel="friend">' +
       (others.length
         ? '<label class="field"><span>상대 선수</span><select id="opp">' + opts + '</select></label>' +
           (noPin
             ? '<button type="button" class="btn primary" data-act="create">경기 신청</button>' +
-              '<p class="muted" style="font-size:.85rem">PIN 없이 바로 경기가 잡혀요. 신청한 뒤 "경기 시작"을 누르면 시작돼요.</p>'
+              '<p class="hint">신청한 뒤 "경기 시작"을 누르면 시작돼요.</p>'
             : '<button type="button" class="btn primary" data-act="create">신청하고 PIN 만들기</button>' +
-              '<p class="muted" style="font-size:.85rem">만들어진 PIN을 상대에게 직접 알려 주세요. 상대가 PIN을 입력하면 경기가 시작돼요. "자동 수락" 상대는 PIN 없이 바로 입장해서 곧바로 경기를 시작할 수 있어요.</p>')
+              '<p class="hint">PIN을 상대에게 알려 주세요. "자동 수락" 상대는 바로 시작할 수 있어요.</p>')
         : '<p class="muted">신청할 수 있는 다른 선수가 아직 없어요.</p>') +
-      '</section><section class="card" id="rbot-area"><h2>랭크 가상 상대</h2><p class="muted">혼자서도 ELO를 올릴 수 있어요. 가상 팀의 점수는 고정이고, 이기면 내 점수·재화가 보통 경기처럼 올라요. 세부 티어가 4단계 이상 차이나면 점수·재화가 크게 줄어요.</p><div id="rbot-list" class="practice-list"></div></section>' +
-      '<section class="card" id="practice-area"><h2>연습 경기</h2><p class="muted">혼자서도 할 수 있어요. 점수·재화는 그대로고, 경험치와 노력(절반)만 받아요.</p><div id="practice-list" class="practice-list"></div></section>' +
-      '<div id="open-area" style="display:grid;gap:14px"></div>';
+      '</section><section class="card" data-panel="rbot"><p class="hint">이기면 내 점수와 재화가 올라요. 티어 차이가 크면 적게 올라요.</p>' +
+      '<input type="search" id="rbot-q" placeholder="팀 이름·특성 검색" aria-label="랭크 상대 검색" value="' + esc(state.rbotQ) + '">' +
+      '<div id="rbot-list" class="practice-list"><p class="muted">불러오는 중…</p></div></section>' +
+      '<section class="card" data-panel="practice"><p class="hint">점수와 재화는 그대로, 경험치와 노력(절반)만 받아요.</p><div id="practice-list" class="practice-list"><p class="muted">불러오는 중…</p></div></section>';
     state.openSig = '';
+    showMatchMode();
     updateMatchParts();
     loadPractice();
     loadRbots();
   }
+  // 친구 · 랭크 상대 · 연습 중 고른 것만 보여 줘요(선택은 기억해 둬요).
+  function showMatchMode() {
+    if (['friend', 'rbot', 'practice'].indexOf(state.matchMode) < 0) state.matchMode = 'friend';
+    Array.prototype.forEach.call(view.querySelectorAll('[data-panel]'), function (p) { p.hidden = p.dataset.panel !== state.matchMode; });
+    Array.prototype.forEach.call(view.querySelectorAll('[data-act="match-mode"]'), function (b) { b.setAttribute('aria-pressed', String(b.dataset.mode === state.matchMode)); });
+  }
 
   // 랭크 가상 상대 사다리(점수는 고정, 내 점수는 매번 다시 받아서 '줄어드는 상대' 표시를 맞춰요)
   // 티어별로 묶고(<details>) 내 티어만 펼쳐 둬요. 팀마다 테마·한 줄 소개·포지션별 특성 이름을 보여 줘요.
-  function rbotRow(t) {
+  // 위에는 내 점수와 가까운 상대 3팀을 '추천'으로 따로 보여 줘요(diff: 내 점수와의 차이).
+  function rbotRow(t, diff) {
     var tr = ['S', 'L', 'WS'].map(function (pos) { var x = t.members[pos]; return x && x.trait ? pos + ' ' + x.trait.label : ''; }).filter(Boolean);
-    return '<div class="practice-row rbot-row"><div class="grow"><strong>' + esc(t.name) + '</strong> ' + gradeBadge(t.grade) + ' <span class="muted">' + t.rating + '점 · Lv ' + t.level + '</span>' +
+    var q = [t.name, t.themeName, t.tagline || t.desc].concat(tr).join(' ').toLowerCase();
+    return '<div class="practice-row rbot-row" data-q="' + esc(q) + '"><div class="grow"><strong>' + esc(t.name) + '</strong> ' + gradeBadge(t.grade) + ' <span class="muted">' + t.rating + '점' + (diff != null ? ' (' + (diff === 0 ? '±0' : signed(diff)) + ')' : '') + ' · Lv ' + t.level + '</span>' +
       (t.gap ? ' <span class="chip">점수·재화 감소</span>' : '') +
       '<div class="muted rbot-sub"><b>' + esc(t.themeName || '') + '</b> · ' + esc(t.tagline || t.desc || '') + '</div>' +
       (tr.length ? '<div class="muted rbot-sub">' + esc(tr.join(' · ')) + '</div>' : '') + '</div>' +
@@ -276,16 +304,36 @@
     });
     var mine = (p.myTier && (p.myTier.id || p.myTier.base)) || null;
     var openOne = groups.some(function (g) { return g.id === mine; }) ? mine : (groups[0] && groups[0].id);
-    return groups.map(function (g) {
-      var lo = g.bots[0].rating, hi = g.bots[g.bots.length - 1].rating;
-      return '<details class="rbot-tier"' + (g.id === openOne ? ' open' : '') + '><summary><strong>' + esc(g.base) + '</strong> <span class="muted">' + g.bots.length + '팀 · ' + lo + (hi !== lo ? '~' + hi : '') + '점' + (g.id === mine ? ' · 내 티어' : '') + '</span></summary>' +
-        g.bots.map(rbotRow).join('') + '</details>';
-    }).join('');
+    // 추천: 점수·재화가 줄지 않는 상대 중 나보다 높은 팀 2개 + 바로 아래 팀 1개
+    var fair = p.bots.filter(function (t) { return !t.gap; }).slice().sort(function (a, b) { return a.rating - b.rating; });
+    var above = fair.filter(function (t) { return t.rating >= p.myRating; }), below = fair.filter(function (t) { return t.rating < p.myRating; });
+    var rec = below.slice(-Math.max(1, 3 - Math.min(2, above.length))).concat(above.slice(0, 2));
+    return (rec.length ? '<div class="rbot-rec"><h3>추천 상대</h3>' + rec.map(function (t) { return rbotRow(t, t.rating - p.myRating); }).join('') + '</div>' : '') +
+      groups.map(function (g) {
+        var lo = g.bots[0].rating, hi = g.bots[g.bots.length - 1].rating, open = g.id === openOne;
+        return '<details class="rbot-tier"' + (open ? ' open data-def="1"' : '') + '><summary><strong>' + esc(g.base) + '</strong> <span class="muted">' + g.bots.length + '팀 · ' + lo + (hi !== lo ? '~' + hi : '') + '점' + (g.id === mine ? ' · 내 티어' : '') + '</span></summary>' +
+          g.bots.map(function (t) { return rbotRow(t); }).join('') + '</details>';
+      }).join('') + '<p class="muted rbot-none" hidden>검색한 팀이 없어요.</p>';
+  }
+  // 검색어에 맞는 팀만 보여 줘요. 지우면 처음처럼 내 티어만 펼쳐요.
+  function filterRbots() {
+    var box = $('#rbot-list'); if (!box) return;
+    var q = state.rbotQ.trim().toLowerCase(), found = 0;
+    var rec = box.querySelector('.rbot-rec'); if (rec) rec.hidden = !!q;
+    Array.prototype.forEach.call(box.querySelectorAll('.rbot-tier'), function (d) {
+      var n = 0;
+      Array.prototype.forEach.call(d.querySelectorAll('.rbot-row'), function (r) { var hit = !q || r.dataset.q.indexOf(q) >= 0; r.hidden = !hit; if (hit) n += 1; });
+      d.hidden = !n; d.open = q ? n > 0 : !!d.dataset.def; found += n;
+    });
+    var none = box.querySelector('.rbot-none'); if (none) none.hidden = !(q && !found);
   }
   function loadRbots() {
     var box = $('#rbot-list');
     if (!box) return;
-    api('/api/ranked-bot').then(function (p) { state.rbots = p; var b2 = $('#rbot-list'); if (b2) b2.innerHTML = rbotHtml(p); }).catch(handleErr);
+    api('/api/ranked-bot').then(function (p) { state.rbots = p; var b2 = $('#rbot-list'); if (b2) { b2.innerHTML = rbotHtml(p); filterRbots(); } }).catch(function (e) {
+      var b2 = $('#rbot-list'); if (b2) b2.innerHTML = '<p class="muted">랭크 상대를 불러오지 못했어요.</p>';
+      handleErr(e);
+    });
   }
 
   // 연습 상대 5팀 목록(고정이라 한 번만 불러와요)
@@ -366,7 +414,7 @@
       '<div class="muted me-sub">' + esc(me.name) + ' · ' + esc(me.tier.name) + ' · ' + me.w + '승 ' + me.l + '패</div></div></div>' +
       (tp ? '<div class="tprog"><div class="ends"><span>' + tierIcon(tp.cur.id, tp.cur.name) + esc(tp.cur.name) + '</span><span>' + esc(tp.next.name) + '까지 ' + tp.remaining + '점</span><span>' + esc(tp.next.name) + tierIcon(tp.next.id, tp.next.name) + '</span></div>' +
         '<div class="tbar" role="img" aria-label="' + esc(tp.next.name) + '까지 ' + tp.remaining + '점"><i style="width:' + Math.round(tp.f * 100) + '%;--c1:var(--t-' + esc(tp.cur.id) + ');--c2:var(--t-' + esc(tp.next.id) + ')"></i></div></div>' : '') +
-      '<div class="kv"><div><small>재화</small><b>' + me.currency + '</b></div><div><small>보유 선수</small><b>' + (info.athletes || []).length + '명</b></div><div><small>전적</small><b>' + me.w + '-' + me.l + '</b></div></div>' +
+      '<div class="kv"><div><small>재화</small><b>' + num(me.currency) + '</b></div><div><small>노력</small><b>' + num(me.effort || 0) + '</b></div><div><small>보유 선수</small><b>' + (info.athletes || []).length + '명</b></div></div>' +
       '<div class="me-lineup">' + ['S', 'L', 'WS'].map(function (pos) {
         var id = me.lineup && me.lineup[pos], a = (info.athletes || []).filter(function (x) { return x.id === id; })[0];
         return '<span><small>' + pos + '</small>' + (a ? gradeBadge(a.grade) + esc(a.name) + ' <em>Lv ' + a.level + '</em>' : '-') + '</span>';
@@ -377,19 +425,22 @@
       var om = info.open[oi];
       if (om.sim && !state.autoWatched[om.id]) { state.autoWatched[om.id] = true; location.hash = '#watch=' + encodeURIComponent(om.id); return; }
     }
-    var sig = JSON.stringify([info.open, last && last.matchId, state.confirm]);
+    var sum = state.lastSum && last && state.lastSum.id === last.matchId ? state.lastSum : null;
+    var sig = JSON.stringify([info.open, last && last.matchId, state.confirm, sum && sum.html.length]);
     if (sig === state.openSig) return;
     state.openSig = sig;
-    var html = '';
+    var html = '', lastHtml = '';
     if (last) {
-      html += '<section class="card"><h2>방금 끝난 경기</h2><p class="lastres"><strong>' + esc(last.opponentName) + '</strong>님과의 경기 · ' + (last.won ? '승리' : '패배') +
-        ' <span class="dl ' + (last.won ? 'pos' : 'neg') + '">' + signed(last.delta) + '</span><span class="muted">→ ' + last.ratingAfter + '점</span><a class="rp" href="#watch=' + encodeURIComponent(last.matchId) + '">결과·경험치 보기</a></p></section>';
+      lastHtml = '<section class="card"><h2>방금 끝난 경기</h2><p class="lastres">vs <strong>' + esc(last.opponentName) + '</strong> · ' +(last.won ? '승리' : '패배') +
+        ' <span class="dl ' + (last.won ? 'pos' : 'neg') + '">' + signed(last.delta) + '</span><span class="muted">→ ' + last.ratingAfter + '점</span></p>' +
+        '<div class="acts"><button type="button" class="btn small" data-act="last-sum" data-id="' + esc(last.matchId) + '" aria-expanded="' + !!sum + '">' + (sum ? '결과 접기' : '재화·경험치 보기') + '</button>' +
+        '<a class="btn small" href="#watch=' + encodeURIComponent(last.matchId) + '">다시 보기</a></div></section>' + (sum ? sum.html : '');
     }
     // 일괄 시작: 내가 신청했고 상대가 입장해서 시작만 기다리는 배구 경기가 2개 이상이면 한 번에 시작하는 버튼을 보여요.
     var readyN = info.open.filter(function (x) { return x.role === 'starter' && x.status === 'playing' && x.kind === 'volley' && !x.sim; }).length;
     if (readyN >= 2) html += '<section class="card"><div class="arow"><strong class="grow">시작을 기다리는 경기 ' + readyN + '개</strong><button type="button" class="btn primary" data-act="start-all">모두 시작</button></div><p class="muted" style="font-size:.85rem">한 번에 모든 경기를 시작해요. 각 경기는 아래 카드의 "경기 보기"로 볼 수 있어요.</p></section>';
-    html += info.open.length ? info.open.map(openCard).join('') : '<p class="empty">진행 중인 경기가 없어요.</p>';
-    area.innerHTML = html;
+    // 지금 할 일이 있는 경기가 먼저, 방금 끝난 경기는 그 아래
+    area.innerHTML = html + info.open.map(openCard).join('') + lastHtml;
   }
 
   /* ---------- 전적 ---------- */
@@ -461,7 +512,7 @@
     var chart = p.history.length >= 2 ? '<section class="card"><h2>점수 추이</h2>' + ratingChart(p.history) + '</section>' : '';
     var matches = p.matches.length
       ? '<section class="card"><h2>매치 기록</h2><ul class="mlist">' + p.matches.map(function (m) {
-        return '<li><span class="res ' + (m.won ? 'w' : 'l') + '">' + (m.won ? '승' : '패') + '</span><span>vs ' + esc(m.opponentName) + '<a class="rp" href="#watch=' + encodeURIComponent(m.matchId) + '">▶</a></span>' +
+        return '<li><span class="res ' + (m.won ? 'w' : 'l') + '">' + (m.won ? '승' : '패') + '</span><span>vs ' + esc(m.opponentName) + '<a class="rp" href="#watch=' + encodeURIComponent(m.matchId) + '">▶ 보기</a></span>' +
           '<span class="dl ' + (m.won ? 'pos' : 'neg') + '">' + signed(m.delta) + '</span><time>' + fmtTime(m.at) + '</time></li>';
       }).join('') + '</ul></section>'
       : '<div class="empty"><span>아직 치른 경기가 없어요.</span></div>';
@@ -470,10 +521,10 @@
         p.h2h.map(function (o) { return '<tr><td>' + esc(o.name) + '</td><td>' + (o.w + o.l) + '</td><td>' + o.w + '</td><td>' + o.l + '</td></tr>'; }).join('') + '</tbody></table></div></section>' : '';
     var POS = { S: '세터', L: '리베로', WS: '윙스파이커' };
     var roster = p.roster
-      ? '<section class="card"><h2>선수단 능력치 (3인)</h2><div class="tbl"><table class="stat-tbl"><thead><tr><th>포지션</th><th>체력</th><th>방어</th><th>스피드</th><th>공격</th><th>관통</th><th>민첩</th></tr></thead><tbody>' +
+      ? '<section class="card"><h2>선수단 능력치 (3인)</h2><div class="tbl"><table class="stat-tbl"><thead><tr><th>선수</th><th>체력</th><th>방어</th><th>스피드</th><th>공격</th><th>관통</th><th>민첩</th></tr></thead><tbody>' +
         ['S', 'L', 'WS'].filter(function (k) { return p.roster[k]; }).map(function (k) {
           var r = p.roster[k];
-          return '<tr><td>' + POS[k] + (r.name ? '<div class="rs-who">' + (r.grade ? gradeBadge(r.grade) + ' ' : '') + esc(r.name) + (r.level ? ' <small>Lv ' + r.level + '</small>' : '') + (r.trait ? ' <small>' + stepBadge(r.trait) + esc(r.trait.label) + '</small>' : '') + '</div>' : '') + '</td><td>' + r.hpMax + '</td><td>' + r.defense + '</td><td>' + r.speed + '</td><td>' + r.attack + '</td><td>' + r.penetration + '단계</td><td>' + (r.agility != null ? r.agility : '-') + '</td></tr>';
+          return '<tr><td title="' + POS[k] + '"><b>' + k + '</b>' + (r.name ?'<div class="rs-who">' + (r.grade ? gradeBadge(r.grade) + ' ' : '') + esc(r.name) + (r.level ? ' <small>Lv ' + r.level + '</small>' : '') + (r.trait ? ' <small>' + stepBadge(r.trait) + esc(r.trait.label) + '</small>' : '') + '</div>' : '') + '</td><td>' + r.hpMax + '</td><td>' + r.defense + '</td><td>' + r.speed + '</td><td>' + r.attack + '</td><td>' + r.penetration + '</td><td>' + (r.agility != null ? r.agility : '-') + '</td></tr>';
         }).join('') + '</tbody></table></div><p class="muted" style="font-size:.8rem">지금 출전 선수단의 현재 능력치예요. 상점 영입·훈련·경기 경험치로 바뀌어요. 특성 보너스도 포함돼요.</p></section>'
       : '';
     return head + roster + chart + matches + h2h;
@@ -579,9 +630,10 @@
   function shopCardHtml(s, cur) {
     var a = s.athlete, arm = state.buyConfirm === s.slot, poor = cur != null && cur < s.price, btn;
     if (s.bought) btn = '<button type="button" class="btn small" disabled>구매 완료</button>';
-    else if (poor) btn = '<button type="button" class="btn small" disabled>재화 부족</button>';
-    else btn = '<button type="button" class="btn small' + (arm ? ' danger' : ' primary') + '" data-act="shop-buy" data-slot="' + s.slot + '">' + (arm ? s.price + ' 재화로 구매 확정' : '구매') + '</button>';
-    return '<article class="card mk-card shop-card g-' + esc(s.grade) + (s.bought ? ' bought' : '') + '"><div class="mk-head">' + gradeBadge(s.grade) + '<span class="nm">' + esc(a.name) + '</span>' + posChip(a.position) + '<span class="chip">Lv ' + a.level + '</span><span class="mk-price">' + s.price + '</span></div>' +
+    else if (poor) btn = '<button type="button" class="btn small" disabled>재화 ' + num(s.price - cur) + ' 부족</button>';
+    else btn = '<button type="button" class="btn small' + (arm ? ' danger' : ' primary') + '" data-act="shop-buy" data-slot="' + s.slot + '">' + (arm ? num(s.price) + ' 재화로 구매 확정' : '구매') + '</button>';
+    return '<article class="card mk-card shop-card g-' + esc(s.grade) + (s.bought ? ' bought' : '') + '"><div class="mk-head">' + gradeBadge(s.grade) + '<span class="nm">' + esc(a.name) + '</span><span class="mk-price"><small>재화</small> ' + num(s.price) + '</span></div>' +
+      '<p class="mk-meta">' + esc(a.position) + ' · ' + esc(POS_NAME[a.position] || a.position) + ' · Lv ' + a.level + '</p>' +
       (a.trait ? traitHtml(a.trait, a.style) : '<p class="mk-trait muted">특성 없음</p>' + traitHtml(null, a.style)) + (a.story ? '<p class="mk-story">' + esc(a.story) + '</p>' : '') +
       statBars(a) + vsStarterHtml(a) +
       '<div class="arow"><span class="muted grow" style="font-size:.78rem">체력 ' + a.hpMax + '</span>' + (state.me ? btn : '') + '</div></article>';
@@ -592,10 +644,10 @@
     var cur = myCurrency(), sh = state.shop;
     if (!sh) { view.innerHTML = '<section class="card"><h2>상점</h2></section>' + (state.shopErr ? '<div class="empty"><span>' + esc(state.shopErr) + '</span></div>' : '<p class="empty">불러오는 중…</p>'); return; }
     var armR = state.rerollConfirm, poorR = cur != null && cur < sh.rerollCost;
-    var top = '<section class="card"><div class="arow"><h2 class="grow">상점</h2>' + (cur != null ? '<span class="muted" style="font-size:.85rem">재화</span><span class="money">' + cur + '</span>' : '') + (myEffort() != null ? '<span class="muted" style="font-size:.85rem;margin-left:8px">노력</span><span class="eff">' + myEffort() + '</span>' : '') + '</div>' +
+    var top = '<section class="card"><div class="arow"><h2 class="grow">상점</h2>' + (cur != null ? '<span class="muted" style="font-size:.85rem">재화</span><span class="money">' + num(cur) + '</span>' : '') + (myEffort() != null ? '<span class="muted" style="font-size:.85rem;margin-left:8px">노력</span><span class="eff">' + num(myEffort()) + '</span>' : '') + '</div>' +
       '<div class="arow shop-bar"><span class="grow">다음 초기화까지 <b class="cd" id="shop-cd">' + fmtCd(shopRemainingMs()) + '</b></span>' +
       '<button type="button" class="btn small' + (armR ? ' danger' : '') + '" data-act="shop-reroll"' + (poorR ? ' disabled' : '') + '>' + (armR ? '한 번 더 눌러 새로고침 (' + sh.rerollCost + ' 재화)' : '새로고침 (' + sh.rerollCost + ' 재화)') + '</button></div>' +
-      '<p class="muted" style="font-size:.85rem">10분마다 목록이 바뀌어요. 산 선수는 <a href="#team">선수단</a>에서 포지션에 배치할 수 있어요.</p></section>';
+      '<p class="hint">산 선수는 <a href="#team">선수단</a>에서 배치해요.</p></section>';
     view.innerHTML = top + '<div class="shop-grid">' + sh.slots.map(function (s) { return shopCardHtml(s, cur); }).join('') + '</div>';
   }
   // 카운트다운(1초마다 숫자만 바꾸고, 0이 되면 상점을 다시 불러와요)
@@ -644,7 +696,9 @@
       return '<button type="button" class="btn small train-btn' + (arm ? ' danger' : '') + '" data-act="train" data-id="' + esc(a.id) + '" data-tier="' + esc(k) + '"' + (poor ? ' disabled' : '') + '>' +
         '<b>' + (arm ? '한 번 더 눌러 훈련' : esc(TRAIN_NAME[k] || k)) + '</b><small>노력 ' + cost + ' · +' + t.exp + ' EXP</small></button>';
     }).join('');
-    return '<div class="dk-train"><h3>훈련 <small>노력 ' + (effort != null ? effort : 0) + ' 보유</small></h3><div class="train-row">' + btns + '</div></div>';
+    var cheapest = Math.min.apply(null, Object.keys(tiers).map(function (k) { var t = tiers[k]; return t.effort != null ? t.effort : t.cost; }));
+    var short = effort != null && effort < cheapest ? '<small class="muted">노력이 ' + (cheapest - effort) + ' 모자라요. 경기를 하면 쌓여요.</small>' : '';
+    return '<div class="dk-train"><h3>훈련 <small>노력 ' + num(effort != null ? effort : 0) + ' 보유</small></h3><div class="train-row">' + btns + '</div>' + short + '</div>';
   }
 
   // 한계 돌파(v23): 카드용 작은 표시와 선수 시트 섹션
@@ -757,13 +811,12 @@
     var filled = starters.filter(Boolean);
     var teamOvr = filled.length ? Math.round(filled.reduce(function (x, a) { return x + ovrOf(a); }, 0) / filled.length) : 0;
 
-    var deck = '<section class="card dk-deck"><div class="arow"><h2 class="grow">출전 덱</h2>' +
-      '<span class="muted" style="font-size:.8rem">팀 종합</span><span class="money">' + (filled.length ? teamOvr : '-') + '</span>' +
-      '<span class="muted" style="font-size:.8rem;margin-left:8px">재화</span><span class="money">' + me.currency + '</span>' +
-      (me.effort != null ? '<span class="muted" style="font-size:.8rem;margin-left:8px">노력</span><span class="eff">' + me.effort + '</span>' : '') + '</div>' +
+    var deck = '<section class="card dk-deck"><h2>출전 덱</h2>' +
+      '<div class="dk-wallet"><span><small>팀 종합</small><b class="money">' + (filled.length ? teamOvr : '-') + '</b></span>' +
+      '<span><small>재화</small><b class="money">' + num(me.currency) + '</b></span>' +
+      (me.effort != null ? '<span><small>노력</small><b class="eff">' + num(me.effort) + '</b></span>' : '') + '</div>' +
       lbStripHtml(list, on) + '<div class="dk-slots">' + ['S', 'L', 'WS'].map(function (p, i) { return slotHtml(p, starters[i]); }).join('') + '</div>' +
-      '<p class="muted" style="font-size:.8rem;margin:0">' + (filled.length < 3 ? '빈 칸을 눌러 선수를 넣어 주세요. 세 칸이 다 차야 경기에 나갈 수 있어요.'
-        : '칸을 누르면 그 포지션 선수만 보여요. "넣기"로 바로 교체돼요. 경기는 시작하는 순간의 덱으로 치러져요.') + '</p></section>';
+      (filled.length < 3 ? '<p class="hint">세 칸이 다 차야 경기에 나갈 수 있어요.</p>' : '') + '</section>';
 
     var pos = state.teamPos || '', sort = state.teamSort || 'grade';
     var shown = list.filter(function (a) { return !pos || a.position === pos; }).sort(function (a, b) {
@@ -803,7 +856,11 @@
     }
     return el;
   }
-  function closeAthSheet() { state.teamDetail = null; state.trainConfirm = null; var el = $('#ath-sheet'); if (el) el.hidden = true; }
+  function closeAthSheet() {
+    state.teamDetail = null; state.trainConfirm = null;
+    var el = $('#ath-sheet'); if (el) el.hidden = true;
+    document.body.classList.remove('sheet-open');
+  }
   function renderAthSheet() {
     var id = state.teamDetail, info = state.meInfo;
     var a = id && info && parseHash().name === 'team' ? (info.athletes || []).filter(function (x) { return x.id === id; })[0] : null;
@@ -812,19 +869,21 @@
     var f = a.maxLevel ? 100 : Math.round(Math.min(1, a.exp / (a.expToNext || 1)) * 100);
     var starter = !on ? starterOf(a.position) : null;
     var cmp = starter ? '<p class="vs-line"><small>지금 주전 ' + esc(starter.name) + ' (종합 ' + ovrOf(starter) + ')보다</small><span class="' + (ovrOf(a) >= ovrOf(starter) ? 'up' : 'down') + '">종합 ' + signed(ovrOf(a) - ovrOf(starter)) + '</span></p>' : '';
+    var effort = info.me.effort != null ? info.me.effort : 0, opening = el.hidden;
     el.querySelector('.sheet-card').innerHTML =
-      '<div class="arow"><span class="dk-pos big p-' + a.position + '">' + a.position + '</span>' + gradeBadge(a.grade) + '<h2 class="grow" style="margin:0"><span class="' + lbNameCls(a).trim() + '">' + esc(a.name) + '</span></h2><span class="dk-ovr big">' + ovrOf(a) + '</span></div>' +
+      '<div class="arow sheet-head"><span class="dk-pos big p-' + a.position + '">' + a.position + '</span>' + gradeBadge(a.grade) + '<h2 class="grow" style="margin:0"><span class="' + lbNameCls(a).trim() + '">' + esc(a.name) + '</span></h2><span class="dk-ovr big">' + ovrOf(a) + '</span><button type="button" class="sheet-x" data-act="ath-close" aria-label="닫기">✕</button></div>' +
       '<div class="xp-row"><strong style="color:var(--fg)">Lv ' + a.level + '</strong><div class="bar" style="--f:' + f + '" role="img" aria-label="경험치 ' + a.exp + ' / ' + a.expToNext + '"></div><span>' + (a.maxLevel ? '최고 레벨' : a.exp + ' / ' + a.expToNext) + '</span></div>' +
       traitHtml(a.trait, a.style) + (a.story ? '<p class="mk-story">' + esc(a.story) + '</p>' : '') +
       statBars(a) + cmp +
-      '<div class="acts">' + (on ? '<span class="chip" style="background:var(--accent);color:var(--on-accent);line-height:2.2">' + POS_NAME[on] + ' 주전으로 출전 중</span>'
+      (on ? '<p class="starting">' + POS_NAME[on] + ' 주전으로 출전 중</p>'
         : '<button type="button" class="btn primary" data-act="set-starter" data-id="' + esc(a.id) + '" data-pos="' + esc(a.position) + '">' + POS_NAME[a.position] + ' 주전으로 넣기</button>') +
-      '<button type="button" class="btn" data-act="ath-close">닫기</button></div>' +
-      lbHtml(a, info.me.effort != null ? info.me.effort : 0) +
-      trainHtml(a, info.me.effort != null ? info.me.effort : 0) +
+      lbHtml(a, effort) +
+      trainHtml(a, effort) +
       '<div class="dk-release"><button type="button" class="btn danger-o" data-act="ath-release" data-id="' + esc(a.id) + '"' + (on ? ' disabled' : '') + '>방출 (+' + (a.releasePrice || 0) + ' 재화' + (a.releaseEffort != null ? ', +' + a.releaseEffort + ' 노력' : '') + ')</button>' +
-      (on ? '<small class="muted">출전 덱에 들어 있는 선수는 방출할 수 없어요. 덱에서 먼저 빼 주세요.</small>' : '') + '</div>';
+      (on ? '<small class="muted">출전 중인 선수는 방출할 수 없어요. 먼저 다른 선수로 바꿔 주세요.</small>' : '') + '</div>';
     el.hidden = false;
+    document.body.classList.add('sheet-open');
+    if (opening) { el.querySelector('.sheet-card').scrollTop = 0; el.querySelector('.sheet-x').focus({ preventScroll: true }); }
   }
 
   // 선수단 자동 저장: 칸을 바꾸면 바로 서버에 저장해요(세 포지션이 모두 골라져 있을 때만).
@@ -903,7 +962,7 @@ function traitHtml(t, s) {
   function tacticHtml(info) {
     var list = info.tactics || [], cur = (info.me && info.me.tactic) || 'balanced';
     if (!list.length) return '';
-    return '<section class="card"><h2>팀 전술</h2><p class="muted" style="font-size:.85rem">감독의 작전이에요. 누르면 바로 저장되고 다음 경기부터 적용돼요.</p>' +
+    return '<section class="card"><h2>팀 전술</h2><p class="hint">누르면 바로 저장되고 다음 경기부터 적용돼요.</p>' +
       '<div class="acts" role="radiogroup" aria-label="팀 전술">' + list.map(function (t) {
         var on = t.key === cur;
         return '<button type="button" class="btn' + (on ? ' primary' : '') + '" role="radio" aria-checked="' + on + '" data-act="set-tactic" data-tactic="' + esc(t.key) + '">' + esc(t.label) + '</button>';
@@ -937,18 +996,28 @@ function loadTraits() {
       loadTraits().then(function () { if (parseHash().name === 'traits') renderTraits(); });
       return;
     }
-    var pos = state.traitPos || '', list = state.traits.filter(function (t) { return !pos || (t.pos || []).indexOf(pos) >= 0; });
+    var pos = state.traitPos || '';
     var filt = '<div class="mk-filter" role="tablist" aria-label="포지션">' + [['', '전체'], ['S', 'S'], ['L', 'L'], ['WS', 'WS']].map(function (f) {
       return '<button type="button" class="btn small' + (pos === f[0] ? ' on' : '') + '" data-act="traits-pos" data-pos="' + f[0] + '">' + f[1] + '</button>';
     }).join('') + '</div>';
+    view.innerHTML = '<section class="card tr-page"><div class="arow"><h2 class="grow">특성 도감</h2>' + filt + '</div>' +
+      '<input type="search" id="tr-q" placeholder="이름·효과 검색" aria-label="특성 검색" value="' + esc(state.traitQ) + '"><div id="tr-body"></div></section>';
+    drawTraitList();
+  }
+  // 검색 중에도 입력 칸이 그대로 있도록 목록만 다시 그려요.
+  function drawTraitList() {
+    var body = $('#tr-body'); if (!body) return;
+    var pos = state.traitPos || '', q = state.traitQ.trim().toLowerCase();
+    var list = state.traits.filter(function (t) {
+      return (!pos || (t.pos || []).indexOf(pos) >= 0) && (!q || (t.label + ' ' + t.desc).toLowerCase().indexOf(q) >= 0);
+    });
     var groups = [1, 2, 3, 4].map(function (st) {
       var g = list.filter(function (t) { return t.step === st; });
       if (!g.length) return '';
       var lbT = st <= 3 && g.some(function (t) { return t.kind === 'stat' || t.kind === 'passive'; });
       return '<section class="tr-grp"><h3>' + st + '스텝 <small>' + g.length + '</small></h3>' + (lbT ? '<p class="tr-foot">패시브·스탯 특성은 한계 돌파 뽑기 대상</p>' : '') + '<ul class="tr-list">' + g.map(traitRowHtml).join('') + '</ul></section>';
     }).join('');
-    view.innerHTML = '<section class="card tr-page"><div class="arow"><h2 class="grow">특성 도감</h2>' + filt + '</div>' +
-      (groups || '<div class="empty"><span>표시할 특성이 없어요.</span></div>') + '</section>';
+    body.innerHTML = groups || '<div class="empty"><span>' + (q ? '검색한 특성이 없어요.' : '표시할 특성이 없어요.') + '</span></div>';
   }
   // S급 캐릭터는 포지션에 맞는 3~4스텝 특성만 가질 수 있어요.
   function legendTraitOpts(pos, cur) {
@@ -1272,7 +1341,7 @@ function loadTraits() {
     function ctlHtml() {
       $('#w-mode').innerHTML = w.mode === 'live' ? '<span class="live-dot"></span>LIVE' : 'REPLAY';
       if (w.mode === 'live') {
-        return '<span class="grow muted">실시간 중계 · 모두 같은 장면을 봐요</span>' + viewBtns() +
+        return '<span class="grow muted">실시간 중계</span>' + viewBtns() +
           (state.adminToken ? '<button type="button" class="cb" data-act="w-skip">결과로 →</button>' : ''); // 결과로 건너뛰기는 관리자만
       }
       var sp = [1, 2, 4].map(function (v) { return '<button type="button" class="cb' + (w.speed === v ? ' on' : '') + '" data-act="w-speed" data-v="' + v + '" aria-label="' + v + '배속">' + v + '×</button>'; }).join('');
@@ -1280,7 +1349,7 @@ function loadTraits() {
         '<button type="button" class="cb" data-act="w-restart" aria-label="처음부터">↺</button>' +
         '<div class="grow"><input type="range" id="w-seek" min="0" max="' + rp.durationMs + '" step="100" value="' + Math.round(Math.max(0, w.t)) + '" aria-label="재생 위치"></div>' + sp +
         (state.adminToken ? '<button type="button" class="cb" data-act="w-skip">결과 →</button>' : '') +
-        (M.finished ? '' : '<button type="button" class="cb" data-act="w-live">실시간</button>') + viewBtns();
+        (M.finished || Date.now() + w.offset >= M.endsAt ? '' : '<button type="button" class="cb" data-act="w-live">실시간</button>') + viewBtns();
     }
     w.refreshCtl = function () { var el = $('#w-ctl'); if (el) el.innerHTML = ctlHtml(); };
     w.clearResult = function () { w.resultShown = false; var b = $('#w-result'); if (b) b.innerHTML = ''; };
@@ -1304,9 +1373,10 @@ function loadTraits() {
         if (w.liveT == null || realT - w.liveT > 15000 || w.liveT > realT) w.liveT = realT;
         w.liveT = Math.min(realT, w.liveT + dt * rp.slowAt(w.liveT));
         w.t = w.liveT;
+        w.natural = true;
       } else if (w.playing) {
         w.t += dt * w.speed * rp.slowAt(w.t); // 마지막 득점 직전만 슬로우 모션(스매시는 히트스탑)
-        if (w.t >= rp.durationMs) { w.t = rp.durationMs; w.playing = false; w.refreshCtl(); }
+        if (w.t >= rp.durationMs) { w.t = rp.durationMs; w.playing = false; w.natural = true; w.refreshCtl(); }
         var sk = $('#w-seek');
         if (sk && now - seekPaint > 250 && document.activeElement !== sk) { sk.value = Math.round(w.t); seekPaint = now; }
       }
@@ -1424,8 +1494,17 @@ function loadTraits() {
         (M.rbot ? (mine ? '<button type="button" class="btn primary" data-act="rbot" data-id="' + esc(M.rbot) + '">같은 상대와 다시</button>' : '') :
         M.practice ? (mine ? '<button type="button" class="btn primary" data-act="practice" data-id="' + esc(M.practice) + '">같은 연습 상대와 다시</button>' : '') :
           state.me && (state.me.id === M.aId || state.me.id === M.bId) ? '<a class="btn primary" href="#match=' + encodeURIComponent(state.me.id === M.aId ? M.bId : M.aId) + '">같은 상대와 다시 경기</a>' : '') +
-        '<a class="btn" href="#ranking">순위 보기</a><a class="btn" href="#match">경기 화면으로</a></div>';
+        '<a class="btn" href="#match">경기 화면으로</a><a class="btn" href="#ranking">순위 보기</a></div>';
+      // 랭크 상대를 이겼으면 사다리에서 바로 위 팀에게 이어서 도전할 수 있어요.
+      if (M.rbot && mine && !lost) offerNextBot(box);
+      // 끝까지 보고 있었다면 결과가 화면에 들어오게 살짝 내려 줘요(직접 스크롤했으면 그대로).
+      if (w.natural && !fsElement()) {
+        var y0 = window.scrollY;
+        setTimeout(function () { if (!w.dead && w.resultShown && window.scrollY === y0) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, 1800);
+      }
       if (realOver) {
+        // 경기가 끝났으면 '실시간' 표시를 내리고 다시 보기 버튼으로 바꿔요.
+        if (w.mode === 'live') { w.mode = 'replay'; w.playing = false; w.refreshCtl(); }
         loadState().then(function () {
           var rec = state.data && state.data.recent.filter(function (x) { return x.id === M.id; })[0];
           var el = $('#w-elo');
@@ -1442,41 +1521,52 @@ function loadTraits() {
             if (eloEl && sm.tierGap) eloEl.textContent += ' · 티어 차이가 커서 점수·재화가 줄었어요';
             var holder = document.createElement('div');
             holder.innerHTML = summaryHtml(sm);
-            box2.insertBefore(holder.firstChild, box2.children[1] || null);
+            box2.appendChild(holder.firstChild); // 버튼은 승패 카드 바로 아래, 자세한 결과는 그 아래
           }).catch(function () {});
         }
       }
     }
-    // 내 경기 결과(승패·점수·ELO·재화·선수별 기여도와 경험치·레벨업)
-    function effGain(sm) { var v = sm.effortGained != null ? sm.effortGained : sm.effortReward != null ? sm.effortReward : sm.effort; return typeof v === 'number' ? v : 0; }
-    function summaryHtml(sm) {
-      if (!sm.finished) return '<section class="card"><p class="muted">결과를 확정하는 중이에요.</p></section>';
-      if (sm.voided) return '<section class="card"><h2>내 경기 결과</h2><p class="muted">관리자가 무효 처리한 경기예요. 보상과 경험치는 되돌려졌어요.</p></section>';
-      var rows = sm.players.map(function (p) {
-        var lv = p.levelsGained ? '<span class="dl pos">Lv ' + p.levelBefore + ' → ' + p.levelAfter + ' ▲</span>' : '<span class="muted">Lv ' + p.levelAfter + '</span>';
-        // 서버가 주는 값: p.gain(이번 경기로 늘어난 기록 수), p.limitBreak = {label,count,need,ready,done,becameReady}
-        var lbL = p.limitBreak, ugTxt = '', readyNow = !!(lbL && lbL.becameReady);
-        if (p.gain > 0) ugTxt = (lbL && lbL.label ? lbL.label + ' ' : '') + '+' + p.gain + (lbL && !lbL.done ? ' (' + lbL.count + '/' + lbL.need + ')' : '');
-        var nameCell = '<span class="' + (lbL && lbL.done ? 'lb-name' : '') + '">' + esc(p.name) + '</span>' + (ugTxt && ugTxt !== '+0' ? ' <small class="muted lb-gain">' + esc(ugTxt) + '</small>' : '') + (readyNow ? '<small class="lb-ready">◆ 한계 돌파 가능!</small>' : '');
-        return '<tr><td>' + esc(p.pos) + '</td><td style="text-align:left">' + nameCell + '</td><td>' + p.contrib + '</td><td>+' + p.exp + '</td><td>' + lv + '</td></tr>';
-      }).join('');
-      return '<section class="card"><h2>내 경기 결과</h2>' +
-        '<p class="lastres"><strong>' + (sm.won ? '승리' : '패배') + '</strong> · ' + sm.score[0] + ' : ' + sm.score[1] + ' (vs ' + esc(sm.opponentName) + ')</p>' +
-        '<div class="me-stats">' +
-        (sm.elo ? '<span><small>ELO</small><b class="dl ' + (sm.elo.delta >= 0 ? 'pos' : 'neg') + '">' + signed(sm.elo.delta) + '</b> <em class="muted">→ ' + sm.elo.ratingAfter + '</em></span>' : '') +
-        (sm.practice ? '' : '<span><small>획득 재화</small><b class="money">+' + sm.reward + '</b></span>') +
-        (effGain(sm) ? '<span><small>획득 노력</small><b class="eff">+' + effGain(sm) + '</b></span>' : '') + '</div>' +
-        (sm.tierGap ? '<p class="muted" style="font-size:.85rem">티어 차이가 커서 점수·재화가 줄어요.</p>' : '') +
-        (sm.mvp ? '<p class="muted" style="font-size:.9rem">🏅 경기 MVP: <strong style="color:var(--fg)">' + esc(sm.mvp.name || sm.mvp.pos) + '</strong> (' + esc(sm.mvp.pos) + ', 기여도 ' + sm.mvp.contrib + ')' + (sm.mvp.mine ? ' · 우리 팀!' : '') + '</p>' : '') +
-        (rows ? '<div class="tbl"><table class="mk-tbl"><thead><tr><th>포지션</th><th style="text-align:left">선수</th><th>기여도</th><th>경험치</th><th>레벨</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '') +
-        '</section>';
+    function offerNextBot(box) {
+      api('/api/ranked-bot').then(function (p) {
+        if (w.dead || !w.resultShown) return;
+        var bots = p.bots.slice().sort(function (a, b) { return a.rating - b.rating; }), at = -1;
+        bots.forEach(function (t, i) { if (t.id === M.rbot) at = i; });
+        var next = at >= 0 ? bots[at + 1] : null, acts = box.querySelector('.acts');
+        if (!next || !acts) return;
+        var again = acts.querySelector('[data-act="rbot"]'); if (again) again.classList.remove('primary');
+        acts.insertAdjacentHTML('afterbegin', '<button type="button" class="btn primary" data-act="rbot" data-id="' + esc(next.id) + '">다음 상대 ' + esc(next.name) + ' · ' + next.rating + '점</button>');
+      }).catch(function () {});
     }
     requestAnimationFrame(frame);
+  }
+  // 내 경기 결과(승패·점수·ELO·재화·선수별 기여도와 경험치·레벨업)
+  function effGain(sm) { var v = sm.effortGained != null ? sm.effortGained : sm.effortReward != null ? sm.effortReward : sm.effort; return typeof v === 'number' ? v : 0; }
+  function summaryHtml(sm) {
+    if (!sm.finished) return '<section class="card"><p class="muted">결과를 확정하는 중이에요.</p></section>';
+    if (sm.voided) return '<section class="card"><h2>내 경기 결과</h2><p class="muted">관리자가 무효 처리한 경기예요. 보상과 경험치는 되돌려졌어요.</p></section>';
+    var rows = sm.players.map(function (p) {
+      var lv = p.levelsGained ? '<span class="dl pos">Lv ' + p.levelBefore + ' → ' + p.levelAfter + ' ▲</span>' : '<span class="muted">Lv ' + p.levelAfter + '</span>';
+      // 서버가 주는 값: p.gain(이번 경기로 늘어난 기록 수), p.limitBreak = {label,count,need,ready,done,becameReady}
+      var lbL = p.limitBreak, ugTxt = '', readyNow = !!(lbL && lbL.becameReady);
+      if (p.gain > 0) ugTxt = (lbL && lbL.label ? lbL.label + ' ' : '') + '+' + p.gain + (lbL && !lbL.done ? ' (' + lbL.count + '/' + lbL.need + ')' : '');
+      var nameCell = '<span class="' + (lbL && lbL.done ? 'lb-name' : '') + '">' + esc(p.name) + '</span>' + (ugTxt && ugTxt !== '+0' ? '<small class="muted lb-gain">' + esc(ugTxt) + '</small>' : '') + (readyNow ? '<small class="lb-ready">◆ 한계 돌파 가능!</small>' : '');
+      return '<tr><td>' + esc(p.pos) + '</td><td class="nm">' + nameCell + '</td><td>' + p.contrib + '</td><td>+' + p.exp + '</td><td>' + lv + '</td></tr>';
+    }).join('');
+    return '<section class="card"><h2>내 경기 결과</h2>' +
+      '<p class="lastres"><strong>' + (sm.won ? '승리' : '패배') + '</strong> · ' + sm.score[0] + ' : ' + sm.score[1] + ' (vs ' + esc(sm.opponentName) + ')</p>' +
+      '<div class="me-stats">' +
+      (sm.elo ? '<span><small>ELO</small><b class="dl ' + (sm.elo.delta >= 0 ? 'pos' : 'neg') + '">' + signed(sm.elo.delta) + '</b> <em class="muted">→ ' + sm.elo.ratingAfter + '</em></span>' : '') +
+      (sm.practice ? '' : '<span><small>획득 재화</small><b class="money">+' + num(sm.reward) + '</b></span>') +
+      (effGain(sm) ? '<span><small>획득 노력</small><b class="eff">+' + num(effGain(sm)) + '</b></span>' : '') + '</div>' +
+      (sm.tierGap ? '<p class="muted" style="font-size:.85rem">티어 차이가 커서 점수·재화가 줄어요.</p>' : '') +
+      (sm.mvp ? '<p class="muted" style="font-size:.9rem">🏅 경기 MVP: <strong style="color:var(--fg)">' + esc(sm.mvp.name || sm.mvp.pos) + '</strong> (' + esc(sm.mvp.pos) + ', 기여도 ' + sm.mvp.contrib + ')' + (sm.mvp.mine ? ' · 우리 팀!' : '') + '</p>' : '') +
+      (rows ? '<div class="tbl"><table class="mk-tbl sum-tbl"><thead><tr><th></th><th class="nm">선수</th><th>기여도</th><th>경험치</th><th>레벨</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '') +
+      '</section>';
   }
 
   function watchSeek(v) {
     var w = state.watch; if (!w || w.mode !== 'replay') return;
-    w.csHold = null; w.t = v;
+    w.csHold = null; w.natural = false; w.t = v;
     if (w.t < w.rp.durationMs) w.clearResult();
   }
   function watchAction(act, b) {
@@ -1603,6 +1693,15 @@ function loadTraits() {
     }
     if (act === 'open-change-pin') { state.picker = { step: 'changepin', player: null, err: '', force: false }; renderPicker(); return; }
     if (act === 'retry') { loadState().then(render); return; }
+    if (act === 'match-mode') { state.matchMode = b.dataset.mode; lsSet('court-match-mode', state.matchMode); showMatchMode(); return; }
+    if (act === 'last-sum') {
+      if (state.lastSum && state.lastSum.id === id) { state.lastSum = null; updateMatchParts(); return; }
+      var done = busy(b, '불러오는 중…');
+      api('/api/matches/' + encodeURIComponent(id) + '/summary').then(function (sm) {
+        state.lastSum = { id: id, html: summaryHtml(sm) }; updateMatchParts();
+      }).catch(function (err) { done(); handleErr(err); });
+      return;
+    }
 if (act === 'shop-buy' || act === 'shop-reroll') {
       var isBuy = act === 'shop-buy', slotN = Number(b.dataset.slot);
       if (!state.shop) return;
@@ -1704,7 +1803,7 @@ if (act === 'shop-buy' || act === 'shop-reroll') {
       if (state.teamSwap) { var g = document.querySelector('.dk-tools'); if (g) g.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
       return;
     }
-    if (act === 'traits-pos') { state.traitPos = b.dataset.pos || ''; renderTraits(); return; }
+    if (act === 'traits-pos') { state.traitPos = b.dataset.pos || ''; lsSet('court-trait-pos', state.traitPos); renderTraits(); return; }
     if (act === 'team-filter') { state.teamPos = b.dataset.pos || ''; state.teamSwap = false; renderTeam(); return; }
     if (act === 'ath-open') { state.teamDetail = id; state.trainConfirm = null; renderAthSheet(); return; }
     if (act === 'ath-close') { closeAthSheet(); return; }
@@ -1735,27 +1834,29 @@ if (act === 'lg-edit') { state.legendEdit = state.legendEdit === id ? null : id;
     if (act === 'create') {
       var opp = $('#opp') && $('#opp').value;
       if (!opp) return toast('상대를 선택하세요.');
-      b.disabled = true;
+      var doneC = busy(b, '신청하는 중…');
+      lsSet('court-last-opp', opp);
       api('/api/matches', { method: 'POST', body: { opponentId: opp } }).then(function () {
-        toast('PIN을 만들었어요. 상대에게 알려 주세요.');
+        var noPin = state.data && state.data.rules && state.data.rules.matchPin === false;
+        toast(noPin ? '경기를 신청했어요.' : 'PIN을 만들었어요. 상대에게 알려 주세요.');
         state.meInfo = null; return loadMe();
-      }).then(function () { state.openSig = ''; updateMatchParts(); }).catch(handleErr).then(function () { b.disabled = false; });
+      }).then(function () { state.openSig = ''; updateMatchParts(); window.scrollTo({ top: 0, behavior: 'smooth' }); }).catch(handleErr).then(doneC);
       return;
     }
     if (act === 'practice') {
-      b.disabled = true;
+      var doneP = busy(b, '준비 중…');
       api('/api/practice', { method: 'POST', body: { teamId: id } }).then(function (r) {
         state.autoWatched[r.match.id] = true; state.meInfo = null;
         location.hash = '#watch=' + encodeURIComponent(r.match.id);
-      }).catch(function (err) { b.disabled = false; handleErr(err); });
+      }).catch(function (err) { doneP(); handleErr(err); });
       return;
     }
     if (act === 'rbot') {
-      b.disabled = true;
+      var doneR = busy(b, '준비 중…');
       api('/api/ranked-bot', { method: 'POST', body: { botId: id } }).then(function (r) {
         state.autoWatched[r.match.id] = true; state.meInfo = null;
         location.hash = '#watch=' + encodeURIComponent(r.match.id);
-      }).catch(function (err) { b.disabled = false; handleErr(err); });
+      }).catch(function (err) { doneR(); handleErr(err); });
       return;
     }
     if (act === 'cancel' || act === 'decline') {
@@ -1868,6 +1969,7 @@ if (act === 'lg-edit') { state.legendEdit = state.legendEdit === id ? null : id;
       state.picker.name = nameVal;
       if (!nameVal.trim()) { state.picker.err = '이름을 입력하세요.'; return renderPicker(); }
       if (!pinVal) { state.picker.err = 'PIN을 입력하세요.'; return renderPicker(); }
+      var lb = f.querySelector('[type="submit"]'); if (lb.disabled) return; busy(lb, '확인 중…');
       api('/api/login', { method: 'POST', body: { name: nameVal, pin: pinVal } }).then(function (r) {
         lsSet('court-token', r.token); lsSet('court-me', JSON.stringify(r.player)); lsSet('court-last-name', r.player.name);
         state.me = r.player; state.meInfo = null; state.openSig = '';
@@ -1886,6 +1988,7 @@ if (act === 'lg-edit') { state.legendEdit = state.legendEdit === id ? null : id;
       if (!suName.trim()) { state.picker.err = '이름을 입력하세요.'; return renderPicker(); }
       if (suPin.length !== pinDigits()) { state.picker.err = 'PIN은 숫자 ' + pinDigits() + '자리로 정해 주세요.'; return renderPicker(); }
       if (suPin !== suPin2) { state.picker.err = '두 PIN이 서로 달라요.'; return renderPicker(); }
+      var sb = f.querySelector('[type="submit"]'); if (sb.disabled) return; busy(sb, '만드는 중…');
       api('/api/signup', { method: 'POST', body: { name: suName, pin: suPin } }).then(function (r) {
         lsSet('court-token', r.token); lsSet('court-me', JSON.stringify(r.player)); lsSet('court-last-name', r.player.name);
         state.me = r.player; state.meInfo = null; state.openSig = '';
@@ -1967,11 +2070,14 @@ if (act === 'lg-edit') { state.legendEdit = state.legendEdit === id ? null : id;
       }
     }
     if (t.id === 'w-seek' && state.watch) watchSeek(Number(t.value));
+    if (t.id === 'rbot-q') { state.rbotQ = t.value; filterRbots(); }
+    if (t.id === 'tr-q') { state.traitQ = t.value; drawTraitList(); }
   });
   document.addEventListener('change', function (e) {
     if (e.target.id === 'psel') location.hash = e.target.value ? '#player=' + encodeURIComponent(e.target.value) : '#player';
     if (e.target.dataset && e.target.dataset.lineup) saveLineup(lineupFromSelects(), e.target.dataset.lineup);
-    if (e.target.hasAttribute && e.target.hasAttribute('data-team-sort')) { state.teamSort = e.target.value; renderTeam(); }
+    if (e.target.hasAttribute && e.target.hasAttribute('data-team-sort')) { state.teamSort = e.target.value; lsSet('court-team-sort', state.teamSort); renderTeam(); }
+    if (e.target.id === 'opp') lsSet('court-last-opp', e.target.value);
     // 관리자: S급 캐릭터 폼에서 포지션을 바꾸면 그 포지션에 맞는 특성·민첩·성격 칸만 켜요.
     if (e.target.name === 'position' && e.target.closest && e.target.closest('form[data-legend]')) syncLegendForm(e.target.closest('form'));
   });
