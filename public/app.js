@@ -845,7 +845,7 @@
       var k = r[0], c = cur[k] != null ? Number(cur[k]) : 100, d = Number(bon[k]) || 0, b = base[k] != null ? Number(base[k]) : c - d;
       var e = Math.max(0, c - b - d), pb = clamp(b), pd = Math.max(0, Math.min(100 - pb, d / 2)), pe = Math.max(0, Math.min(100 - pb - pd, e / 2)); // e: 강화로 오른 만큼(12/13)
       var em = 1 + ((a.enhance && a.enhance.bonusPct) || 0) / 100; // 강화 배율(12/13)
-      var pv = pot && pot[k] != null ? Math.min(200, Math.round(Number(pot[k]) * em) + d) : null;
+      var pv = pot && pot[k] != null ? Math.min(200, Number(pot[k]) + d) + Math.round(Number(pot[k]) * (em - 1)) : null; // 강화분은 200을 넘어요
       return '<span class="sb-l">' + r[1] + '</span><span class="sb-bar">' + (pv != null ? '<i class="g" style="width:' + clamp(pv) + '%"></i>' : '') +
         '<i class="b" style="width:' + pb + '%"></i><i class="d" style="width:' + pd + '%"></i>' + (pe ? '<i class="e" style="width:' + pe + '%"></i>' : '') + '</span>' +
         '<span class="sb-v"><b' + (e > 0 ? ' class="en"' : d > 0 ? ' class="bn"' : '') + '>' + (b + d + e) + '</b>' + (pv != null ? '<s>/ ' + pv + '</s>' : '') + '</span>';

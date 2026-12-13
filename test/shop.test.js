@@ -724,7 +724,9 @@ test('선수 강화(12/13): 1강 30000 ~ 5강 80000, 5강 성공 25%·하강 2%,
   const l = shop.AUTO_LEGENDS[0];
   const base = { position: l.position, potentialStats: l.potentialStats, level: 30, traitKey: l.traitKey };
   const e0 = athletes.effectiveStats(base), e5 = athletes.effectiveStats(Object.assign({ enhance: 5 }, base));
-  assert.equal(e5.attack, Math.min(200, Math.round(e0.attack * 1.075)));
+  assert.equal(e5.attack, e0.attack + Math.round(e0.attack * 0.075)); // 강화분은 상한 200을 넘어요
+  const top = athletes.effectiveStats({ position: 'WS', potentialStats: { defense: 150, speed: 150, attack: 200, penetration: 3 }, level: 30, enhance: 5 });
+  assert.equal(top.attack, 215);
   assert.equal(e5.penetration, e0.penetration);
   assert.equal(athletes.enhanceOf({ enhance: 9 }), 5);
 });

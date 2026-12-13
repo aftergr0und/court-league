@@ -130,11 +130,13 @@ function enhanceOf(athlete) { const e = Math.floor(Number(athlete && athlete.enh
 function cfgEnh() { return require('./config').ENHANCE; }
 function effectiveStats(athlete) {
   const out = currentStats(athlete);
-  const enh = enhanceOf(athlete);
-  if (enh) { const m = 1 + cfgEnh().statPct / 100 * enh; for (const k of ['defense', 'speed', 'attack', 'agility']) if (out[k] != null) out[k] = Math.min(volley.balance.stats.max, Math.round(out[k] * m)); }
+  // (12/13 Song) 강화분은 상한(200)을 넘어 그대로 더해요: min(200, 레벨 능력치 + 특성 보너스) + 레벨 능력치 × 강화%
+  const enh = enhanceOf(athlete), m = enh ? cfgEnh().statPct / 100 * enh : 0;
+  const gain = {}; if (m) for (const k of ['defense', 'speed', 'attack', 'agility']) if (out[k] != null) gain[k] = Math.round(out[k] * m);
   const bonus = statBonusOf(athlete);
   const max = volley.balance.stats.max;
   for (const [k, v] of Object.entries(bonus)) out[k] = Math.min(max, (out[k] == null ? 0 : out[k]) + v);
+  for (const [k, g] of Object.entries(gain)) out[k] += g;
   return out;
 }
 // 능력치 특성의 보너스(없으면 {}). 리베로가 아니면 민첩성 보너스는 무시해요.
