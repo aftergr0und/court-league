@@ -113,8 +113,6 @@ test('API: 백업 내보내기와 리그 초기화', async () => {
     const pl = data.players[0];
     data.athletes.push(Object.assign({}, data.athletes[0], { id: 'granted', origin: 'admin', createdAt: Date.now() + 1000 }));
     pl.ownedAthleteIds.push('granted');
-    fs.mkdirSync(path.join(t.dir, 'replays'));
-    fs.writeFileSync(path.join(t.dir, 'replays', 'm.json'), '{}');
 
     // 권한
     assert.equal((await t.call('GET', '/api/admin/export')).status, 401);
@@ -142,7 +140,6 @@ test('API: 백업 내보내기와 리그 초기화', async () => {
     assert.equal(r.json.ok, true);
     assert.equal(r.json.summary.removedAthletes.length, 1);
     assert.equal(r.json.summary.players[0].currency, cfg.ECONOMY.startCurrency);
-    assert.equal(fs.existsSync(path.join(t.dir, 'replays', 'm.json')), false);
     const saved = JSON.parse(fs.readFileSync(path.join(t.dir, 'league.json'), 'utf8'));
     assert.equal(saved.athletes.length, 3);
 

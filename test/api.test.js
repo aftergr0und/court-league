@@ -352,33 +352,44 @@ test('배구 경기: 신청 → PIN 입장 → 시작 → 재생 시간이 끝�
     assert.equal(s.json.ranking[0].playerId, A.id);
     assert.equal(s.json.ranking[0].rating, cfg.START_RATING + cfg.K_FACTOR / 2);
     assert.equal(s.json.recent[0].winnerId, A.id);
+    const lastScore = rp.json.events.filter((e) => e.type === 'point').pop().score;
+    assert.equal(V.setWinner(lastScore, V.balance.rules), 0);
+    // 끝난 직후(15초 안)는 결과 화면용으로 열리고, 그 뒤로는 다시 보기가 없어요(12/13)
     const rp2 = await t.call('GET', `/api/matches/${m.id}/replay`);
     assert.equal(rp2.json.match.finished, true);
     assert.equal(rp2.json.match.winnerId, A.id);
-    const lastScore = rp2.json.events.filter((e) => e.type === 'point').pop().score;
-    assert.equal(V.setWinner(lastScore, V.balance.rules), 0);
+    t.clock.t = sim.endsAt + 60000;
+    const gone = await t.call('GET', `/api/matches/${m.id}/replay`);
+    assert.equal(gone.status, 410);
+    assert.equal(gone.json.code, 'replay_removed');
     assert.equal((await t.call('GET', `/api/players/${B.id}`)).json.l, 1);
   } finally { await t.close(); }
 });
 
-test('배구 경기: 영상 파일은 저장되고, 시드와 로스터로 똑같이 다시 만들 수 있다', async () => {
+test('배구 경기: 영상 파일은 저장하지 않고(12/13), 중계는 시드로 똑같이 만들며, 끝나면 다시 보기용 데이터를 지운다', async () => {
   const t = await boot();
   try {
     const { ta, tb, m, pin } = await volleySetup(t, undefined, undefined);
     await t.call('POST', `/api/matches/${m.id}/join`, { token: tb, body: { pin } });
     await t.call('POST', `/api/matches/${m.id}/start`, { token: ta });
-    const file = path.join(t.dir, 'replays', m.id + '.json');
-    assert.ok(fs.existsSync(file));
-    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(fs.existsSync(path.join(t.dir, 'replays', m.id + '.json')), false, '영상 파일은 만들지 않아요');
+    const sim = JSON.parse(JSON.stringify(t.app.store.data.matches.find((x) => x.id === m.id).sim));
     // 경기 입력은 시드·로스터에 팀 전술과 선수 특성까지(v8)
-    const again = V.simulateMatch({ seed: saved.seed, rosters: saved.rosters, tactics: saved.tactics, traits: saved.traits, styles: saved.styles });
-    assert.equal(JSON.stringify(again.events), JSON.stringify(saved.events));
-    // 파일이 없어져도 시드로 복원해서 보여 준다
-    fs.unlinkSync(file);
+    const again = V.simulateMatch({ seed: sim.seed, rosters: sim.rosters, tactics: sim.tactics, traits: sim.traits, styles: sim.styles });
     const rp = await t.call('GET', `/api/matches/${m.id}/replay`);
     assert.equal(rp.status, 200);
-    assert.equal(JSON.stringify(rp.json.events), JSON.stringify(saved.events));
+    assert.equal(JSON.stringify(rp.json.events), JSON.stringify(again.events));
     assert.equal((await t.call('GET', '/api/matches/nope/replay')).status, 404);
+    // 끝나고 보상이 지급되면 시드·로스터 등을 지워 저장 용량을 줄여요(결과 화면에 쓰는 값은 남겨요)
+    t.clock.t = sim.endsAt + 60000;
+    await t.call('GET', '/api/state');
+    const after = t.app.store.data.matches.find((x) => x.id === m.id).sim;
+    for (const k of ['seed', 'rosters', 'traits', 'styles', 'usage', 'contrib', 'lineup']) assert.ok(!(k in after), k);
+    for (const k of ['startAt', 'endsAt', 'sets', 'eloSnapshot', 'athletesInfo', 'mvp', 'tactics']) assert.ok(k in after, k);
+    const sm = await t.call('GET', `/api/matches/${m.id}/summary`, { token: ta });
+    assert.equal(sm.status, 200);
+    assert.equal(sm.json.finished, true);
+    assert.equal((await t.call('GET', `/api/matches/${m.id}/replay`)).status, 410);
   } finally { await t.close(); }
 });
 
@@ -400,7 +411,7 @@ test('능력치: 관리자만 바꿀 수 있고 범위를 검사하며, 프로�
     const { admin, A, B, ta, tb, m, pin } = await volleySetup(t, undefined, undefined);
     await t.call('POST', `/api/matches/${m.id}/join`, { token: tb, body: { pin } });
     await t.call('POST', `/api/matches/${m.id}/start`, { token: ta });
-    const saved = JSON.parse(fs.readFileSync(path.join(t.dir, 'replays', m.id + '.json'), 'utf8'));
+    const saved = JSON.parse(JSON.stringify(t.app.store.data.matches.find((x) => x.id === m.id).sim));
 
     assert.equal((await t.call('PATCH', `/api/admin/players/${A.id}`, { body: { roster: strong } })).status, 401);
     assert.equal((await t.call('PATCH', `/api/admin/players/${A.id}`, { admin, body: { roster: { S: {}, L: {}, WS: {} } } })).json.code, 'bad_roster');

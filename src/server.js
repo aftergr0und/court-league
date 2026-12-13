@@ -17,7 +17,8 @@ const shopLib = require('./shop');
 const practiceLib = require('./practice'); // 연습 상대(고정 임시 팀 5개)
 const botsLib = require('./bots'); // 랭크 가상 상대(고정 점수 사다리)
 const stagesLib = require('./stages'); // 스테이지(PvP와 따로, 가상 팀을 차례로 깨는 모드)
-const { resetLeague, clearReplays } = require('./reset');
+const zlib = require('node:zlib');
+const { resetLeague } = require('./reset');
 
 class HttpError extends Error {
   constructor(status, message, code) {
@@ -75,7 +76,22 @@ function createApp(opts = {}) {
   // PvP 한 번에 한 상대(12/13). 예전 동시 경기 테스트만 pvpOneAtATime: false로 꺼요.
   const pvpOneAtATime = opts.pvpOneAtATime !== false; // 예전 방식(사람이 직접 승패 입력)을 서버에서 허용할지. 화면에는 나오지 않아요.
   const db = store.data;
-  const replayDir = path.resolve(opts.replayDir || path.join(path.dirname(store.file), 'replays'));
+  // (12/13) 다시 보기 기능을 없앴어요: 경기 영상 파일(data/replays)을 더 만들지 않고, 남은 파일도 지워요.
+  // 진행 중인 경기의 이벤트는 메모리에만 잠깐 두고(끝나면 버림), 서버가 다시 켜졌으면 시드로 다시 계산해요.
+  const oldReplayDir = path.resolve(opts.replayDir || path.join(path.dirname(store.file), 'replays'));
+  try { fs.rmSync(oldReplayDir, { recursive: true, force: true }); } catch (e) { /* 없으면 그만 */ }
+  const liveEvents = new Map(); // 경기 id -> 이벤트 목록(중계 중일 때만)
+  const WATCH_GRACE_MS = 15 * 1000; // 끝난 직후 잠깐은 열어 줘요(결과 화면으로 넘어가는 중)
+  // 끝나고 보상까지 지급된 경기에서 영상 재계산용 데이터(시드·로스터 등)를 지워 저장 용량을 줄여요.
+  const REPLAY_ONLY_SIM = ['seed', 'rosters', 'traits', 'styles', 'usage', 'version', 'rules', 'highlights', 'contrib'];
+  function stripReplayData(m) {
+    if (!m.sim || m.status === 'playing') return false;
+    if (kindOf(m) === 'volley' && (!m.econApplied || !m.growthApplied)) return false;
+    let changed = false;
+    for (const k of REPLAY_ONLY_SIM) if (k in m.sim) { delete m.sim[k]; changed = true; }
+    if (m.sim.lineup && m.sim.athletesInfo) { delete m.sim.lineup; changed = true; }
+    return changed;
+  }
   const adminTokens = new Map(); // 토큰 -> 만료 시각
   const adminFailures = new Map(); // IP -> { n, reset }
   const pinFailures = new Map(); // 사용자ID -> { n, reset } (로그인 PIN 시도 제한)
@@ -349,6 +365,11 @@ function createApp(opts = {}) {
           changed = true;
         }
       } else if (m.status === 'playing' && t - (m.joinedAt || m.createdAt) > cfg.PLAYING_TTL_MS) { m.status = 'expired'; changed = true; }
+      // 끝난 경기: 중계용 이벤트를 버리고 다시 보기용 데이터를 지워요(12/13)
+      if (m.status !== 'playing' && m.sim && m.sim.seed != null && t > m.sim.endsAt + WATCH_GRACE_MS) {
+        liveEvents.delete(m.id);
+        if (stripReplayData(m)) changed = true;
+      }
     }
     if (changed) store.save();
   }
@@ -1146,19 +1167,20 @@ function createApp(opts = {}) {
     m.sim = { seed, usage, version: res.version, rosters, startAt, durationMs: res.durationMs, endsAt: startAt + res.durationMs, sets: res.sets.map((s) => s.score), eloSnapshot, lineup, athletesInfo, contrib: res.contrib, tactics, traits, styles, mvp: res.mvp, highlights: res.highlights };
     if (rules) m.sim.rules = rules;
     m.winnerId = res.winner === 0 ? m.a : m.b;
-    fs.mkdirSync(replayDir, { recursive: true });
-    fs.writeFileSync(path.join(replayDir, m.id + '.json'), JSON.stringify({ matchId: m.id, seed, version: res.version, rosters, tactics, traits, styles, rules: rules || undefined, durationMs: res.durationMs, events: res.events }));
+    liveEvents.set(m.id, res.events);
   }
 
   // 경기 영상(이벤트 목록). 누구나 볼 수 있어요. 클라이언트는 serverNow로 시계를 맞춰 같은 장면을 재생합니다.
   route('GET', '/api/matches/:id/replay', ({ params }) => {
     const m = loadMatch(params.id);
     if (!m.sim) throw new HttpError(404, '아직 시작되지 않은 경기예요.', 'no_replay');
-    let events;
-    let file = null;
-    try { file = JSON.parse(fs.readFileSync(path.join(replayDir, m.id + '.json'), 'utf8')); } catch (e) { /* 아래에서 다시 계산 */ }
-    if (file && Array.isArray(file.events)) events = file.events;
-    else events = volley.simulateMatch({ seed: m.sim.seed, rosters: m.sim.rosters, tactics: m.sim.tactics, traits: m.sim.traits, styles: m.sim.styles, cfg: m.sim.rules ? { rules: m.sim.rules } : undefined }).events; // 파일이 없으면 시드로 똑같이 복원
+    // (12/13) 다시 보기는 없어졌어요: 중계 중인 경기만 볼 수 있어요.
+    if (now() > m.sim.endsAt + WATCH_GRACE_MS || !m.sim.rosters) throw new HttpError(410, '끝난 경기는 다시 볼 수 없어요. 결과는 경기 화면과 전적에서 확인하세요.', 'replay_removed');
+    let events = liveEvents.get(m.id);
+    if (!events) { // 서버가 다시 켜졌으면 시드로 똑같이 복원해서 끝날 때까지 메모리에 둬요
+      events = volley.simulateMatch({ seed: m.sim.seed, rosters: m.sim.rosters, tactics: m.sim.tactics, traits: m.sim.traits, styles: m.sim.styles, cfg: m.sim.rules ? { rules: m.sim.rules } : undefined }).events;
+      liveEvents.set(m.id, events);
+    }
     const finished = now() >= m.sim.endsAt;
     return {
       serverNow: now(),
@@ -1546,12 +1568,11 @@ function createApp(opts = {}) {
     if (body.confirm !== '초기화') throw bad('확인 문구로 "초기화"를 입력해 주세요.', 'bad_confirm');
     let out;
     try { out = resetLeague(db, { now }); } catch (e) { throw new HttpError(409, e.message, 'reset_failed'); }
-    resetReplays();
+    liveEvents.clear();
     store.save();
     return { ok: true, summary: out.summary };
   });
 
-  function resetReplays() { try { clearReplays(replayDir); } catch (e) { console.error(e); } }
 
   /* ---------------- HTTP 처리 ---------------- */
   function send(res, status, obj) {
@@ -1561,9 +1582,28 @@ function createApp(opts = {}) {
       res.end(buf);
       return;
     }
-    const body = JSON.stringify(obj);
-    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(body) });
-    res.end(body);
+    const body = Buffer.from(JSON.stringify(obj), 'utf8');
+    const req = res.req;
+    const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
+    // (12/13 트래픽 줄이기) GET 응답에 ETag: 내용이 그대로면 304(본문 없이)로 답해요. 계정별로 따로 캐시돼요.
+    if (req && req.method === 'GET' && status === 200) {
+      const etag = 'W/"' + crypto.createHash('sha1').update(body).digest('base64url').slice(0, 22) + '"';
+      Object.assign(headers, { 'Cache-Control': 'private, no-cache', ETag: etag, Vary: 'Accept-Encoding, x-token, x-admin-token' });
+      if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); res.end(); return; }
+    }
+    sendBody(res, status, headers, body);
+  }
+  // 1KB가 넘으면 gzip으로 압축해서 보내요(JSON은 보통 1/5~1/7로 줄어요).
+  function acceptsGzip(req) { return !!(req && /\bgzip\b/.test(req.headers['accept-encoding'] || '')); }
+  function sendBody(res, status, headers, body) {
+    if (body.length > 1024 && acceptsGzip(res.req)) {
+      body = zlib.gzipSync(body, { level: 6 });
+      headers['Content-Encoding'] = 'gzip';
+      headers.Vary = headers.Vary || 'Accept-Encoding';
+    }
+    headers['Content-Length'] = body.length;
+    res.writeHead(status, headers);
+    res.end(res.req && res.req.method === 'HEAD' ? undefined : body);
   }
 
   function readBody(req) {
@@ -1595,14 +1635,38 @@ function createApp(opts = {}) {
     fs.stat(file, (err, st) => {
       if (err || !st.isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('찾을 수 없어요.'); return; }
       const ext = path.extname(file).toLowerCase();
-      res.writeHead(200, {
+      // (12/13 트래픽 줄이기) ETag를 붙여서, 바뀌지 않은 파일은 다시 받지 않고 304로 끝나요.
+      // 예전엔 ETag가 없어 새로고침할 때마다 app.js·court.js 등 약 900KB를 통째로 다시 받았어요.
+      const etag = '"' + st.size.toString(36) + '-' + Math.floor(st.mtimeMs).toString(36) + '"';
+      const headers = {
         'Content-Type': MIME[ext] || 'application/octet-stream',
-        'Content-Length': st.size,
-        'Cache-Control': ext === '.html' || ext === '.js' || ext === '.css' || ext === '.json' ? 'no-cache' : 'public, max-age=86400',
-      });
-      if (req.method === 'HEAD') res.end(); else fs.createReadStream(file).pipe(res);
+        'Cache-Control': ext === '.html' || ext === '.js' || ext === '.css' || ext === '.json' ? 'no-cache' : 'public, max-age=604800',
+        ETag: etag, Vary: 'Accept-Encoding',
+      };
+      if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); res.end(); return; }
+      const compressible = COMPRESSIBLE.has(ext);
+      if (!compressible) {
+        headers['Content-Length'] = st.size;
+        res.writeHead(200, headers);
+        if (req.method === 'HEAD') res.end(); else fs.createReadStream(file).pipe(res);
+        return;
+      }
+      // 글자 파일(js·css·html·json·svg)은 한 번 압축해서 메모리에 두고 계속 써요.
+      let hit = staticCache.get(file);
+      if (!hit || hit.etag !== etag) {
+        try { const raw = fs.readFileSync(file); hit = { etag, raw, gz: zlib.gzipSync(raw, { level: 9 }) }; staticCache.set(file, hit); }
+        catch (e) { res.writeHead(500); res.end(); return; }
+      }
+      const gz = acceptsGzip(req);
+      if (gz) headers['Content-Encoding'] = 'gzip';
+      const body = gz ? hit.gz : hit.raw;
+      headers['Content-Length'] = body.length;
+      res.writeHead(200, headers);
+      res.end(req.method === 'HEAD' ? undefined : body);
     });
   }
+  const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.json', '.svg', '.txt']);
+  const staticCache = new Map(); // 파일 경로 -> { etag, raw, gz }
 
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');

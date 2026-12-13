@@ -311,7 +311,7 @@
       }).join('') + '</ul></section>' : '';
     var recent = d.recent.length
       ? '<section class="card"><h2>최근 경기</h2><ul class="recent">' + d.recent.map(function (m) {
-        return '<li><strong>' + esc(m.winnerName) + '</strong> 승 · ' + esc(m.loserName) + ' 패 <span class="dl pos">+' + m.delta + '</span><a class="rp" href="#watch=' + encodeURIComponent(m.id) + '">▶ 다시 보기</a><time>' + fmtTime(m.at) + '</time></li>';
+        return '<li><strong>' + esc(m.winnerName) + '</strong> 승 · ' + esc(m.loserName) + ' 패 <span class="dl pos">+' + m.delta + '</span><time>' + fmtTime(m.at) + '</time></li>';
       }).join('') + '</ul></section>' : '';
     var rules = d.rules;
     var tiers = rules.tiers.map(function (t) { return '<li>' + esc(t.name) + (t.min ? ' · ' + t.min + '점 이상' : ' · ' + rules.tiers[1].min + '점 미만') + '</li>'; }).join('');
@@ -715,8 +715,7 @@
     if (last) {
       lastHtml = '<section class="card"><h2>방금 끝난 경기</h2><p class="lastres">vs <strong>' + esc(last.opponentName) + '</strong> · ' +(last.won ? '승리' : '패배') +
         ' <span class="dl ' + (last.won ? 'pos' : 'neg') + '">' + signed(last.delta) + '</span><span class="muted">→ ' + last.ratingAfter + '점</span></p>' +
-        '<div class="acts"><button type="button" class="btn small" data-act="last-sum" data-id="' + esc(last.matchId) + '" aria-expanded="' + !!sum + '">' + (sum ? '결과 접기' : '재화·경험치 보기') + '</button>' +
-        '<a class="btn small" href="#watch=' + encodeURIComponent(last.matchId) + '">다시 보기</a></div></section>' + (sum ? sum.html : '');
+        '<div class="acts"><button type="button" class="btn small" data-act="last-sum" data-id="' + esc(last.matchId) + '" aria-expanded="' + !!sum + '">' + (sum ? '결과 접기' : '재화·경험치 보기') + '</button>' +'</div></section>' + (sum ? sum.html : '');
     }
     // 일괄 시작: 내가 신청했고 상대가 입장해서 시작만 기다리는 배구 경기가 2개 이상이면 한 번에 시작하는 버튼을 보여요.
     var readyN = info.open.filter(function (x) { return x.role === 'starter' && x.status === 'playing' && x.kind === 'volley' && !x.sim; }).length;
@@ -794,7 +793,7 @@
     var chart = p.history.length >= 2 ? '<section class="card"><h2>점수 추이</h2>' + ratingChart(p.history) + '</section>' : '';
     var matches = p.matches.length
       ? '<section class="card"><h2>매치 기록</h2><ul class="mlist">' + p.matches.map(function (m) {
-        return '<li><span class="res ' + (m.won ? 'w' : 'l') + '">' + (m.won ? '승' : '패') + '</span><span>vs ' + esc(m.opponentName) + '<a class="rp" href="#watch=' + encodeURIComponent(m.matchId) + '">▶ 보기</a></span>' +
+        return '<li><span class="res ' + (m.won ? 'w' : 'l') + '">' + (m.won ? '승' : '패') + '</span><span>vs ' + esc(m.opponentName) + '</span>' +
           '<span class="dl ' + (m.won ? 'pos' : 'neg') + '">' + signed(m.delta) + '</span><time>' + fmtTime(m.at) + '</time></li>';
       }).join('') + '</ul></section>'
       : '<div class="empty"><span>아직 치른 경기가 없어요.</span></div>';
@@ -1627,7 +1626,7 @@ function loadTraits() {
       startWatch(r);
     }).catch(function (e) {
       if (token !== watchSeq) return;
-      view.innerHTML = '<div class="empty"><span>' + esc(e.status === 404 ? '이 경기는 영상이 없어요. (시작 전이거나 예전 방식으로 기록된 경기예요)' : e.message) + '</span><a class="btn" href="#match">돌아가기</a></div>';
+      view.innerHTML = '<div class="empty"><span>' + esc(e.status === 404 ? '아직 시작되지 않은 경기예요.' : e.message) + '</span><a class="btn" href="#match">돌아가기</a></div>';
     });
   }
 
@@ -1635,7 +1634,7 @@ function loadTraits() {
     var rp = new CourtReplay.Replay(r.events), M = r.match, rules = rp.start.rules;
     var w = {
       rp: rp, M: M, dead: false, offset: r.serverNow - Date.now(),
-      mode: M.finished ? 'replay' : 'live', playing: true, speed: [1, 2, 4].indexOf(Number(lsGet('court-speed'))) >= 0 ? Number(lsGet('court-speed')) : 1, t: M.finished ? 0 : -6000,
+      mode: M.finished ? 'ended' : 'live', playing: false, speed: 1, t: M.finished ? rp.durationMs : -6000, // (12/13) 다시 보기 없음: 끝난 경기는 마지막 장면에 멈춰요
       sig: '', resultShown: false
     };
     state.watch = w; state.clockOffset = w.offset;
@@ -1725,23 +1724,18 @@ function loadTraits() {
         (fsSupported() ? '<button type="button" class="cb" data-act="w-fs" aria-label="전체 화면">' + (fsElement() ? '창으로' : '전체 화면') + '</button>' : '');
     }
     function ctlHtml() {
-      $('#w-mode').innerHTML = w.mode === 'live' ? '<span class="live-dot"></span>LIVE' : 'REPLAY';
+      $('#w-mode').innerHTML = w.mode === 'live' ? '<span class="live-dot"></span>LIVE' : 'FINAL';
       if (w.mode === 'live') {
         return '<span class="grow muted">실시간 중계</span>' + viewBtns() +
           (state.adminToken ? '<button type="button" class="cb" data-act="w-skip">결과로 →</button>' : ''); // 결과로 건너뛰기는 관리자만
       }
-      var sp = [1, 2, 4].map(function (v) { return '<button type="button" class="cb' + (w.speed === v ? ' on' : '') + '" data-act="w-speed" data-v="' + v + '" aria-label="' + v + '배속">' + v + '×</button>'; }).join('');
-      return '<button type="button" class="cb on" data-act="w-play" aria-label="' + (w.playing ? '일시정지' : '재생') + '">' + (w.playing ? '❚❚' : '▶') + '</button>' +
-        '<button type="button" class="cb" data-act="w-restart" aria-label="처음부터">↺</button>' +
-        '<div class="grow"><input type="range" id="w-seek" min="0" max="' + rp.durationMs + '" step="100" value="' + Math.round(Math.max(0, w.t)) + '" aria-label="재생 위치"></div>' + sp +
-        (state.adminToken ? '<button type="button" class="cb" data-act="w-skip">결과 →</button>' : '') +
-        (M.finished || Date.now() + w.offset >= M.endsAt ? '' : '<button type="button" class="cb" data-act="w-live">실시간</button>') + viewBtns();
+      return '<span class="grow muted">경기 종료</span>' + viewBtns(); // (12/13) 다시 보기(되감기·배속) 기능은 없앴어요
     }
     w.refreshCtl = function () { var el = $('#w-ctl'); if (el) el.innerHTML = ctlHtml(); };
     w.clearResult = function () { w.resultShown = false; var b = $('#w-result'); if (b) b.innerHTML = ''; };
     w.refreshCtl();
 
-    var last = performance.now(), seekPaint = 0;
+    var last = performance.now();
     function frame(now) {
       if (w.dead) return;
       var dt = Math.min(200, now - last); last = now;
@@ -1763,8 +1757,6 @@ function loadTraits() {
       } else if (w.playing) {
         w.t += dt * w.speed * rp.slowAt(w.t); // 마지막 득점 직전만 슬로우 모션(스매시는 히트스탑)
         if (w.t >= rp.durationMs) { w.t = rp.durationMs; w.playing = false; w.natural = true; w.refreshCtl(); }
-        var sk = $('#w-seek');
-        if (sk && now - seekPaint > 250 && document.activeElement !== sk) { sk.value = Math.round(w.t); seekPaint = now; }
       }
       if (!w.csHold && rp.cutsceneCross && t0 != null && w.t > t0 && w.t - t0 < 1000) {
         var csx = rp.cutsceneCross(t0, w.t);
@@ -1890,7 +1882,7 @@ function loadTraits() {
       }
       if (realOver) {
         // 경기가 끝났으면 '실시간' 표시를 내리고 다시 보기 버튼으로 바꿔요.
-        if (w.mode === 'live') { w.mode = 'replay'; w.playing = false; w.refreshCtl(); }
+        if (w.mode === 'live') { w.mode = 'ended'; w.playing = false; w.refreshCtl(); }
         loadState().then(function () {
           var rec = state.data && state.data.recent.filter(function (x) { return x.id === M.id; })[0];
           var el = $('#w-elo');
@@ -1950,20 +1942,11 @@ function loadTraits() {
       '</section>';
   }
 
-  function watchSeek(v) {
-    var w = state.watch; if (!w || w.mode !== 'replay') return;
-    w.csHold = null; w.natural = false; w.t = v;
-    if (w.t < w.rp.durationMs) w.clearResult();
-  }
   function watchAction(act, b) {
     var w = state.watch; if (!w) return;
     if (act === 'w-sfx') { if (window.CourtSfx) CourtSfx.toggle(); w.refreshCtl(); return; }
     if (act === 'w-skip' && !state.adminToken) return;
-    if (act === 'w-skip') { w.csHold = null; w.mode = 'replay'; w.playing = false; w.t = w.rp.durationMs; w.refreshCtl(); return; }
-    if (act === 'w-live') { w.csHold = null; w.mode = 'live'; w.clearResult(); w.refreshCtl(); return; }
-    if (act === 'w-play') { if (w.t >= w.rp.durationMs) { w.t = 0; w.clearResult(); } w.playing = !w.playing; w.refreshCtl(); return; }
-    if (act === 'w-restart') { w.csHold = null; w.t = 0; w.playing = true; w.clearResult(); w.refreshCtl(); return; }
-    if (act === 'w-speed') { w.speed = Number(b.dataset.v) || 1; lsSet('court-speed', String(w.speed)); w.refreshCtl(); return; }
+    if (act === 'w-skip') { w.csHold = null; w.mode = 'ended'; w.playing = false; w.t = w.rp.durationMs; w.refreshCtl(); return; }
     if (act === 'w-view' && w.rend) {
       // 지금 확대 중이면 전체 코트로, 아니면 확대로. 선택은 기억해 둬요.
       var v = w.rend.follow ? 'full' : 'zoom';
@@ -2498,7 +2481,6 @@ if (act === 'lg-edit') { state.legendEdit = state.legendEdit === id ? null : id;
         auto.requestSubmit();
       }
     }
-    if (t.id === 'w-seek' && state.watch) watchSeek(Number(t.value));
     if (t.id === 'rbot-q') { state.rbotQ = t.value; filterRbots(); }
     if (t.id === 'tr-q') { state.traitQ = t.value; drawTraitList(); }
   });
@@ -2513,25 +2495,22 @@ if (act === 'lg-edit') { state.legendEdit = state.legendEdit === id ? null : id;
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && !$('#picker').hidden && !pickerLocked()) $('#picker').hidden = true;
     if (e.key === 'Escape' && state.teamDetail) closeAthSheet();
-    // 다시 보기 단축키: 스페이스 재생/정지, ←/→ 5초 이동 (입력 칸에 있을 때는 무시)
-    var w = state.watch, tag = (e.target.tagName || '').toLowerCase();
-    if (!w || w.mode !== 'replay' || e.ctrlKey || e.metaKey || e.altKey || tag === 'input' || tag === 'select' || tag === 'textarea' || tag === 'button' || tag === 'a') return;
-    if (e.key === ' ' || e.key === 'k') { e.preventDefault(); watchAction('w-play'); }
-    else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-      e.preventDefault();
-      watchSeek(Math.max(0, Math.min(w.rp.durationMs, w.t + (e.key === 'ArrowRight' ? 5000 : -5000))));
-      var sk = $('#w-seek'); if (sk) sk.value = Math.round(w.t);
-    }
   });
   $('#picker').addEventListener('click', function (e) { if (e.target === $('#picker') && !pickerLocked()) $('#picker').hidden = true; });
   window.addEventListener('hashchange', function () { state.confirm = null; closeAthSheet(); render(); window.scrollTo(0, 0); });
 
   /* ---------- 주기적 새로고침 ---------- */
+  // 스테이지 목록(/api/stages)은 커서, 진행 중인 스테이지 경기가 끝날 시각이 지났을 때만 다시 받아요.
+  function stageMatchEnded() {
+    var p = state.stages; if (!p) return false;
+    var t = Date.now() + (state.clockOffset || 0);
+    return [p.active].concat(p.replays || []).some(function (m) { return m && (!m.sim || m.sim.endsAt <= t); });
+  }
   setInterval(function () {
     if (document.hidden) return;
     state.tick += 1;
     var name = parseHash().name;
-    if (name === 'stage' && state.me && state.stages && (state.stages.active || (state.stages.replays || []).length) && state.tick % 2 === 0) loadStages(); // 진행 중인 스테이지가 끝나면 바로 반영
+    if (name === 'stage' && state.me && stageMatchEnded() && state.tick % 2 === 0) loadStages(); // 진행 중인 스테이지가 끝나면 바로 반영(끝날 시각이 지났을 때만 다시 받아요, 12/13)
     if (name === 'match' && state.me) {
       loadMe().then(function () { updateMatchParts(); });
     } else if (state.me && name !== 'admin' && name !== 'watch' && state.tick % 2 === 0) {

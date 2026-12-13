@@ -179,8 +179,11 @@ test('스테이지 경기: 잠긴 곳은 못 하고, 한 번에 하나만, 첫 �
       assert.equal(cur2, cur - stages.getStage('squirrel').reward.currency);
     }
 
-    // 중계 정보에 스테이지 표시
-    const rp = (await t.call('GET', `/api/matches/${m1.id}/replay`)).json;
+    // 끝난 경기는 다시 볼 수 없어요(12/13)
+    assert.equal((await t.call('GET', `/api/matches/${m1.id}/replay`)).json.code, 'replay_removed');
+    // 중계 정보에 스테이지 표시(중계 중인 경기)
+    const live = await t.call('POST', '/api/stages/pebble/start', { token: A.token });
+    const rp = (await t.call('GET', `/api/matches/${live.json.match.id}/replay`)).json;
     assert.equal(rp.match.stage, 'pebble');
     assert.equal(rp.match.bName, pebble.team.name);
   } finally { await t.close(); }
@@ -211,9 +214,9 @@ test('낮은 티어(브론즈~골드) 일반 스테이지는 5점 내기, 보스
     assert.ok(top >= 5 && top <= 12, `5점 내기 최종 점수 ${m.sim.sets[0]}`);
     const rp = (await t.call('GET', `/api/matches/${m.id}/replay`)).json;
     assert.equal(rp.events[0].rules.setPoints, 5);
-    // 영상 파일이 없어도 같은 규칙으로 다시 계산된다
-    const fsP = require('node:fs'), pathP = require('node:path');
-    fsP.rmSync(pathP.join(pathP.dirname(t.app.store.file), 'replays', m.id + '.json'));
+    // 서버가 다시 켜져 메모리 이벤트가 없어도 같은 규칙으로 다시 계산된다(12/13: 영상 파일 없음)
+    const again = require('../src/volley').simulateMatch({ seed: m.sim.seed, rosters: m.sim.rosters, tactics: m.sim.tactics, traits: m.sim.traits, styles: m.sim.styles, cfg: { rules: m.sim.rules } });
+    assert.deepEqual(again.events.at(-1).setScores, rp.events.at(-1).setScores);
     const rp2 = (await t.call('GET', `/api/matches/${m.id}/replay`)).json;
     assert.deepEqual(rp2.events.at(-1).setScores, rp.events.at(-1).setScores);
   } finally { await t.close(); }
