@@ -79,7 +79,7 @@ module.exports = {
     // v21: 세터가 세 번째 터치로 넘기는 공. 공격력과 무관(perAttack 0)하고, 안전한 깊이로 낮은 낙하 오차로 넘겨요(예전엔 free를 그대로 써서 약 53%가 아웃).
     free_return: { minSpeed: 3, base: 7, perAttack: 0, clearance: 0.3, sigmaC: 0.2, sigmaX: 0.7, depth: [3, 9], height: 3.8, minFlightMs: 320 },
     dump: { minFlightMs: 320, minSpeed: 3, base: 6, perAttack: 0.01, clearance: 0.3, sigmaC: 0.12, sigmaX: 0.35 }, // 세터 페인트: 느리고 짧게 네트 바로 너머로
-    feint: { minFlightMs: 450, minSpeed: 3, base: 7, perAttack: 0.01, clearance: 1.0, sigmaC: 0.08, sigmaX: 0.35, depth: [1.5, 3.5] }, // v26 환영 페이크: 강타 자세에서 네트 앞 빈자리로 살짝
+    feint: { minFlightMs: 300, minSpeed: 4, base: 10, perAttack: 0.01, clearance: 0.7, sigmaC: 0.08, sigmaX: 0.35, depth: [1.5, 3.5] }, // v26 환영 페이크: 강타 자세에서 네트 앞 빈자리로 살짝
     riposte: { minSpeed: 6, base: 14, perAttack: 0, clearance: 0.5, sigmaC: 0.2, sigmaX: 0.6, depth: [3, 10] }, // v26 역습 디그: 리베로가 받은 자리에서 그대로 되받아쳐요
     // 서브 3종(v7). serve_normal/serve_strong은 예전 경기·테스트용으로 남겨 둔 값이에요.
     //   스파이크 서브: 뛰어올라 세게 때림(빠르고 아프지만 범실이 많음)
@@ -290,7 +290,7 @@ module.exports = {
     knuckle: { step: 3, kind: 'passive', family: 'knuckle', addedIn: 26, label: '무회전 서브', desc: '서브는 언제나 흔들리는 무회전 서브(점프 서브 발동 때 제외). 상대 반응이 0.15초 늦고 흔들림 감점 ×2.5', pos: ['WS'], floatOnly: true, floatMul: 2.5, floatReactAdd: 150 },
     berserker: { step: 3, kind: 'passive', family: 'berserk', addedIn: 26, label: '광전사', desc: '스파이크를 때릴 때마다 자기 체력 6%를 태워요. 체력이 낮을수록 스파이크가 강해져요(체력 85% 이하에서 최대: 구속 ×1.35, 데미지 ×1.8, 강타 확률 +70%p). 받는 데미지 +10%', pos: ['WS'], berserkFull: 0.85, berserkSpeed: 1.35, berserkDmg: 1.8, berserkStrong: 0.7, berserkCost: 0.06, damageTakenMul: 1.1 },
     // 4스텝 액티브 4종
-    phantom_feint: { step: 4, kind: 'active', family: 'feint', addedIn: 26, label: '환영 페이크', desc: '발동하면 다음 공격 2번은 강타 자세로 뛰어올라 상대를 뒤로 물린 뒤 네트 앞 빈자리에 살짝 떨어뜨려요(블로킹 불가, 상대 반응 0.32초 늦음, 리시브 성공 -25%) (쿨타임 27초)', pos: ['WS'], firstMs: 10000, cdMs: 27000, charges: 2, fx: { feint: true, block: 0, opp: 0.25, reactAdd: 320 } },
+    phantom_feint: { step: 4, kind: 'active', family: 'feint', addedIn: 26, label: '환영 페이크', desc: '발동하면 다음 공격 2번은 강타 자세로 뛰어올라 상대를 뒤로 물린 뒤 네트 앞 빈자리에 살짝 떨어뜨려요(블로킹 불가, 공이 빠르게 뚝 떨어져요, 상대 반응 0.34초 늦음, 리시브 성공 -28%) (쿨타임 36초)', pos: ['WS'], firstMs: 10000, cdMs: 36000, charges: 2, fx: { feint: true, block: 0, opp: 0.28, reactAdd: 340 } },
     counter_set: { step: 4, kind: 'active', family: 'counter', addedIn: 26, label: '카운터 토스', desc: '상대의 강타·스킬 공격을 우리 팀이 받아 낸 순간 발동해 번개 속공으로 되받아쳐요. 받아 낸 공 데미지의 1.5배를 그대로 싣고 블로킹 불가, 상대 리시브 성공 -25% (쿨타임 24초)', pos: ['S'], firstMs: 10000, cdMs: 24000, counterMul: 1.5, counterOpp: 0.25, counterSpeed: 1.15 },
     riposte_dig: { step: 4, kind: 'active', family: 'riposte', addedIn: 26, label: '역습 디그', desc: '스파이크를 받는 순간 발동해 10초 동안, 받아 낸 스파이크를 토스 없이 그대로 상대 빈자리로 되받아쳐요(받은 공 데미지의 1.3배, 상대 반응 0.6초 늦음, 리시브 성공 -50%) (쿨타임 34초)', pos: ['L'], firstMs: 12000, cdMs: 34000, durationMs: 10000, recvWin: true, ripMul: 1.3, ripOpp: 0.5, ripReactAdd: 600 },
     life_drain: { step: 4, kind: 'active', family: 'drain', addedIn: 26, label: '생명 착취', desc: '12초 동안 스파이크가 전부 강타(구속 ×1.3·데미지 ×1.5, 상대 리시브 성공 -10%), 상대에게 준 데미지의 80%만큼 우리 팀 전원의 체력을 회복하고, 맞은 상대는 3초 동안 체력 회복이 멈춰요 (쿨타임 32초)', pos: ['WS'], firstMs: 12000, cdMs: 32000, durationMs: 12000, fx: { strong: true, dmg: 1.5, speed: 1.3, opp: 0.1, drain: 0.8, drainLockMs: 3000 } },

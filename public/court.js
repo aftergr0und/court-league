@@ -355,6 +355,8 @@
     // 예전(비 S급) 특성 컷신(캐논·서브 마스터·파괴자·스나이퍼·클러치 등)은 없앴어요. sfx.js가 읽는 rp.cannons는 빈 목록으로 남겨요.
     this.cannons = [];
     function spikeBall(e) { for (var i = 0; i < self.balls.length; i++) if (self.balls[i].kind === 'spike' && Math.abs(self.balls[i].t - e.t) < 5) return self.balls[i]; return null; }
+    // (12/13 Song) 역습 디그 공: 하늘 높이 쭉 솟았다가 빠르게 내리꽂히는 궤적으로 그려요(시작·끝 위치와 시간은 그대로라 판정과 같아요).
+    this.touches.forEach(function (e) { if (e.riposte) { var rb = spikeBall(e); if (rb) { rb.rip = true; var top = rb.y0 + (rb.vy > 0 ? rb.vy * rb.vy / (2 * G) : 0); rb.ripH = clamp(RIP_TOP - top, 1.5, 9); } } }); // 화면 위 끝(7m) 바로 아래까지 솟아요
 
     // ---- v15 신규 3·4스텝 특성 연출(skill 이벤트 + 접촉의 skill 표시) ----
     // 전부 이벤트 시각에서만 계산해요. 그래서 배속·되감기·탐색을 해도 같은 시각엔 같은 그림이에요.
@@ -792,6 +794,14 @@
     for (var n = 0; n < 3 && v > 0.9; n++) { var th = 2 * v / G; if (q < th) return v * q - 0.5 * G * q * q; q -= th; v *= e; }
     return 0;
   }
+  // (12/13) 역습 디그 궤적에 더하는 높이: 앞 70%는 하늘로 쭉 솟고(감속), 나머지는 점점 빨라지며 내리꽂혀요. 끝에서 0이라 다음 접촉과 이어져요.
+  var RIP_TOP = 6.5, RIP_P = 0.7;
+  function ripArc(f, dur, H) {
+    f = clamp(f, 0, 1);
+    if (f < RIP_P) { var a = 1 - f / RIP_P; return { y: H * (1 - a * a), vy: H * 2 * a / RIP_P / dur, fall: false }; }
+    var g = (f - RIP_P) / (1 - RIP_P);
+    return { y: H * (1 - g * g * g), vy: -H * 3 * g * g / (1 - RIP_P) / dur, fall: true };
+  }
   // 이 구간(s)이 다음 구간에 접촉으로 이어지면 위치 어긋남(m) 벡터, 아니면 null
   Replay.prototype.joinNext = function (i) {
     var s = this.balls[i], n = this.balls[i + 1];
@@ -820,6 +830,7 @@
     if (wo) { var wl = t - (s.t + s.ms); return wl < 500 ? { x: wo.landX, y: 0, vis: true, kind: 'wisp', speed: 0, ang: 0, wisp: wo, landed: wl } : { vis: false }; }
     if (tau <= endTau) {
       r = { x: s.x0 + s.vx * tau, y: Math.max(0, s.y0 + s.vy * tau - 0.5 * G * tau * tau), vis: true, kind: s.kind, speed: Math.hypot(s.vx, s.vy - G * tau), ang: spinAng(s, tau) };
+      if (s.rip && endTau > 0) { var rk = ripArc(tau / endTau, endTau, s.ripH || 3); r.y += rk.y; r.speed = Math.hypot(s.vx, s.vy - G * tau + rk.vy); r.rip = rk.fall ? 'fall' : 'rise'; }
     } else {
       var over = t - (s.t + s.ms), ow = over / 1000, ex = s.x0 + s.vx * endTau, ey = Math.max(0, s.y0 + s.vy * endTau - 0.5 * G * endTau * endTau), vye = s.vy - G * endTau, sg = s.vx >= 0 ? 1 : -1, dx;
       // 다음 서브 준비(공을 쥐는 순간)가 시작되면 떨어진 공은 먼저 사라져요(예전엔 네트에 걸린 공이 서버 손으로 순간이동)
@@ -1368,8 +1379,20 @@
     var serveFly = b.vis && b.kind === 'serve' && st.serveFx && st.serveFx.type;
     if (serveFly) this.drawServeTrail(st);
     if (FX_V3 && st.phase !== 'pre') this.drawSpikeServeCharge(st);
+    if (b.vis && b.rip) { // (12/13) 역습 디그: 솟구칠 땐 연두빛 상승 꼬리, 내리꽂힐 땐 길고 굵은 혜성 꼬리 + 빛
+      var fall = b.rip === 'fall', nT = fall ? 9 : 6, P = SK_PAL.riposte_dig;
+      for (var ri = nT; ri >= 1; ri--) {
+        var rb = this.replay.ballAt(st.t - ri * (fall ? 22 : 40));
+        if (!rb.vis) continue;
+        var rf = 1 - ri / (nT + 1);
+        c.globalAlpha = (fall ? 0.65 : 0.4) * rf; c.fillStyle = ri % 2 ? P.main : P.acc;
+        c.beginPath(); c.arc(this.X(rb.x), this.Y(rb.y) - s * 0.2, s * (fall ? 0.26 : 0.18) * (0.45 + 0.55 * rf), 0, 6.3); c.fill();
+      }
+      c.globalAlpha = 1;
+      if (fall) { var gx = this.X(b.x), gy = this.Y(b.y) - s * 0.2, gr = c.createRadialGradient(gx, gy, 0, gx, gy, s * 0.9); gr.addColorStop(0, colorA(P.hi, 0.7)); gr.addColorStop(0.4, colorA(P.main, 0.35)); gr.addColorStop(1, colorA(P.main, 0)); c.fillStyle = gr; c.beginPath(); c.arc(gx, gy, s * 0.9, 0, 6.3); c.fill(); }
+    }
     if (b.vis && b.kind !== 'wisp') {
-      if (b.speed > 12 && b.kind !== 'spike' && !serveFly) {
+      if (b.speed > 12 && b.kind !== 'spike' && !serveFly && !b.rip) {
         for (var i = 1; i <= 5; i++) {
           var pb = this.replay.ballAt(st.t - i * 35);
           if (pb.vis) { c.globalAlpha = 0.4 - i * 0.06; c.fillStyle = C.fg; c.beginPath(); c.arc(this.X(pb.x), this.Y(pb.y) - s * 0.2, s * 0.17, 0, 6.3); c.fill(); }
