@@ -169,7 +169,7 @@ function createApp(opts = {}) {
     const out = {};
     for (const pos of athletesLib.POSITIONS) {
       const a = lineup && lineup[pos] ? findAthlete(lineup[pos]) : null;
-      out[pos] = a ? { name: a.name, level: a.level, grade: a.grade || null, trait: athletesLib.traitOf(a), extraTrait: athletesLib.extraTraitOf(a), style: athletesLib.styleOf(a) } : null;
+      out[pos] = a ? { name: a.name, level: a.level, grade: a.grade || null, trait: athletesLib.traitOf(a), extraTrait: athletesLib.extraTraitOf(a), style: athletesLib.styleOf(a), enhance: athletesLib.enhanceOf(a) } : null; // enhance: 강화 단계(0~5, 12/13)
     }
     return out;
   }

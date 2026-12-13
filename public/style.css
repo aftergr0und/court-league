@@ -564,11 +564,15 @@ details.rules { border: 0; border-radius: 18px; }
 .dk-ovr { font: 700 1.25rem/1 var(--font-num); font-variant-numeric: tabular-nums; color: var(--fg); }
 .dk-ovr.big { font-size: 1.8rem; }
 .dk-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.dk-slot { position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-areas: "pos ovr" "nm nm" "lv lv" "sw sw"; gap: 4px 6px; align-items: center; min-height: 118px; padding: 10px; border: 1.5px solid var(--line); border-top: 4px solid var(--pc); border-radius: 12px; background: var(--bg); color: var(--fg); text-align: left; font: inherit; cursor: pointer; }
+.dk-slot { position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-areas: "pos ovr" "nm nm" "lv lv" "x x" "sw sw"; gap: 4px 6px; align-items: center; min-height: 118px; padding: 10px; border: 1.5px solid var(--line); border-top: 4px solid var(--pc); border-radius: 12px; background: var(--bg); color: var(--fg); text-align: left; font: inherit; cursor: pointer; }
 .dk-slot .dk-pos { grid-area: pos; justify-self: start; }
 .dk-slot .dk-ovr { grid-area: ovr; justify-self: end; }
 .dk-slot .dk-nm { grid-area: nm; font-weight: 800; font-size: 0.95rem; line-height: 1.25; overflow-wrap: anywhere; }
 .dk-slot .dk-lv { grid-area: lv; color: var(--muted); font-size: 0.72rem; }
+.dk-slot .dk-x { grid-area: x; }
+/* (12/13) 한계 돌파 추가 특성 표시 */
+.lb-x { display: inline-flex; align-items: center; gap: 3px; justify-self: start; width: fit-content; max-width: 100%; padding: 0 7px; border-radius: 5px; font-size: 0.68rem; font-weight: 800; line-height: 1.75; color: var(--fg); background: color-mix(in srgb, var(--lb1) 16%, transparent); border: 1px solid color-mix(in srgb, var(--lb1) 55%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lb-x i { font-style: normal; color: var(--lb1); font-size: 0.85em; }
 .dk-slot .dk-swap { grid-area: sw; color: var(--muted); font-size: 0.68rem; }
 .dk-slot.on { border-color: var(--pc); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pc) 25%, transparent); }
 .dk-slot.on .dk-swap { color: var(--pc); font-weight: 700; }

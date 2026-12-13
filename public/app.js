@@ -806,7 +806,7 @@
       ? '<section class="card"><h2>선수단 능력치 (3인)</h2><div class="tbl"><table class="stat-tbl"><thead><tr><th>선수</th><th>체력</th><th>방어</th><th>스피드</th><th>공격</th><th>관통</th><th>민첩</th></tr></thead><tbody>' +
         ['S', 'L', 'WS'].filter(function (k) { return p.roster[k]; }).map(function (k) {
           var r = p.roster[k];
-          return '<tr><td title="' + POS[k] + '"><b>' + k + '</b>' + (r.name ?'<div class="rs-who">' + (r.grade ? gradeBadge(r.grade) + ' ' : '') + esc(r.name) + (r.level ? ' <small>Lv ' + r.level + '</small>' : '') + (r.trait ? ' <small>' + stepBadge(r.trait) + esc(r.trait.label) + '</small>' : '') + '</div>' : '') + '</td><td>' + r.hpMax + '</td><td>' + r.defense + '</td><td>' + r.speed + '</td><td>' + r.attack + '</td><td>' + r.penetration + '</td><td>' + (r.agility != null ? r.agility : '-') + '</td></tr>';
+          return '<tr><td title="' + POS[k] + '"><b>' + k + '</b>' + (r.name ?'<div class="rs-who">' + (r.grade ? gradeBadge(r.grade) + ' ' : '') + esc(r.name) + enhLv(r.enhance) + (r.level ? ' <small>Lv ' + r.level + '</small>' : '') + (r.trait ? ' <small>' + stepBadge(r.trait) + esc(r.trait.label) + '</small>' : '') + (r.extraTrait ? ' ' + lbExtraHtml(r.extraTrait) : '') + '</div>' : '') + '</td><td>' + r.hpMax + '</td><td>' + r.defense + '</td><td>' + r.speed + '</td><td>' + r.attack + '</td><td>' + r.penetration + '</td><td>' + (r.agility != null ? r.agility : '-') + '</td></tr>';
         }).join('') + '</tbody></table></div><p class="muted" style="font-size:.8rem">지금 출전 선수단의 현재 능력치예요. 상점 영입·훈련·경기 경험치로 바뀌어요. 특성 보너스도 포함돼요.</p></section>'
       : '';
     return head + roster + chart + matches + h2h;
@@ -1043,6 +1043,10 @@
   }
   // 이름 색: 한계 돌파를 마친 선수만 .lb-name (공용)
   function enhTag(a) { var e = a && a.enhance && a.enhance.level; return e ? ' <span class="enh-tag e' + e + '" title="' + e + '강">+' + e + '</span>' : ''; }
+  // 강화 단계 숫자만으로 태그(경기 스냅샷·전적처럼 선수 객체가 없을 때)
+  function enhLv(n) { n = Number(n) || 0; return n ? ' <span class="enh-tag e' + n + '" title="' + n + '강">+' + n + '</span>' : ''; }
+  // (12/13 Song) 한계 돌파 추가 특성: 다이아 표시 + 색 띠로 눈에 띄게
+  function lbExtraHtml(x, cls) { return x ? '<span class="lb-x' + (cls || '') + ' r' + (x.step || 1) + '" title="한계 돌파 추가 특성 · ' + esc(x.label) + '"><i aria-hidden="true">◆</i>' + esc(x.label) + '</span>' : ''; }
   function lbNameCls(a) { var L = a && a.limitBreak; return L && L.done ? ' lb-name' : ''; }
   function lbNameAttr(a) { var L = a && a.limitBreak; return L && L.done ? ' title="한계 돌파 완료"' : ''; }
   function lbPct(L) { return Math.max(0, Math.min(100, Math.round((L.count || 0) / (L.need || 1) * 100))); }
@@ -1109,6 +1113,7 @@
     return '<button type="button" class="dk-slot p-' + pos + (on ? ' on' : '') + lbCls(a) + '" data-act="team-slot" data-pos="' + pos + '" aria-label="' + POS_NAME[pos] + ' ' + esc(a.name) + ', 눌러서 교체">' +
       '<span class="dk-pos">' + pos + '</span><span class="dk-ovr">' + gradeBadge(a.grade) + ovrOf(a) + '</span>' +
       '<span class="dk-nm' + lbNameCls(a) + '"' + lbNameAttr(a) + '>' + esc(a.name) + enhTag(a) + '</span><span class="dk-lv">Lv ' + a.level + (a.trait ? ' · ' + stepMark(a.trait.step, true) + esc(a.trait.label) : '') + lbMark(a) + '</span>' +
+      lbExtraHtml(a.extraTrait, ' dk-x') +
       '<span class="dk-swap">' + (on ? '교체할 선수를 고르세요' : '눌러서 교체') + '</span>' + lbProg(a) + '</button>';
   }
 
@@ -1125,6 +1130,7 @@
       '<span class="dk-nm' + lbNameCls(a) + '"' + lbNameAttr(a) + '>' + esc(a.name) + enhTag(a) + '</span>' +
       '<span class="dk-lv">Lv ' + a.level + (isOn ? ' · <b>출전 중</b>' : '') + lbMark(a) + '</span>' +
       (a.trait ? '<span class="dk-trait">' + stepBadge(a.trait) + esc(a.trait.label) + '</span>' : '') +
+      lbExtraHtml(a.extraTrait, ' dk-x') +
       (a.style ? '<span class="dk-trait">' + esc(a.style.label) + '</span>' : '') +
       miniStats(a) + lbProg(a) + '</button>' +
       (swap ? '<button type="button" class="btn small primary dk-put" data-act="set-starter" data-id="' + esc(a.id) + '" data-pos="' + esc(a.position) + '">넣기</button>' : '') +
@@ -1655,7 +1661,7 @@ function loadTraits() {
       for (var k = 1; k <= 4; k++) pips += '<i class="' + (k <= pen ? 'on' : '') + '"></i>';
       bars += '<span class="st-l">관통</span><span class="st-pips">' + pips + '</span><span class="st-v">' + pen + '단계</span>';
       var si = p.trait && rp.skillInfo ? rp.skillInfo(p.id) : null, skLine = si ? '<span class="muted">⏱ 쿨타임 ' + Math.round(si.cd / 1000) + '초' + (si.first > 0 ? ' · 첫 사용 ' + Math.round(si.first / 1000) + '초 뒤' : '') + (si.dur > 0 ? ' · 지속 ' + Math.round(si.dur / 1000) + '초' : '') + '</span>' : '';
-      return '<span class="ath-tip" role="tooltip"><b>' + (info && info.grade ? gradeBadge(info.grade) + ' ' : '') + esc(info && info.name ? info.name : POS_FULL[p.pos] || p.pos) + '</b>' + skLine +
+      return '<span class="ath-tip" role="tooltip"><b>' + (info && info.grade ? gradeBadge(info.grade) + ' ' : '') + esc(info && info.name ? info.name : POS_FULL[p.pos] || p.pos) + enhLv(info && info.enhance) + '</b>' + skLine +
         '<span class="muted">' + esc(POS_FULL[p.pos] || p.pos) + (info && info.level ? ' · Lv ' + info.level : '') + (p.trait ? ' · ' + stepMark(p.trait.step, true) + esc(p.trait.label) : '') + (p.style ? ' · ' + esc(p.style.label) : '') + '</span>' +
         '<span class="ath-stats">' + bars + '</span></span>';
     }
@@ -1681,7 +1687,7 @@ function loadTraits() {
         var info = athInfo[ti] && athInfo[ti][p.pos];
         var nm = info && info.name ? info.name : POS_FULL[p.pos] || p.pos;
         return '<div class="pc"><div class="pc-h"><b>' + esc(p.pos) + '</b>' +
-          '<span class="ath-name" tabindex="0">' + esc(nm) + athTip(p, info) + '</span><em id="hpn-' + p.id + '"></em></div>' +
+          '<span class="ath-name" tabindex="0">' + esc(nm) + enhLv(info && info.enhance) + athTip(p, info) + '</span><em id="hpn-' + p.id + '"></em></div>' +
           '<div class="hp-bar" role="img" aria-label="' + esc(nm) + ' 체력"><i id="hp-' + p.id + '"></i></div>' + skChipHtml(p) + '</div>';
       }).join('');
       // 팀 종합 능력치: 경기 시작 때 능력치로 계산(출전 3명의 종합 평균)
