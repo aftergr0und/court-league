@@ -533,12 +533,12 @@
       var open = openNow[ch.id] != null ? openNow[ch.id] : ch.id === cur;
       var rows = stageLayers(ch);
       var inner = ch.unlocked
-        ? '<p class="muted stg-desc">' + esc(ch.desc) + '</p>' + rows.map(function (row, i) {
+        ? '<p class="muted stg-desc">' + esc(ch.desc) + '</p>' + (ch.daily ? '<p class="stg-daily">↻ 매일 오전 5시에 초기화되고 팀 라인업이 바뀌어요 · <b id="conq-reset">' + esc(conqLeft(ch, p)) + '</b></p>' : '') + rows.map(function (row, i) {
           return (i ? '<div class="stg-link" aria-hidden="true">▼</div>' : '') + '<div class="stg-row n' + Math.min(row.length, 3) + '">' + row.map(function (s) { return stageCard(s, p); }).join('') + '</div>';
         }).join('')
         : '<p class="muted stg-desc">앞 장의 보스를 이기면 열려요. ' + esc(ch.desc) + '</p>';
       return '<details class="stg-ch t-' + esc(ch.tier) + (ch.unlocked ? '' : ' locked') + '" data-ch="' + esc(ch.id) + '"' + (open ? ' open' : '') + '>' +
-        '<summary>' + tierIcon(ch.tier, ch.name) + '<strong>' + esc(ch.name) + '</strong><span class="chip">' + esc(STAGE_MODE[ch.mode] || '') + '</span>' +
+        '<summary>' + tierIcon(ch.tier, ch.name) + '<strong>' + esc(ch.name) + '</strong><span class="chip">' + esc(STAGE_MODE[ch.mode] || '') + '</span>' + (ch.daily ? '<span class="chip stg-daily-chip">매일 초기화</span>' : '') +
         '<span class="muted stg-cnt">' + ch.cleared + '/' + ch.total + (ch.cleared === ch.total ? ' ✓' : '') + '</span></summary>' + inner + '</details>';
     }).join('');
     root.innerHTML = head + specialCh.map(function (ch) { return dkLeagueHtml(ch, p); }).join('') + body;
@@ -557,13 +557,21 @@
     if (ch.until && t >= ch.until) return { st: 'closed', text: '기간이 끝났어요' };
     return { st: 'on', text: ch.until ? '남은 기간 ' + dkLeft(ch.until - t) : '진행 중' };
   }
+  // (v26) 정복자: 다음 초기화까지 남은 시간
+  function conqLeft(ch, p) {
+    if (!ch.resetAt) return '';
+    var off = p.now ? p.now - Date.now() : 0, t = Date.now() + off;
+    return '초기화까지 ' + dkLeft(ch.resetAt - t);
+  }
   var dkTimer = null;
   function dkTick() { // 남은 기간 표시를 1분마다 갱신(스테이지 화면에 있을 때만)
     if (dkTimer) clearInterval(dkTimer);
     dkTimer = setInterval(function () {
-      var el = $('#dk-period'), p = state.stages;
-      if (!el || !p) { clearInterval(dkTimer); dkTimer = null; return; }
-      var ch = p.chapters.filter(function (c) { return c.special; })[0]; if (ch) el.textContent = dkPeriod(ch, p).text;
+      var el = $('#dk-period'), cq = $('#conq-reset'), p = state.stages;
+      if ((!el && !cq) || !p) { clearInterval(dkTimer); dkTimer = null; return; }
+      var ch = p.chapters.filter(function (c) { return c.special; })[0]; if (ch && el) el.textContent = dkPeriod(ch, p).text;
+      var cc = p.chapters.filter(function (c) { return c.daily; })[0];
+      if (cq && cc) { cq.textContent = conqLeft(cc, p); if (cc.resetAt && Date.now() + (p.now ? p.now - Date.now() : 0) >= cc.resetAt) loadStages(); }
     }, 30000);
   }
   function dkRewardHtml(R, got) {

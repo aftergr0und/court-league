@@ -24,7 +24,8 @@ const CHAPTERS = [
   { id: 'platinum', name: '플래티넘', tier: 'platinum', mode: 'linear', desc: '이제부터는 한 팀씩. 팀마다 무기가 달라요.', reward: { currency: 2600, effort: 110 } },
   { id: 'diamond', name: '다이아', tier: 'diamond', mode: 'linear', desc: 'S급 선수와 4단계 특성을 가진 팀들과 차례로 붙어요.', reward: { currency: 4000, effort: 150 } },
   { id: 'master', name: '마스터', tier: 'master', mode: 'challenge', desc: '랭크 상대보다 강한 팀들. 관문을 넘으면 도전 팀이 모두 열려요.', reward: { currency: 6500, effort: 200 } },
-  { id: 'conqueror', name: '정복자', tier: 'conqueror', mode: 'challenge', desc: '가장 강한 팀들. 모두 이기면 영원의 왕좌가 열려요.', reward: { currency: 10000, effort: 300 } },
+  // (v26 12/13 Song 요청) 정복자는 매일 오전 5시(한국 시간)에 초기화되고, 그때마다 팀 라인업이 바뀌어요(CONQ_POOL 로테이션).
+  { id: 'conqueror', name: '정복자', tier: 'conqueror', mode: 'challenge', daily: true, desc: '가장 강한 팀들. 매일 오전 5시에 초기화되고 새 팀들이 나와요. 모두 이기면 오늘의 왕좌가 열려요.', reward: { currency: 10000, effort: 300 } },
   // (v25 12/13 Song 요청) 스페셜 스테이지: 도깨비 리그. 골드 보스를 깨면 열리고, 골드 난이도에서 정복자 난이도까지 10단계를 한 팀씩 올라가요.
   // 마지막 10단계 보스에 S+ 선수 '도깨비'가 나오고, 처음 이기면 그 '도깨비'를 보상으로 받아요(rewardAthlete).
   { id: 'dokkaebi', name: '도깨비 리그', tier: 'dokkaebi', mode: 'linear', special: true,
@@ -145,6 +146,54 @@ const NEW_DEFS = [
     memberGrades: { WS: 'S+' }, memberStats: { WS: DOKKAEBI_REWARD.potentialStats },
     members: { S: ['도깨비 대왕', 'dok_ttukttak'], L: ['감투 쓴 수문장', 'dok_gamtu'], WS: ['도깨비', 'dokkaebi'] },
     extras: { S: 'calm_hand', L: 'dok_muk', WS: 'clutch' } }, // (12/13 Song) 한계 돌파 S급 3명 최선 조합 기준 약 15%
+  // 정복자 로테이션 팀(v26): 새 특성(카운터 토스·역습 디그·환영 페이크·생명 착취, 3스텝 패시브 6종)을 섞은 개성 팀.
+  // 정복자 칸(관문·도전·왕좌)에 들어가면 그 칸의 강화(boost)를 받아요. 여기 boost는 단독으로 쓸 때의 기본값이에요.
+  // 조합은 정복자 팀끼리 돌려 본 승률(기존 팀 38~58%)에 맞췄어요. 칸 강화는 능력치 상한에 닿아 있어서 세기는 특성 조합이 정해요.
+  { id: 'mirage', name: '신기루 왕국', theme: 'mirage', themeName: '신기루', tagline: '보이는 공은 가짜예요. 템포를 흔들고 페이크로 블로커를 허공에 띄워요.',
+    grade: 'S', level: 30, tactic: 'trick', boost: 40,
+    members: { S: ['사막의 지휘자', 'zero_tempo'], L: ['모래 그림자', 'shadow_step'], WS: ['신기루 기사', 'phantom_feint'] },
+    extras: { S: 'tempo_changer', L: 'rally_runner', WS: 'knuckle' } },
+  { id: 'vampire', name: '흡혈 귀족회', theme: 'blood', themeName: '흡혈', tagline: '때릴수록 살아나요. 상대의 힘을 빨아 마시는 밤의 귀족들.',
+    grade: 'S', level: 30, tactic: 'attack', boost: 40,
+    members: { S: ['피의 집사', 'hunt_set'], L: ['박쥐 수문장', 'last_stand'], WS: ['백작', 'life_drain'] },
+    extras: { S: 'gambler', L: 'taunt', WS: 'clutch' } },
+  { id: 'mirror', name: '거울 궁정', theme: 'mirror', themeName: '거울', tagline: '내 강타가 그대로 돌아와요. 받아치고 되받아치는 반격의 궁정.',
+    grade: 'S', level: 30, tactic: 'defense', boost: 40,
+    members: { S: ['거울 재상', 'counter_set'], L: ['반사의 방패', 'riposte_dig'], WS: ['은빛 혜성', 'comet_spike'] },
+    extras: { S: 'calm_hand', L: 'stamina', WS: 'blaster' } },
+  { id: 'casino', name: '황금 카지노', theme: 'gamble', themeName: '도박', tagline: '모 아니면 도. 승부수 토스와 환영 페이크로 판을 뒤집어요.',
+    grade: 'S', level: 30, tactic: 'trick', boost: 40,
+    members: { S: ['딜러', 'aurora_set'], L: ['칩 수집가', 'poacher'], WS: ['잭팟', 'phantom_feint'] },
+    extras: { S: 'gambler', L: 'quickstep', WS: 'clutch' } },
+  { id: 'warband', name: '광전사 부족', theme: 'rage', themeName: '광폭', tagline: '피가 끓을수록 강해져요. 몸을 아끼지 않는 캐논이 쏟아져요.',
+    grade: 'S', level: 30, tactic: 'attack', boost: 40,
+    members: { S: ['족장의 북', 'hunt_set'], L: ['상처투성이', 'riposte_dig'], WS: ['광전사', 'cannon'] },
+    extras: { S: 'playmaker', L: 'stamina', WS: 'berserker' } },
+  { id: 'stormknights', name: '폭풍 기사단', theme: 'storm', themeName: '폭풍', tagline: '끝없는 랠리 끝에 폭풍이 몰아쳐요. 받을수록 빨라지는 기사들.',
+    grade: 'S', level: 30, tactic: 'balanced', boost: 40,
+    members: { S: ['폭풍의 눈', 'zero_tempo'], L: ['바람막이', 'iron_wall_dig'], WS: ['천둥 창기사', 'life_drain'] },
+    extras: { S: 'tempo_changer', L: 'rally_runner', WS: 'clutch' } },
+  { id: 'monastery', name: '방패 수도원', theme: 'shield', themeName: '수도원', tagline: '"나를 쳐라." 도발로 공을 모아 받고, 흔들리는 공으로 되갚아요.',
+    grade: 'S', level: 30, tactic: 'defense', boost: 40,
+    members: { S: ['수도원장', 'wall'], L: ['도발의 수도사', 'riposte_dig'], WS: ['침묵의 창', 'sky_spike'] },
+    extras: { S: 'calm_hand', L: 'taunt', WS: 'knuckle' } },
+  { id: 'shadowplay', name: '그림자 극단', theme: 'shade', themeName: '그림자', tagline: '막으면 되받아치고, 뛰면 속여요. 끝까지 정체를 알 수 없는 극단.',
+    grade: 'S', level: 30, tactic: 'trick', boost: 40,
+    members: { S: ['연출가', 'counter_set'], L: ['그림자 배우', 'shadow_step'], WS: ['가면 무희', 'phantom_feint'] },
+    extras: { S: 'trickster', L: 'rally_runner', WS: 'clutch' } },
+  { id: 'inferno', name: '불꽃 군주', theme: 'flame', themeName: '화염', tagline: '불꽃처럼 타오르는 생명 착취. 한 번 불붙으면 꺼지지 않아요.',
+    grade: 'S', level: 30, tactic: 'attack', boost: 40,
+    members: { S: ['불씨 세터', 'aurora_set'], L: ['재의 수호자', 'absolute_guard'], WS: ['불꽃 군주', 'life_drain'] },
+    extras: { S: 'playmaker', L: 'taunt', WS: 'clutch' } },
+  // 정복자 왕좌(보스) 로테이션: 영원의 왕좌 · 시간의 지배자 · 공허의 왕이 하루씩 번갈아 나와요.
+  { id: 'chronos', name: '시간의 지배자', theme: 'time', themeName: '시간', tagline: '시간을 비트는 왕좌. 템포·반격·페이크가 한꺼번에 몰아쳐요.',
+    grade: 'S', level: 30, tactic: 'balanced', boost: 60,
+    members: { S: ['시계탑의 주인', 'counter_set'], L: ['되감기 수호자', 'riposte_dig'], WS: ['찰나의 환영', 'phantom_feint'] },
+    extras: { S: 'tempo_changer', L: 'rally_runner', WS: 'blaster' } },
+  { id: 'voidking', name: '공허의 왕', theme: 'void', themeName: '공허', tagline: '모든 것을 빨아들이는 왕좌. 도발로 끌어들이고 생명을 빼앗아요.',
+    grade: 'S', level: 30, tactic: 'attack', boost: 60,
+    members: { S: ['공허의 손', 'hunt_set'], L: ['블랙홀', 'absolute_guard'], WS: ['공허의 왕', 'life_drain'] },
+    extras: { S: 'gambler', L: 'taunt', WS: 'berserker' } },
   { id: 'eternal', name: '영원의 왕좌', theme: 'throne', themeName: '왕좌', tagline: '마지막 스테이지. 모든 능력치가 한계에 닿은 왕좌의 팀이에요.',
     grade: 'S', level: 30, tactic: 'balanced', boost: 60,
     members: { S: ['왕좌의 성벽', 'wall'], L: ['왕좌의 방패', 'absolute_guard'], WS: ['왕좌의 혜성', 'comet_spike'] },
@@ -251,6 +300,7 @@ function defOf(id) {
 
 // 스테이지 목록을 만듭니다(순서 = PATH 순서).
 const STAGES = [];
+const slotBoostOf = (p) => (newById.has(p.id) ? newById.get(p.id).boost || 0 : 0);
 {
   const byChapter = {};
   PATH.forEach((p) => { (byChapter[p.chapter] = byChapter[p.chapter] || []).push(p); });
@@ -271,6 +321,7 @@ const STAGES = [];
       from, need: Math.min(p.need || 1, from.length || 1),
       reward: { currency: round50(ch.reward.currency * mul), effort: Math.round(ch.reward.effort * mul / 5) * 5 },
       team: Object.assign(team, { theme: def.theme, themeName: def.themeName, tagline: def.tagline, boost: def.boost || 0 }),
+      daily: !!ch.daily, slotBoost: slotBoostOf(p), // daily: 매일 초기화·라인업 교체(정복자)
     };
     st.replayReward = { currency: 0, effort: Math.max(REPLAY.effortWin, Math.round(st.reward.effort * REPLAY.effortRate / 5) * 5) };
     STAGES.push(st);
@@ -290,7 +341,54 @@ const STAGES = [];
 const stageById = new Map(STAGES.map((s) => [s.id, s]));
 
 const getStage = (id) => stageById.get(id) || null;
-const teamOfStageBot = (id) => { const s = isStageBotId(id) ? getStage(id.slice(STAGE_PREFIX.length)) : null; return s ? s.team : null; };
+
+// ── 정복자 일일 로테이션(v26 12/13 Song 요청) ──
+// 매일 오전 5시(한국 시간 = UTC 20:00)에 하루가 바뀌어요. 그날 깬 정복자 스테이지만 '깬 것'으로 쳐서, 매일 처음부터 다시 도전해요.
+// 칸(관문 1 + 도전 4)은 CONQ_POOL을 정해진 순서로 5팀씩 돌아가며 채우고(14팀이라 이틀 연속 같은 팀이 나오지 않아요), 왕좌는 CONQ_BOSSES를 하루씩 번갈아요.
+// 칸의 강화(boost)·보상은 그대로고, 팀(선수·특성·전술)만 바뀌어요.
+const DAY_MS = 86400000;
+const RESET_OFFSET_MS = 20 * 3600000; // 05:00 KST
+const dayOf = (t) => Math.floor((t - RESET_OFFSET_MS) / DAY_MS);
+const nextResetAt = (t) => (dayOf(t) + 1) * DAY_MS + RESET_OFFSET_MS;
+const CONQ_BASE_DAY = dayOf(Date.UTC(2026, 11, 13, 3, 0, 0)); // 로테이션 시작일(12/13): 이날은 새 팀들부터
+const CONQ_POOL = ['mirage', 'vampire', 'mirror', 'casino', 'warband', 'dragonlord', 'stormknights', 'monastery', 'celestial', 'shadowplay', 'abyss', 'inferno', 'nemesis', 'ragnarok'];
+const CONQ_BOSSES = ['chronos', 'voidking', 'eternal'];
+const CONQ_SLOTS = STAGES.filter((s) => s.daily && !s.boss).map((s) => s.id); // 관문, 도전 4칸(PATH 순서)
+const mod = (a, n) => ((a % n) + n) % n;
+// 그날 이 칸에 나오는 팀 ID
+function conqDefIdOf(slotId, day) {
+  const s = getStage(slotId);
+  if (!s || !s.daily) return null;
+  const k = day - CONQ_BASE_DAY;
+  if (s.boss) return CONQ_BOSSES[mod(k, CONQ_BOSSES.length)];
+  return CONQ_POOL[mod(k * CONQ_SLOTS.length + CONQ_SLOTS.indexOf(slotId), CONQ_POOL.length)];
+}
+const dailyCache = new Map();
+// 칸 + 팀 → 스테이지(같은 칸 정보에 팀만 바꿔요). 상대 ID는 'stg:<칸>@<팀>'
+function slotStage(slotId, defId) {
+  const s = getStage(slotId);
+  if (!s || !s.daily || !newById.has(defId)) return null;
+  const key = slotId + '@' + defId;
+  if (!dailyCache.has(key)) {
+    const def = defOf(defId);
+    const team = practice.build(Object.assign({ desc: def.tagline }, def, { id: key, boost: s.slotBoost  }), STAGE_PREFIX);
+    Object.assign(team, { theme: def.theme, themeName: def.themeName, tagline: def.tagline, boost: s.slotBoost  });
+    dailyCache.set(key, Object.assign({}, s, { team, rotTeam: defId }));
+  }
+  return dailyCache.get(key);
+}
+// 그날의 스테이지. 정복자가 아니거나 day가 없으면(예전 경기) 원래 스테이지 그대로예요.
+function stageFor(id, day) {
+  const s = getStage(id);
+  if (!s || !s.daily || day == null) return s;
+  return slotStage(id, conqDefIdOf(id, day));
+}
+const teamOfStageBot = (id) => {
+  if (!isStageBotId(id)) return null;
+  const [slot, defId] = id.slice(STAGE_PREFIX.length).split('@');
+  const s = defId ? slotStage(slot, defId) : getStage(slot);
+  return s ? s.team : null;
+};
 
 // 깬 스테이지 목록(Set) → 각 스테이지 상태: cleared / open / locked
 function statusOf(stage, cleared) {
@@ -301,9 +399,9 @@ function statusOf(stage, cleared) {
 }
 const isUnlocked = (stage, cleared) => statusOf(stage, cleared) !== 'locked';
 // 이 스테이지를 깨면 새로 열리는 스테이지(지금 기준)
-function unlockedBy(stageId, cleared) {
+function unlockedBy(stageId, cleared, day) {
   const after = new Set(cleared); after.add(stageId);
-  return STAGES.filter((s) => !cleared.has(s.id) && s.id !== stageId && statusOf(s, cleared) === 'locked' && statusOf(s, after) === 'open');
+  return STAGES.filter((s) => !cleared.has(s.id) && s.id !== stageId && statusOf(s, cleared) === 'locked' && statusOf(s, after) === 'open').map((s) => stageFor(s.id, day));
 }
 
 // 스페셜 장 운영 기간 밖이면 'soon'(아직) | 'closed'(끝남), 기간 안(또는 기간 없음)이면 null
@@ -334,18 +432,19 @@ function rewardView(R) {
 }
 
 // 내 진행 상황 전체(장별로 묶음)
-function view(cleared) {
-  const nameOf = (id) => (getStage(id) ? getStage(id).team.name : id);
+function view(cleared, t) {
+  const day = t == null ? null : dayOf(t);
+  const nameOf = (id) => (getStage(id) ? stageFor(id, day).team.name : id);
   return CHAPTERS.map((ch) => {
-    const list = STAGES.filter((s) => s.chapter === ch.id).map((s) => ({
+    const list = STAGES.filter((s) => s.chapter === ch.id).map((s) => stageFor(s.id, day)).map((s) => ({
       id: s.id, no: s.no, step: s.step, boss: s.boss, gate: s.gate, final: s.final, points: s.points,
       rewardAthlete: s.rewardAthlete ? rewardView(s.rewardAthlete) : null,
       status: statusOf(s, cleared), from: s.from.map((f) => ({ id: f, name: nameOf(f), cleared: cleared.has(f) })), need: s.need,
       reward: s.reward, replayReward: s.replayReward, replayRate: s.replayRate, team: teamView(s.team),
     }));
     const done = list.filter((s) => s.status === 'cleared').length;
-    return { id: ch.id, name: ch.name, tier: ch.tier, mode: ch.mode, special: !!ch.special, from: ch.from || null, until: ch.until || null, desc: ch.desc, total: list.length, cleared: done, unlocked: list.some((s) => s.status !== 'locked'), stages: list };
+    return { id: ch.id, name: ch.name, tier: ch.tier, mode: ch.mode, special: !!ch.special, daily: !!ch.daily, resetAt: ch.daily && t != null ? nextResetAt(t) : null, from: ch.from || null, until: ch.until || null, desc: ch.desc, total: list.length, cleared: done, unlocked: list.some((s) => s.status !== 'locked'), stages: list };
   });
 }
 
-module.exports = { periodState, DOKKAEBI_REWARD, rewardView, rulesOf, STAGE_PREFIX, isStageBotId, CHAPTERS, NEW_DEFS, STAGES, REPLAY, getStage, teamOfStageBot, statusOf, isUnlocked, unlockedBy, view };
+module.exports = { dayOf, nextResetAt, stageFor, conqDefIdOf, CONQ_POOL, CONQ_BOSSES, periodState, DOKKAEBI_REWARD, rewardView, rulesOf, STAGE_PREFIX, isStageBotId, CHAPTERS, NEW_DEFS, STAGES, REPLAY, getStage, teamOfStageBot, statusOf, isUnlocked, unlockedBy, view };

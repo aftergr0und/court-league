@@ -60,7 +60,9 @@ test('스테이지 구성: 장 7개(+ 스페셜 도깨비 리그), 기존 랭크
   const ids = stages.STAGES.map((s) => s.id);
   for (const b of bots.DEFS) assert.ok(ids.includes(b.id), `랭크 팀 ${b.id}도 스테이지에 있어야 해요`);
   assert.ok(stages.NEW_DEFS.length >= 15);
-  assert.equal(stages.STAGES.length, bots.DEFS.length + stages.NEW_DEFS.length);
+  // 정복자 로테이션 전용 팀(칸 없이 날마다 정복자 칸에 들어가요)은 스테이지 수에 안 들어가요
+  const rotOnly = [...stages.CONQ_POOL, ...stages.CONQ_BOSSES].filter((id) => !ids.includes(id));
+  assert.equal(stages.STAGES.length, bots.DEFS.length + stages.NEW_DEFS.length - rotOnly.length);
   // 처음에 열린 건 첫 스테이지 하나뿐이고, 모든 스테이지는 차례로 깨면 결국 열린다
   const cleared = new Set();
   assert.deepEqual(stages.STAGES.filter((s) => stages.statusOf(s, cleared) === 'open').map((s) => s.id), ['pebble']);
@@ -292,5 +294,78 @@ test('PvP는 한 번에 한 상대만: 나나 상대가 진행 중인 PvP가 있
     // 취소하면 다시 걸 수 있다
     assert.equal((await t.call('POST', `/api/matches/${m1.json.match.id}/cancel`, { token: A.token })).status, 200);
     assert.equal((await t.call('POST', '/api/matches', { token: A.token, body: { opponentId: C.id } })).status, 200);
+  } finally { await t.close(); }
+});
+
+// (v26 12/13 Song 요청) 정복자: 매일 오전 5시(한국 시간) 초기화, 초기화마다 팀 라인업이 바뀐다
+test('정복자 로테이션: 이틀 연속 같은 팀이 없고, 모든 로테이션 팀이 돌아가며 나오고, 왕좌도 번갈아 나온다', () => {
+  const slots = ['dragonlord', 'ragnarok', 'celestial', 'nemesis', 'abyss'];
+  const d0 = stages.dayOf(Date.UTC(2026, 11, 13, 3, 0, 0));
+  const seen = new Set(), bosses = new Set();
+  for (let d = d0; d < d0 + 14; d++) {
+    const today = slots.map((s) => stages.conqDefIdOf(s, d)), tomorrow = slots.map((s) => stages.conqDefIdOf(s, d + 1));
+    assert.equal(new Set(today).size, 5, '하루에 같은 팀이 두 번 나오지 않아요');
+    for (const id of today) { assert.ok(!tomorrow.includes(id), `${id}이(가) 이틀 연속`); seen.add(id); }
+    assert.notEqual(stages.conqDefIdOf('eternal', d), stages.conqDefIdOf('eternal', d + 1));
+    bosses.add(stages.conqDefIdOf('eternal', d));
+  }
+  assert.deepEqual([...seen].sort(), [...stages.CONQ_POOL].sort());
+  assert.deepEqual([...bosses].sort(), [...stages.CONQ_BOSSES].sort());
+  // 새 특성이 섞인 팀이 있어요
+  const keys = new Set();
+  for (const id of [...stages.CONQ_POOL, ...stages.CONQ_BOSSES]) {
+    const def = stages.NEW_DEFS.find((x) => x.id === id);
+    for (const pos of ['S', 'L', 'WS']) { keys.add(def.members[pos][1]); if (def.extras) keys.add(def.extras[pos]); }
+  }
+  for (const k of ['counter_set', 'riposte_dig', 'phantom_feint', 'life_drain', 'tempo_changer', 'gambler', 'taunt', 'rally_runner', 'knuckle', 'berserker']) assert.ok(keys.has(k), k);
+  // 칸의 강화·보상은 그대로, 팀만 바뀌어요. 하루는 오전 5시(UTC 20시)에 바뀌어요.
+  const a = stages.stageFor('celestial', d0), b = stages.stageFor('celestial', d0 + 1);
+  assert.notEqual(a.team.name, b.team.name);
+  assert.deepEqual(a.reward, stages.getStage('celestial').reward);
+  assert.equal(a.team.boost, 40);
+  assert.equal(stages.teamOfStageBot(a.team.botId).name, a.team.name);
+  assert.equal(stages.dayOf(Date.UTC(2026, 11, 13, 19, 59)), stages.dayOf(Date.UTC(2026, 11, 13, 3, 0)));
+  assert.equal(stages.dayOf(Date.UTC(2026, 11, 13, 20, 0)), stages.dayOf(Date.UTC(2026, 11, 13, 3, 0)) + 1);
+  assert.equal(stages.nextResetAt(Date.UTC(2026, 11, 13, 3, 0)), Date.UTC(2026, 11, 13, 20, 0));
+});
+
+test('정복자는 매일 초기화: 오늘 깬 칸만 깬 것, 다음 날은 새 팀으로 첫 클리어 보상을 다시 받는다', async () => {
+  const t = await boot();
+  try {
+    const A = await t.addUser('정복자');
+    // 마스터 보스까지 깬 것으로(정복자 관문이 열리게)
+    t.app.store.data.matches.push({ id: 'm_fake_colossus', kind: 'volley', stage: 'colossus', a: A.id, b: 'stg:colossus', status: 'done', winnerId: A.id, createdAt: t.clock.t, econApplied: true });
+    const day = stages.dayOf(t.clock.t);
+    const s1 = await t.play(A, 'dragonlord', true);
+    assert.equal(s1.stage.firstClear, true);
+    assert.equal(s1.stage.name, stages.stageFor('dragonlord', day).team.name);
+    const m1 = t.app.store.data.matches.find((x) => x.id === s1.matchId);
+    assert.equal(m1.stageDay, day);
+    assert.equal(m1.b, stages.stageFor('dragonlord', day).team.botId);
+    assert.equal(s1.stage.unlocked.length, 4, '관문을 넘으면 도전 4칸이 열려요');
+    let v = (await t.call('GET', '/api/stages', { token: A.token })).json;
+    let conq = v.chapters.find((c) => c.id === 'conqueror');
+    assert.equal(conq.daily, true);
+    assert.equal(conq.resetAt, stages.nextResetAt(v.now));
+    assert.equal(conq.stages.find((s) => s.id === 'dragonlord').status, 'cleared');
+    assert.equal(conq.stages.find((s) => s.id === 'dragonlord').team.name, stages.stageFor('dragonlord', day).team.name);
+    // 같은 날 다시 하면 '다시 하기'
+    const again = await t.play(A, 'dragonlord', true);
+    assert.equal(again.stage.firstClear, false);
+    // 다음 날 오전 5시가 지나면 초기화: 관문이 다시 열려 있고 팀이 바뀌었어요
+    t.clock.t = stages.nextResetAt(t.clock.t) + 60000;
+    v = (await t.call('GET', '/api/stages', { token: A.token })).json;
+    conq = v.chapters.find((c) => c.id === 'conqueror');
+    const gate = conq.stages.find((s) => s.id === 'dragonlord');
+    assert.equal(gate.status, 'open');
+    assert.notEqual(gate.team.name, s1.stage.name);
+    assert.equal(conq.stages.find((s) => s.id === 'celestial').status, 'locked');
+    assert.equal(v.chapters.find((c) => c.id === 'master').stages.find((s) => s.id === 'colossus').status, 'cleared', '다른 장은 그대로');
+    const s2 = await t.play(A, 'dragonlord', true);
+    assert.equal(s2.stage.firstClear, true);
+    assert.equal(s2.reward, stages.getStage('dragonlord').reward.currency);
+    // 예전 경기(어제 팀)의 이름·요약은 그대로
+    const old = (await t.call('GET', `/api/matches/${s1.matchId}/summary`, { token: A.token })).json;
+    assert.equal(old.stage.name, s1.stage.name);
   } finally { await t.close(); }
 });

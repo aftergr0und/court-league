@@ -826,6 +826,9 @@ body.sheet-open { overflow: hidden; }
 .stg-ch .stg-cnt { margin-left: auto; font: 700 .95rem var(--font-num); }
 .stg-ch.locked { opacity: .6; }
 .stg-desc { font-size: .85rem; margin: 2px 0 10px; color: var(--muted); }
+.stg-daily { font-size: .82rem; margin: -4px 0 10px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent, #7c5cff) 12%, transparent); }
+.stg-daily b { font-weight: 700; }
+.chip.stg-daily-chip { margin-left: 4px; }
 .stg-row { display: grid; gap: 10px; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); }
 .stg-row.n2 { --cols: 2; } .stg-row.n3 { --cols: 3; }
 @media (max-width: 640px) { .stg-row.n3 { --cols: 1; } .stg-row.n2 { --cols: 1; } }
