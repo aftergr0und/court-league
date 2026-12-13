@@ -38,10 +38,10 @@ fly auth login
 
 ```
 cd C:\Users\지후\Downloads\court-league-phase4
-fly apps create court-league
+fly apps create court-league-kr
 ```
 
-`court-league`가 이미 다른 사람이 쓰는 이름이라고 나오면 `court-league-song`처럼 다른 이름으로 만들고, `fly.toml` 맨 위 `app = "..."`도 같은 이름으로 바꿉니다.
+현재 앱 이름은 `court-league-kr`입니다(`court-league`는 다른 사람이 쓰고 있었어요). 다른 이름으로 만들면 `fly.toml` 맨 위 `app = "..."`도 같은 이름으로 바꿉니다.
 
 `fly launch`는 쓰지 마세요. `fly.toml`을 새로 만들어 덮어쓸 수 있어요.
 
