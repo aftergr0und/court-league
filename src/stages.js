@@ -142,10 +142,10 @@ const NEW_DEFS = [
     members: { S: ['근위대장 뚝딱', 'dok_ttukttak'], L: ['금빛 감투', 'dok_gamtu'], WS: ['검은 외다리', 'dok_onefoot'] },
     extras: { S: 'dok_prank', L: 'dok_ssireum', WS: 'clutch' } },
   { id: 'dk_boss', name: '도깨비', theme: 'dokkaebi', themeName: '도깨비', tagline: '도깨비 리그의 주인. 도깨비불과 도깨비 방망이를 다루는 S+ 수호신이 직접 나와요.',
-    grade: 'S', level: 30, tactic: 'balanced', boost: 6, overcap: 0, // (12/13) 엔진이 200을 넘는 값을 받게 고치면서, 그동안 실제로는 잘려서 효과가 없던 overcap 50을 0으로(난이도 그대로). (12/13 Song: 가장 좋은 한계 돌파 조합 승률 약 13%, 상한 초과 허용·패치 노트 없음) boost 6 + overcap 50
+    grade: 'S', level: 30, tactic: 'defense', boost: 6, overcap: 100, // (12/13 Song, 잠수함: 더 어렵게·상한 돌파 허용) 능력치 +100(엔진 최대 300), 수비형 전술, 보스 전용 추가 특성
     memberGrades: { WS: 'S+' }, memberStats: { WS: DOKKAEBI_REWARD.potentialStats },
     members: { S: ['도깨비 대왕', 'dok_ttukttak'], L: ['감투 쓴 수문장', 'dok_gamtu'], WS: ['도깨비', 'dokkaebi'] },
-    extras: { S: 'calm_hand', L: 'dok_muk', WS: 'clutch' } }, // (12/13 Song) 한계 돌파 S급 3명 최선 조합 기준 약 15%
+    extras: { S: 'dok_king_hand', L: 'dok_king_hat', WS: 'dok_king_club' } }, // 이전 설정(calm_hand·dok_muk·clutch, 상한 안)은 현재 S급 최선 조합에 약 50%까지 졌어요
   // 정복자 로테이션 팀(v26): 새 특성(카운터 토스·역습 디그·환영 페이크·생명 착취, 3스텝 패시브 6종)을 섞은 개성 팀.
   // 정복자 칸(관문·도전·왕좌)에 들어가면 그 칸의 강화(boost)를 받아요. 여기 boost는 단독으로 쓸 때의 기본값이에요.
   // 조합은 정복자 팀끼리 돌려 본 승률(기존 팀 38~58%)에 맞췄어요. 칸 강화는 능력치 상한에 닿아 있어서 세기는 특성 조합이 정해요.
