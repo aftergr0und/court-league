@@ -4779,7 +4779,7 @@
   };
   /* ===== 타격감(접촉 공통): 화면 킥 · 공 찌그러짐 · 짧은 섬광 — 모두 st.hits(접촉 뒤 경과 ms)만으로 그려요 ===== */
   // 방향 킥: 힘이 향하는 쪽으로 최대 6px 밀렸다가 140ms 안에 급격히 돌아와요(살짝 되튐). 여러 개면 가장 큰 것 하나.
-  var KICK_MS = 140, FLASH_MS = 90;
+  var KICK_MS = 140, FLASH_MS = 90, FLASH_SP_MS = 150; // (12/13) 스파이크·스파이크 서브 섬광은 조금 더 길게
   function hitKick(hits) {
     var best = null;
     for (var i = 0; i < hits.length; i++) {
@@ -4819,7 +4819,8 @@
     if (k && k.imp) return;
     for (var i = 0; i < st.hits.length; i++) {
       var h = st.hits[i], q = h.c, p = q.power, floor = q.kind === 'floor', size;
-      if (h.age >= FLASH_MS) continue;
+      var hard = q.kind === 'spike' || (q.kind === 'serve' && q.type === 'spike'), FM = hard ? FLASH_SP_MS : FLASH_MS;
+      if (h.age >= FM) continue;
       if (q.kind === 'spike') size = 0.55 + 0.45 * p;
       else if (q.kind === 'serve') size = q.type === 'spike' ? 0.45 + 0.45 * p : 0.25 + 0.25 * p;
       else if (q.kind === 'block') size = q.stuff ? 1.1 : 0.6 + 0.3 * p;
@@ -4827,19 +4828,25 @@
       else if (floor) size = q.spike ? 0.6 + 0.5 * p : 0.2 + 0.3 * p;
       else continue;
       if (floor && k && k.booms && k.booms.some(function (bm) { return Math.abs(bm.age - h.age) < 4; })) continue;
-      var u = h.age / FLASH_MS, a = 1 - u * u, x = this.X(q.x), y = floor ? this.ground - s * 0.05 : this.Y(q.y) - s * 0.2;
-      var ang = floor ? 0 : Math.atan2(q.dy, q.dx), col = heat(p).mid;
-      var L = s * (0.45 + 0.85 * size) * (0.75 + 0.25 * easeOut(h.age / 30)), S = L * (floor ? 0.3 : 0.5), W = s * 0.13 * size * (1 - u) + 1;
-      c.save(); c.translate(x, y); c.rotate(ang); c.globalAlpha = a;
-      for (var pass = 0; pass < 2; pass++) {
-        var m = pass ? 1 : 1.3, w = pass ? W : W * 1.8, d = w * 0.707;
-        c.fillStyle = pass ? '#FFFFFF' : col; c.beginPath();
-        c.moveTo(L * m, 0); c.lineTo(d, d); c.lineTo(0, S * m); c.lineTo(-d, d); c.lineTo(-L * m * 0.75, 0); c.lineTo(-d, -d); c.lineTo(0, -S * m); c.lineTo(d, -d);
-        c.closePath(); c.fill();
+      // (12/13) 별 모양 대신 깔끔한 빛: 둥근 빛무리 + 진행축 렌즈 플레어(가는 빛줄기) + 짧은 수직 빛 + 가는 빛살 몇 줄 + 흰 심지
+      var u = h.age / FM, a = 1 - u * u, x = this.X(q.x), y = floor ? this.ground - s * 0.05 : this.Y(q.y) - s * 0.2;
+      var ang = floor ? 0 : Math.atan2(q.dy, q.dx), col = heat(p).mid, grow = easeOut(Math.min(1, h.age / 40));
+      var L = s * (0.7 + 1.5 * size) * (0.6 + 0.4 * grow), W = Math.max(1, s * 0.06 * size * (1 - u) + 0.8);
+      c.save(); c.globalCompositeOperation = 'lighter';
+      glow(c, x, y, s * (0.5 + 0.9 * size) * (0.8 + 0.4 * grow), col, 0.75 * a);
+      glow(c, x, y, s * (0.25 + 0.35 * size), '#FFFFFF', 0.9 * a);
+      c.translate(x, y); c.rotate(ang);
+      taper(c, 0, 0, L * 1.25, 0, W * 2.2, 0.3, col, 0.7 * a); taper(c, 0, 0, -L * 0.85, 0, W * 2.2, 0.3, col, 0.7 * a); // 진행축 플레어(앞쪽이 더 길게)
+      taper(c, 0, 0, L * 1.1, 0, W, 0.2, '#FFFFFF', a); taper(c, 0, 0, -L * 0.7, 0, W, 0.2, '#FFFFFF', a);
+      if (!floor) { taper(c, 0, 0, 0, L * 0.4, W * 0.9, 0.2, '#FFFFFF', 0.8 * a); taper(c, 0, 0, 0, -L * 0.4, W * 0.9, 0.2, '#FFFFFF', 0.8 * a); }
+      if (hard && size > 0.6) for (var ri = 0; ri < 6; ri++) { // 가는 빛살(세게 칠수록 길게, 진행 방향 쪽으로 모여요)
+        var ra = (rnd(ri * 2.7 + q.x * 13) - 0.5) * 1.6 + (ri % 2 ? 0 : Math.PI * (rnd(ri + 4) > 0.7 ? 1 : 0)), rl = L * (0.5 + 0.6 * rnd(ri + 8)) * grow;
+        taper(c, Math.cos(ra) * s * 0.15, Math.sin(ra) * s * 0.15, Math.cos(ra) * rl, Math.sin(ra) * rl, 1.4 * (1 - u) + 0.3, 0.1, ri % 3 ? col : '#FFFFFF', 0.8 * a);
       }
+      c.globalCompositeOperation = 'source-over'; c.globalAlpha = a;
       if (!(floor && q.spike)) { // 착지 스파이크는 바닥 충격 고리가 따로 있어요
         var r = s * (0.25 + 0.75 * size * easeOut(u));
-        c.strokeStyle = '#FFFFFF'; c.lineWidth = 2.5 * (1 - u) + 0.5; c.globalAlpha = (1 - u) * 0.9;
+        c.strokeStyle = '#FFFFFF'; c.lineWidth = 1.6 * (1 - u) + 0.4; c.globalAlpha = (1 - u) * 0.7;
         c.beginPath(); c.ellipse(0, 0, r, floor ? r * 0.22 : r, 0, 0, 6.283); c.stroke();
       }
       c.restore();
