@@ -1925,6 +1925,18 @@
     var cg = x.createRadialGradient(64, 64, 0, 64, 64, 10); cg.addColorStop(0, 'rgba(255,255,255,1)'); cg.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = cg; x.fillRect(44, 44, 40, 40);
     return (GLINT_SPR[col] = cv);
   }
+  function muzzleFlash(c, x, y, r, dir, col, hi, a, seed) {
+    if (a <= 0.01 || r < 1) return;
+    var op = c.globalCompositeOperation; c.globalCompositeOperation = 'lighter';
+    glow(c, x, y, r * 1.5, col, 0.55 * a); glow(c, x, y, r * 0.7, hi, 0.8 * a); glow(c, x, y, r * 0.32, '#FFFFFF', a);
+    taper(c, x, y, x + dir * r * 3.2, y, r * 0.2, 0.15, col, 0.75 * a); taper(c, x, y, x + dir * r * 2.6, y, r * 0.07, 0.1, '#FFFFFF', a); // 앞으로 길게
+    taper(c, x, y, x - dir * r * 1.2, y, r * 0.12, 0.15, col, 0.5 * a); // 뒤로 짧게
+    for (var i = 0; i < 7; i++) { // 앞쪽 원뿔 안에 모인 가는 빛살
+      var an = (rnd(i * 1.7 + (seed || 0)) - 0.5) * 1.1, ln = r * (1.2 + 1.4 * rnd(i + 5 + (seed || 0)));
+      taper(c, x, y, x + dir * Math.cos(an) * ln, y + Math.sin(an) * ln, 1.6, 0.1, i % 3 ? hi : '#FFFFFF', 0.75 * a);
+    }
+    c.globalCompositeOperation = op;
+  }
   function spark4(c, x, y, r, col, a) {
     if (a <= 0.01 || r < 1) return;
     var g = glintSprite(col); if (!g) return;
@@ -2131,12 +2143,10 @@
     } else if (key === 'cannon') {
       var mx = cx + dir * S * 0.46, my = cy + S * 0.02;
       if (layer === 1) {
-        for (j = 0; j < 3; j++) { // 발사 순간 별 모양 총구 섬광 + 연기 고리
+        for (j = 0; j < 3; j++) { // (12/13) 발사 순간 렌즈 플레어 총구 섬광 + 연기 고리
           var pv = v - j * 210; if (pv < 0 || pv > 520) continue;
           var pk3 = pv / 520, sr2 = S * (0.55 - 0.15 * pk3) * (1 - pk3 * 0.6), sa3 = fa * (1 - pk3);
-          c.fillStyle = j % 2 ? pal.hi : pal.acc; c.globalAlpha = sa3 * 0.85; c.beginPath();
-          for (i = 0; i < 16; i++) { var sa4 = i * 0.3927 + j * 0.2, sr3 = i % 2 ? sr2 * 0.38 : sr2 * (0.8 + 0.2 * rnd(i + j)); x = mx + Math.cos(sa4) * sr3 * (dir > 0 ? 1.3 : 1.3); y = my + Math.sin(sa4) * sr3; if (i) c.lineTo(x, y); else c.moveTo(x, y); }
-          c.closePath(); c.fill(); glow(c, mx, my, S * 0.45 * (1 - pk3 * 0.5), '#FFFFFF', sa3);
+          muzzleFlash(c, mx, my, sr2 * 0.8, dir, j % 2 ? pal.acc : pal.main, pal.hi, sa3 * 0.9, j * 7);
           c.strokeStyle = pal.main; c.lineWidth = 2.2 * (1 - pk3) + 0.5; c.globalAlpha = sa3 * 0.6; c.beginPath(); c.arc(mx + dir * S * 0.1 * pk3, my, S * (0.15 + 0.7 * easeOut(pk3)), 0, 6.283); c.stroke();
         }
         for (i = 0; i < 9; i++) { // 튀어 오르는 탄피
@@ -3837,13 +3847,11 @@
     }
     if (f.ground && f.landT != null) { var ld = g.t - f.landT; if (ld >= 0 && ld < 1100) crater(g, ld, 1.15, pal.main, pal.acc); }
   }
-  function impCannon(g) { // 캐논 샷: 포구 별 섬광 + 충격파(세로 고리) + 연기 + 굵은 포탄 줄기 + 착탄 충격
+  function impCannon(g) { // 캐논 샷: 포구 렌즈 플레어 섬광 + 충격파(세로 고리) + 연기 + 굵은 포탄 줄기 + 착탄 충격
     var c = g.c, s = g.s, age = g.age, pal = g.pal, f = g.f, st = g.st, i, bx = g.bx, by = g.by, dir = g.dir;
     if (age < 380) {
       var k = age / 380, sr = s * (0.9 - 0.3 * k);
-      c.fillStyle = pal.hi; c.globalAlpha = (1 - k) * 0.85; c.beginPath();
-      for (i = 0; i < 16; i++) { var an = i * 0.3927 + 0.2, rr = i % 2 ? sr * 0.36 : sr * (0.8 + 0.2 * rnd(i)), px = bx + dir * s * 0.1 + Math.cos(an) * rr * 1.3, py = by + Math.sin(an) * rr; if (i) c.lineTo(px, py); else c.moveTo(px, py); }
-      c.closePath(); c.fill(); glow(c, bx, by, s * 1.3, '#FFFFFF', (1 - k) * 0.8);
+      muzzleFlash(c, bx + dir * s * 0.1, by, sr * 0.75 * (0.7 + 0.3 * easeOut(Math.min(1, age / 60))), dir, pal.main, pal.hi, 1 - k * k, 3);
       for (i = 0; i < 2; i++) gRing(c, bx + dir * s * 0.3 * k, by, s * (0.1 + 0.5 * easeOut(k) + 0.12 * i), s * (0.2 + 1.3 * easeOut(k) + 0.2 * i), i ? pal.main : pal.hi, (1 - k) * 0.8, 2.6 - i);
       for (i = 0; i < 3; i++) taper(c, bx - dir * s * 0.2, by + (i - 1) * s * 0.28, bx - dir * (s * 0.2 + s * 2.2 * easeOut(k)), by + (i - 1) * s * 0.28, 2.4, 0.5, pal.acc, 0.7 * (1 - k)); // 뒤로 흐르는 충격선
       for (i = 0; i < 4; i++) { var sk = easeOut(clamp((age - 40) / 340, 0, 1)); glow(c, bx - dir * s * (0.2 + 0.6 * sk) + (i - 1.5) * s * 0.12, by - s * 0.1 - sk * s * (0.3 + 0.2 * i), s * (0.18 + 0.2 * sk), pal.acc, 0.2 * (1 - k)); } // 연기
