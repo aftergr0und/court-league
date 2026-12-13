@@ -658,7 +658,12 @@
     wall: { rise: [180, 1200, 0.2, 1.2, 'lowpass'], boom: [70, 28, 0.9, 0.9], burst: ['bandpass', 1200, 0.34, 0.6], notes: [2, 6, 9], flavor: 'metal' },
     hunt_set: { rise: [1500, 6000, 0.12, 4, 'bandpass'], boom: [95, 40, 0.5, 0.5], burst: ['highpass', 5000, 0.22, 0.4], notes: [7, 9, 10], flavor: 'lock' },
     iron_wall_dig: { rise: [220, 1800, 0.16, 1.5, 'bandpass'], boom: [65, 26, 0.9, 1.0], burst: ['bandpass', 1500, 0.36, 0.7], notes: [1, 5, 8], flavor: 'metal' },
-    hunt_exec: { rise: [800, 5200, 0.2, 2, 'bandpass'], boom: [70, 26, 0.95, 1.0], burst: ['highpass', 3200, 0.38, 0.55], notes: [3, 7, 10], flavor: 'claw' }
+    hunt_exec: { rise: [800, 5200, 0.2, 2, 'bandpass'], boom: [70, 26, 0.95, 1.0], burst: ['highpass', 3200, 0.38, 0.55], notes: [3, 7, 10], flavor: 'claw' },
+    // (v26) 개성 특성
+    phantom_feint: { rise: [600, 4200, 0.12, 3, 'bandpass'], boom: [80, 40, 0.35, 0.5], burst: ['highpass', 5200, 0.16, 0.5], notes: [9, 7, 5, 9], flavor: 'shimmer' },
+    counter_set: { rise: [2600, 700, 0.16, 3, 'bandpass'], boom: [90, 30, 0.85, 0.7], burst: ['highpass', 4200, 0.36, 0.45], notes: [5, 8, 10], flavor: 'zap' },
+    riposte_dig: { rise: [300, 3600, 0.16, 2, 'bandpass'], boom: [85, 32, 0.7, 0.6], burst: ['highpass', 3800, 0.3, 0.45], notes: [4, 7, 9], flavor: 'claw' },
+    life_drain: { rise: [1800, 200, 0.18, 1.2, 'lowpass'], boom: [60, 24, 0.9, 1.0], burst: ['lowpass', 1600, 0.36, 0.8], notes: [1, 3, 6], flavor: 'fire' }
   };
   function csLayers(t, key) {
     var s = CS_SND[key]; if (!s || !ctx || !noiseBuf) return;
@@ -719,6 +724,11 @@
   S.cs_dok_gamtu = function (t) { duck(t); dkTaiko(t + 0.02, 0.7); airSwell(t, 0.5, 0.14); dkWhistle(t + 0.2, 0.9, 0.06, 660, 990); var p = t + 0.52; dkGong(p, 0.28); kick(p, 0.7, true); for (var i = 0; i < 6; i++) cBell(p + 0.04 + i * 0.07, N[Math.min(10, 4 + i)], 0.04, 1.1); };
   S.cs_dok_ttukttak = function (t) { duck(t); dkTaiko(t + 0.02, 0.7); airSwell(t, 0.5, 0.12); var p = t + 0.52; [0, 0.26].forEach(function (d) { kick(p + d, 0.8, true); smp(p + d, 'block', 0.55, 1.3, { punch: 1 }); bell(p + d + 0.01, N[d ? 8 : 6], 0.1, 0.8, 0.9); fizz(p + d + 0.02, 6, 0.12, 0.3, 1600); }); dkGong(p + 0.5, 0.18); };
   S.cs_dok_onefoot = function (t) { duck(t); dkTaiko(t + 0.02, 0.8); cSweep(t + 0.1, 0.4, 300, 2200, 0.18, 1, 'lowpass', 0.95); var p = t + 0.52; kick(p, 1); kick(p + 0.01, 1, true); cleanBoom(p, 1, true); smp(p, 'floor', 0.9, 0.6, { punch: 1 }); cTone(p, 'sine', 75, 28, 0.8, 0.8, 0.003, 0.12); fizz(p + 0.04, 14, 0.16, 0.6, 800); dkGrowl(p + 0.05, 0.5, 0.14); };
+  // (v26) 개성 특성 4스텝 컷신 소리(기본 효과 + 공통 레이어 csLayers)
+  S.cs_phantom_feint = function (t) { duck(t); airSwell(t, 0.5, 0.1); for (var i = 0; i < 3; i++) cTone(t + 0.1 + i * 0.12, 'sine', 900 - i * 120, 600 - i * 80, 0.35, 0.06, 0.01, 0.6); var p = t + 0.52; cTone(p + 0.25, 'sine', 520, 260, 0.25, 0.12, 0.003, 0.3); csLayers(t, 'phantom_feint'); };
+  S.cs_counter_set = function (t) { duck(t); cSweep(t + 0.3, 0.2, 1200, 5200, 0.18, 2, 'bandpass', 0.9); var p = t + 0.52; kick(p, 0.9); cTone(p, 'square', 1800, 900, 0.08, 0.05, 0.002, 0.2, 3000); for (var i = 0; i < 5; i++) zing(p + 0.02 + i * 0.03, 3000 + i * 600, 0.1); csLayers(t, 'counter_set'); };
+  S.cs_riposte_dig = function (t) { duck(t); var p = t + 0.52; cSweep(p - 0.12, 0.22, 400, 6000, 0.22, 1.5, 'bandpass', 0.8); kick(p, 0.8, true); zing(p + 0.05, 4200, 0.12); csLayers(t, 'riposte_dig'); };
+  S.cs_life_drain = function (t) { duck(t); for (var i = 0; i < 3; i++) kick(t + 0.05 + i * 0.26, 0.5 + i * 0.15, true); var p = t + 0.52; cTone(p, 'sawtooth', 110, 55, 0.9, 0.08, 0.02, 0.4, 600); csLayers(t, 'life_drain'); };
   S.fx_dok_gamtu = function (t) { dkTaiko(t, 0.5); dkWhistle(t + 0.05, 0.6, 0.05, 700, 1050); cBell(t + 0.1, N[8], 0.05, 1); };
   S.fx_dok_ttukttak = function (t) { [0, 0.16].forEach(function (d) { kick(t + d, 0.5, true); smp(t + d, 'block', 0.4, 1.4, { punch: 1 }); bell(t + d, N[d ? 8 : 6], 0.07, 0.6, 0.9); }); };
   S.fx_dok_onefoot = function (t) { dkTaiko(t, 0.8); kick(t + 0.02, 0.7, true); fizz(t + 0.04, 8, 0.12, 0.4, 900); };

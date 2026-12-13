@@ -204,6 +204,7 @@ function runRally(ctx, serving) {
 
   ctx.rallySkillShot = null;
   ctx.rallyGuard = null;
+  for (const p of ctx.players) p.chain = 0; // v26 랠리 러너: 랠리마다 초기화
   ctx.emit({ type: 'rally_start', t: ctx.t, server: serving, score: ctx.score.slice() });
   const arrive = setFormation(ctx, serving);
   ctx.t = Math.max(ctx.t + cfg.timing.gapMs, arrive + cfg.rallyGapPad);
@@ -282,6 +283,18 @@ function runRally(ctx, serving) {
     // 리시브 성공: 실패한 동작에는 기여도를 주지 않으므로, 여기(성공 분기)에서만 적립합니다.
     creditReceive(ctx, rec);
 
+    // v26 4스텝 역습 디그: 구간 중 리베로가 스파이크를 완벽하게 받으면 토스 없이 그대로 되받아쳐요.
+    const rip = attack.riposte(ctx, def, rec, shot);
+    if (rip) {
+      shot = rip;
+      att = def;
+      exchanges += 1;
+      if (exchanges > cfg.maxExchanges) {
+        return endRally(ctx, ctx.rng.chance(0.5) ? 0 : 1, 'rally_cap', shot.tMs, serveMs);
+      }
+      continue;
+    }
+
     // 리시브한 공이 세터에게 닿기 전에 네트를 넘어가면(오버패스), 세터는 네트를 넘어가 토스할 수 없어요.
     // 그 공은 상대 코트로 넘어가는 "넘긴 공"이 되어 평소 공격처럼 네트·아웃 판정을 받고, 상대가 리시브합니다.
     const over = overpassShot(ctx, def, rec);
@@ -298,7 +311,7 @@ function runRally(ctx, serving) {
 
     // 세터의 토스
     // 팀원의 리시브 실패를 리베로가 살렸다면(rec.save) 이미 두 번 닿았으니, 세터는 세 번째 터치로 넘겨야 해요.
-    const set = setting.resolve(ctx, def, rec.pass, { third: !!rec.save });
+    const set = setting.resolve(ctx, def, rec.pass, { third: !!rec.save, incoming: shot });
     if (set.status === 'dropped') {
       emitBall(ctx, rec.pass.seg, set.landMs, 'pass', 'ground');
       return endRally(ctx, att, 'set_miss', set.landMs, serveMs);

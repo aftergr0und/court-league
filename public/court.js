@@ -53,9 +53,10 @@
     wall: { k: 'win', dur: 9000 }, iron_wall_dig: { k: 'win', dur: 10000 }, hunt_set: { k: 'win', dur: 10000 },
     server: { k: 'one', len: 900 }, jump_serve_ace: { k: 'one', len: 1100 }, hunter: { k: 'one', len: 900 }, hunt_exec: { k: 'one', len: 1100 }, cannon: { k: 'shots' },
     aurora_set: { k: 'win', dur: 12000 }, tidal_dig: { k: 'win', dur: 8000 }, comet_spike: { k: 'win', dur: 10000 },
-    dok_gamtu: { k: 'win', dur: 12000 }, dok_ttukttak: { k: 'win', dur: 10000 }, dok_onefoot: { k: 'win', dur: 10000 }, dok_lure: { k: 'shots' } }; // (12/13) 도깨비 리그 특성 // (v24) 오로라·타이달·코메트도 지속 구간 필드 연출
+    dok_gamtu: { k: 'win', dur: 12000 }, dok_ttukttak: { k: 'win', dur: 10000 }, dok_onefoot: { k: 'win', dur: 10000 }, dok_lure: { k: 'shots' },
+    phantom_feint: { k: 'shots' }, counter_set: { k: 'one', len: 1400 }, riposte_dig: { k: 'win', dur: 10000 }, life_drain: { k: 'win', dur: 12000 } }; // (v26) 개성 특성 // (12/13) 도깨비 리그 특성 // (v24) 오로라·타이달·코메트도 지속 구간 필드 연출
   var EX_LV = { jump_serve_ace: 1, hunt_exec: 1, hunt_set: 1, cannon: 1, wall: 1, iron_wall_dig: 1 }; // 기본형보다 한 단계 위(같은 모티프 + 겹겹이 더)
-  var SKILL_EN = { dok_gamtu: 'GOBLIN HAT', dok_ttukttak: 'TTUKTTAK TOSS', dok_onefoot: 'ONE-LEG SMASH', dok_lure: 'WILL-O-WISP', dokkaebi: 'DOKKAEBI', sky_spike: 'SKY SPIKE', hunter: 'HUNTER', zero_tempo: 'ZERO TEMPO', absolute_guard: 'ABSOLUTE GUARD', aurora_set: 'AURORA SET', tidal_dig: 'TIDAL DIG', comet_spike: 'COMET SPIKE', last_stand: 'LAST STAND', cannon: 'CANNON EX', wall: 'IRON WALL', server: 'SERVE MASTER', iron: 'IRON BODY', sniper: 'SNIPER', quick_combo: 'QUICK COMBO', hunt_set: 'HUNTER TOSS', iron_wall_dig: 'IRON DIG', poacher: 'POACHER', jump_serve_ace: 'JUMP SERVE ACE', hunt_exec: 'HUNTER EX' };
+  var SKILL_EN = { phantom_feint: 'PHANTOM FEINT', counter_set: 'COUNTER TOSS', riposte_dig: 'RIPOSTE DIG', life_drain: 'LIFE DRAIN', dok_gamtu: 'GOBLIN HAT', dok_ttukttak: 'TTUKTTAK TOSS', dok_onefoot: 'ONE-LEG SMASH', dok_lure: 'WILL-O-WISP', dokkaebi: 'DOKKAEBI', sky_spike: 'SKY SPIKE', hunter: 'HUNTER', zero_tempo: 'ZERO TEMPO', absolute_guard: 'ABSOLUTE GUARD', aurora_set: 'AURORA SET', tidal_dig: 'TIDAL DIG', comet_spike: 'COMET SPIKE', last_stand: 'LAST STAND', cannon: 'CANNON EX', wall: 'IRON WALL', server: 'SERVE MASTER', iron: 'IRON BODY', sniper: 'SNIPER', quick_combo: 'QUICK COMBO', hunt_set: 'HUNTER TOSS', iron_wall_dig: 'IRON DIG', poacher: 'POACHER', jump_serve_ace: 'JUMP SERVE ACE', hunt_exec: 'HUNTER EX' };
 
   // (v25) 5스텝 도깨비 수호신: 발동마다 전용 컷신(DK_CS_LEN ms, 재생 시계를 그만큼 멈춰요) + 코트 위 도깨비불·거대 도깨비 연출
   var DK_CS_LEN = 2700, DK_GIANT_PRE = 1000, DK_LAND_MS = 2000;
@@ -123,7 +124,7 @@
     this.setEnds = [];
     this.logs = [];
     this.touches = [];
-    this.effects = []; this.saves = [];
+    this.effects = []; this.saves = []; this.drains = []; // (v26) 생명 착취
     this.points = [];
     this.momentum = []; // 기세(연속 득점) 이벤트
     this.comebacks = []; // 역전의 흐름 이벤트
@@ -155,7 +156,7 @@
         case 'point': self.scoreRecs.push({ t: e.t, score: e.score, set: null, server: null }); self.points.push(e); break;
         case 'set_end': self.setEnds.push(e); break;
         case 'log': self.logs.push(e); break;
-        case 'effect': if (e.kind === 'save') self.saves.push(e); else if (e.kind !== 'sniper') self.effects.push(e); break; // 스나이퍼 효과는 컷신을 없앴어요 // save(v10): 관통 3~4단계 극적 세이브는 따로 연출
+        case 'effect': if (e.kind === 'save') self.saves.push(e); else if (e.kind === 'drain') self.drains.push(e); else if (e.kind !== 'sniper') self.effects.push(e); break; // 스나이퍼 효과는 컷신을 없앴어요 // save(v10): 관통 3~4단계 극적 세이브는 따로 연출
         case 'momentum': self.momentum.push(e); break;
         case 'comeback': self.comebacks.push(e); break;
         case 'timeout': self.timeouts.push(e); break;
@@ -359,6 +360,21 @@
     // 전부 이벤트 시각에서만 계산해요. 그래서 배속·되감기·탐색을 해도 같은 시각엔 같은 그림이에요.
     var skEvs = events.filter(function (e) { return e.type === 'skill'; }).sort(function (a, b) { return a.t - b.t; });
     this.cutins = skEvs.filter(function (e) { return e.phase === 'use' || (e.key === 'last_stand' && e.phase === 'on'); }); // 발동 이름표용(이름은 예전 컷인에서 그대로)
+    // (v26) 개성 패시브가 실제로 먹힌 순간도 작은 이름표로(템포 체인지·승부수·도발·연속 리시브·무회전·광폭)
+    var pTag = function (t, pid, key, label) { var P = self.players[pid]; if (P) self.cutins.push({ t: t, key: key, team: P.team, pid: pid, label: label, step: 3, passive: true }); };
+    var lastBers = {};
+    events.forEach(function (e) {
+      if (e.type === 'touch') {
+        if (e.tempoShift) pTag(e.t, e.p, 'tempo_changer', e.quick ? '템포 체인지 ⚡' : '템포 체인지 ⤴');
+        else if (e.gamble === 'win') pTag(e.t, e.p, 'gambler', '승부수!');
+        else if (e.taunt) pTag(e.t, e.p, 'taunt', '도발');
+        else if (e.chain >= 2) pTag(e.t, e.p, 'rally_runner', '연속 리시브 ×' + e.chain);
+        else if (e.knuckle) pTag(e.t, e.p, 'knuckle', '무회전');
+      } else if (e.type === 'hp_all' && e.cause === 'berserk') {
+        Object.keys(e.hp).forEach(function (id) { var P = self.players[id]; if (!P || !P.hpMax || !(e.hp[id] / P.hpMax < 0.5) || e.t - (lastBers[id] || -1e9) < 9000) return; var prev = self.touches.filter(function (q) { return q.p === id && q.action === 'spike' && q.t <= e.t + 5; }).pop(); if (!prev || Math.abs(prev.t - e.t) > 50) return; lastBers[id] = e.t; pTag(e.t, id, 'berserker', '광폭화!'); });
+      }
+    });
+    this.cutins.sort(function (a, b) { return a.t - b.t; });
     // 컷신은 4스텝 액티브 중에서도 결정적인 때만, 랠리당 한 번:
     //   발동한 선수가 득점 장면(득점 팀의 마지막 두 터치)에 관여했거나 세트·매치 포인트 랠리일 때. 평소에는 컷신 사이를 CS_GAP랠리 이상 띄워요.
     //   (컷신이 없는 발동도 코트 위 이펙트와 이름표는 그대로 나와요.)
@@ -439,7 +455,7 @@
     });
     // (v24) 4스텝 스킬이 실제로 먹히는 순간(스파이크·토스·리시브·블록) 임팩트 목록
     this.impacts = [];
-    var IMP_ACT = { comet_spike: 'spike', cannon: 'spike', hunt_set: 'spike', aurora_set: 'set', tidal_dig: 'receive', dok_onefoot: 'spike', dok_lure: 'spike' };
+    var IMP_ACT = { comet_spike: 'spike', cannon: 'spike', hunt_set: 'spike', aurora_set: 'set', tidal_dig: 'receive', dok_onefoot: 'spike', dok_lure: 'spike', phantom_feint: 'spike', counter_set: 'spike', riposte_dig: 'free', life_drain: 'spike' };
     this.touches.forEach(function (e, idx) {
       var P = self.players[e.p]; if (!P) return; var key = null, q, fi;
       if (e.skill && IMP_ACT[e.skill] === e.action) key = e.skill;
@@ -448,10 +464,11 @@
       }
       if (!key) return;
       var o = { key: key, t: e.t, p: e.p, team: P.team, target: e.target || null, t1: e.t + 900, landT: null, landX: null, ground: false, fd: 0 };
-      if (e.action === 'spike') { var sb = spikeBall(e); if (sb) { o.landT = sb.t + sb.ms; o.landX = sb.x0 + sb.vx * sb.ms / 1000; o.ground = sb.end === 'ground'; o.t1 = Math.max(o.t1, o.landT + 1100); } }
+      if (e.action === 'spike' || (e.action === 'free' && e.riposte)) { var sb = spikeBall(e); if (sb) { o.landT = sb.t + sb.ms; o.landX = sb.x0 + sb.vx * sb.ms / 1000; o.ground = sb.end === 'ground'; o.t1 = Math.max(o.t1, o.landT + 1100); } }
       if (e.action === 'set') for (var j = idx + 1; j < self.touches.length && j < idx + 3; j++) if (self.touches[j].t > e.t) { o.fd = Math.min(2500, self.touches[j].t - e.t); o.t1 = e.t + o.fd + 700; break; }
       self.impacts.push(o);
     });
+    this.drains.forEach(function (e) { var V = self.players[e.p], B = self.players[e.by]; if (V && B) self.impacts.push({ key: 'drain_flow', t: e.t, p: e.p, by: e.by, team: B.team, t1: e.t + 1100, heal: e.heal }); }); // (v26) 생명 착취: 맞은 상대 → 우리 팀으로 흐르는 붉은 기운
     this.impacts.sort(function (a, b) { return a.t - b.t; });
     // ---- (v25) 도깨비 수호신: 발동할 때마다 전용 컷신 + 스파이크(도깨비불/도깨비 방망이) 연출 목록 ----
     this.dokkaebi = []; this.wispByT = {};
@@ -1484,7 +1501,12 @@
     hunt_exec: { main: '#E5242E', hi: '#FFE3C8', acc: '#FFB02E' },
     // (12/13) 도깨비 리그 특성: 매트 블랙 + 금빛·불씨·도깨비불
     dok_gamtu: { main: '#D9A441', hi: '#FFF1C4', acc: '#5FD4FF' }, dok_ttukttak: { main: '#F6D27A', hi: '#FFFFFF', acc: '#FF4A26' },
-    dok_onefoot: { main: '#FF4A26', hi: '#FFE2A0', acc: '#D9A441' }, dok_lure: { main: '#5FD4FF', hi: '#E8FBFF', acc: '#1E6BFF' }
+    dok_onefoot: { main: '#FF4A26', hi: '#FFE2A0', acc: '#D9A441' }, dok_lure: { main: '#5FD4FF', hi: '#E8FBFF', acc: '#1E6BFF' },
+    // (v26) 개성 특성: 환영(보라·은빛), 카운터(금빛 번개·분홍), 역습(연두 칼날), 생명 착취(진홍·보라)
+    phantom_feint: { main: '#B98CFF', hi: '#F4ECFF', acc: '#6EE7FF' }, counter_set: { main: '#FFD23D', hi: '#FFFFFF', acc: '#FF3D7F' },
+    riposte_dig: { main: '#7CFF6B', hi: '#F1FFE8', acc: '#2FD3A0' }, life_drain: { main: '#E8203F', hi: '#FFD9DF', acc: '#8A2BFF' }, drain_flow: { main: '#E8203F', hi: '#FFD9DF', acc: '#8A2BFF' },
+    tempo_changer: { main: '#5BE0FF', hi: '#E3F9FF', acc: '#FFD84D' }, gambler: { main: '#FFC83D', hi: '#FFF6D6', acc: '#FF5A4D' }, taunt: { main: '#FF7A45', hi: '#FFE8DC', acc: '#FFD23D' },
+    rally_runner: { main: '#4DFFC3', hi: '#E6FFF7', acc: '#3FB8FF' }, knuckle: { main: '#C9D6FF', hi: '#FFFFFF', acc: '#8E6BFF' }, berserker: { main: '#FF3D3D', hi: '#FFE0E0', acc: '#FF9A3D' }
   };
   var GH_SKY = { cols: ['#FFE28A', '#B07CFF', '#6D3DFF'], d0: -430, inn: 100, d1: 380, out: 120 };
   var GH_ZT = { cols: ['#FFF0A0', '#5BD8FF', '#FFB020'], d0: -160, inn: 80, d1: 380, out: 140 };
@@ -1586,13 +1608,18 @@
     wall: [[-0.22, 0.5, -0.3, 1.02], [0.22, 0.5, 0.3, 1.02]], // 활짝 벌려 올린 블록 팔
     hunt_set: [[0.2, 0.52, 0.46, 0.86], [-0.2, 0.48, -0.12, 0.72]], // 앞으로 겨누는 토스 손 + 뒤 균형 팔
     iron_wall_dig: [[0.1, 0.38, 0.46, 0.18], [0.18, 0.42, 0.5, 0.24]], // 낮고 단단히 편 두 팔
-    hunt_exec: [[0.22, 0.5, 0.5, 0.3], [-0.2, 0.5, -0.4, 0.82]] // 급강하 자세: 앞팔 아래로 찌르고 뒷팔 젖힘
+    hunt_exec: [[0.22, 0.5, 0.5, 0.3], [-0.2, 0.5, -0.4, 0.82]], // 급강하 자세: 앞팔 아래로 찌르고 뒷팔 젖힘
+    phantom_feint: [[0.2, 0.52, 0.34, 0.98], [-0.2, 0.48, -0.3, 0.74]], // (v26) 강타처럼 높이 든 팔(그러나 손끝만 살짝)
+    counter_set: [[0.2, 0.5, 0.44, 0.82], [0.16, 0.46, 0.42, 0.7]], // 받아 낸 힘을 앞으로 되밀어 내는 두 손
+    riposte_dig: [[0.12, 0.4, 0.44, 0.6], [-0.18, 0.46, -0.36, 0.3]], // 아래에서 위로 걷어 올려 치는 팔
+    life_drain: [[-0.16, 0.52, -0.36, 0.92], [0.2, 0.5, 0.42, 0.62]] // 뒤로 젖힌 팔 + 앞으로 움켜쥐는 손
   };
   // 스킬별 시그니처 레이어(가산 합성 상태에서 호출). layer 0 = 실루엣 뒤(배경 빛), 1 = 실루엣 앞.
   //   v = 피크 시작 뒤 ms, fa = 페이드 가중(0~1), (cx,cy) = 실루엣 가슴.
   Renderer.prototype.csSig = function (c, key, layer, u, cx, cy, S, dir, fa, pal) {
     var w = this.w, h = this.h, v = u - CS_PEAK, q = clamp(v / 760, 0, 1), i, j, a, x, y, n, g;
     if (key.slice(0, 4) === 'dok_') { this.csDok(c, key, layer, u, cx, cy, S, dir, fa, pal); return; } // (12/13) 도깨비 리그 특성
+    if (V26_CS[key]) { this.csV26(c, key, layer, u, cx, cy, S, dir, fa, pal); return; } // (v26) 개성 특성
     if (v < -60 || fa <= 0.01) return;
     if (key === 'sky_spike') { // 수직 빛기둥 + 위로 솟는 빛줄
       if (layer !== 0) return;
@@ -1984,8 +2011,8 @@
     var res = { cv: cv, xs: xs, tw: tw, pad: pad, H: H, dpr: dpr }; if (FONT_OK) TITLE_SPR[key] = res; return res;
   }
   // 포즈 보강: [기울기(rad, +면 앞으로), 세로 이동(h 비율, +면 아래)]
-  var CS_LEAN = { dok_gamtu: [0, 0.01], dok_ttukttak: [0.06, 0], dok_onefoot: [-0.12, -0.03], sky_spike: [-0.16, -0.05], zero_tempo: [0.12, 0], absolute_guard: [0, 0.01], aurora_set: [-0.04, -0.03], tidal_dig: [0.12, 0.05], comet_spike: [-0.22, -0.02], cannon: [0.08, 0], wall: [0, 0], hunt_set: [0.1, 0], iron_wall_dig: [0.1, 0.05], hunt_exec: [0.3, 0.02] };
-  var CS_SHAKE = { dok_gamtu: 4, dok_ttukttak: 4, dok_onefoot: 8, sky_spike: 6, zero_tempo: 3, absolute_guard: 5, aurora_set: 3, tidal_dig: 5, comet_spike: 7, cannon: 5, wall: 7, hunt_set: 3, iron_wall_dig: 7, hunt_exec: 7 };
+  var CS_LEAN = { phantom_feint: [-0.08, -0.02], counter_set: [0.1, 0], riposte_dig: [0.08, 0.03], life_drain: [-0.1, -0.02], dok_gamtu: [0, 0.01], dok_ttukttak: [0.06, 0], dok_onefoot: [-0.12, -0.03], sky_spike: [-0.16, -0.05], zero_tempo: [0.12, 0], absolute_guard: [0, 0.01], aurora_set: [-0.04, -0.03], tidal_dig: [0.12, 0.05], comet_spike: [-0.22, -0.02], cannon: [0.08, 0], wall: [0, 0], hunt_set: [0.1, 0], iron_wall_dig: [0.1, 0.05], hunt_exec: [0.3, 0.02] };
+  var CS_SHAKE = { phantom_feint: 3, counter_set: 7, riposte_dig: 6, life_drain: 5, dok_gamtu: 4, dok_ttukttak: 4, dok_onefoot: 8, sky_spike: 6, zero_tempo: 3, absolute_guard: 5, aurora_set: 3, tidal_dig: 5, comet_spike: 7, cannon: 5, wall: 7, hunt_set: 3, iron_wall_dig: 7, hunt_exec: 7 };
 
   // 스킬별 두 번째 시그니처 레이어(csSig 위에 겹쳐요). layer 0 = 실루엣 뒤, 1 = 실루엣 앞. 가산 합성 상태. v = 피크 시작 뒤 ms.
   Renderer.prototype.csFlair = function (c, key, layer, u, cx, cy, S, dir, fa, pal) {
@@ -2994,6 +3021,142 @@
     if (f.landT != null && f.landX != null) { var ld = g.t - f.landT; if (ld >= 0 && ld < 800) { var lx = g.R.X(f.landX), ly = g.R.ground, q = ld / 800; glow(c, lx, ly, s * (1 + 2.5 * easeOut(ld / 500)), DK.wispDeep, 0.7 * (1 - q)); for (i = 0; i < 4; i++) dkFlame(c, lx + (i - 1.5) * s * 0.45 * easeOut(q), ly - s * (0.2 + 1.6 * easeOut(q)) * (i % 2 ? 0.7 : 1), s * 0.12, g.t, 110 + i, [DK.wispDeep, DK.wisp, '#FFFFFF'], 1 - q); } }
   }
 
+  /* ===== (v26) 개성 특성 연출: 환영 페이크·카운터 토스·역습 디그·생명 착취 ===== */
+  var V26_CS = { phantom_feint: 1, counter_set: 1, riposte_dig: 1, life_drain: 1 };
+  // 컷신 시그니처. layer 0 = 실루엣 뒤, 1 = 앞. v = 피크 뒤 ms
+  Renderer.prototype.csV26 = function (c, key, layer, u, cx, cy, S, dir, fa, pal) {
+    var w = this.w, h = this.h, v = u - CS_PEAK, i, k, x, y, a;
+    if (v < -200 || fa <= 0.01) return;
+    if (key === 'phantom_feint') { // 실루엣이 셋으로 갈라지는 신기루 + 위에서 '톡' 떨어지는 공 하나
+      if (layer === 0) {
+        for (i = 0; i < 9; i++) { // 일렁이는 열기 띠
+          y = h * (0.12 + i * 0.1); a = 0.18 * fa * smooth((v + 200) / 300);
+          c.globalAlpha = a; c.strokeStyle = i % 2 ? pal.main : pal.acc; c.lineWidth = 1.4; c.beginPath();
+          for (x = 0; x <= w; x += 18) { var yy = y + Math.sin(x / 40 + u / 120 + i) * S * 0.012; if (x) c.lineTo(x, yy); else c.moveTo(x, yy); }
+          c.stroke();
+        }
+        return;
+      }
+      var sp = easeOut(clamp((v + 100) / 420, 0, 1));
+      for (i = -1; i <= 1; i += 2) { // 좌우로 갈라져 흐려지는 분신 고리
+        x = cx + i * S * 0.32 * sp; a = fa * (1 - smooth((v - 300) / 400)) * 0.7;
+        glow(c, x, cy - S * 0.1, S * 0.42, pal.main, 0.35 * a); gRing(c, x, cy - S * 0.15, S * 0.2, S * 0.26, pal.hi, a * 0.6, 1.4);
+      }
+      var bt = clamp((v - 120) / 700, 0, 1), bx = cx + dir * S * (0.35 + 0.5 * bt), by = h * 0.18 + (h * 0.62) * bt * bt; // 살짝 떨어지는 공
+      if (v > 120) { glow(c, bx, by, S * 0.12, pal.acc, 0.8 * fa); glow(c, bx, by, S * 0.04, '#FFFFFF', fa); for (i = 1; i < 6; i++) glow(c, bx - dir * S * 0.05 * i, by - S * 0.06 * i * (1 - bt), S * 0.03, pal.main, 0.4 * fa * (1 - i / 6)); }
+      if (bt >= 1) { k = clamp((v - 820) / 400, 0, 1); gRing(c, bx, by + S * 0.02, S * 0.4 * easeOut(k), S * 0.08 * easeOut(k), pal.hi, (1 - k) * fa, 2); }
+    } else if (key === 'counter_set') { // 날아든 강타 줄기가 육각 거울에 막혀 번개로 튕겨 나가요
+      if (layer === 0) { glow(c, cx, cy, S * 0.9, pal.acc, 0.25 * fa * smooth((v + 200) / 300)); return; }
+      var mx = cx + dir * S * 0.42, my = cy - S * 0.05, inK = clamp((v + 200) / 200, 0, 1);
+      var sx = mx + dir * w * 0.7 * (1 - inK), sy = my - h * 0.35 * (1 - inK); // 들어오는 공
+      if (v < 0) { taper(c, sx, sy, sx + dir * S * 0.6, sy - S * 0.3, S * 0.05, S * 0.01, pal.acc, 0.9 * fa); glow(c, sx, sy, S * 0.08, '#FFFFFF', fa); }
+      var hk = smooth((v + 40) / 120) * (1 - smooth((v - 600) / 300)) * fa; // 육각 거울
+      if (hk > 0.01) { c.globalAlpha = hk; c.strokeStyle = pal.hi; c.lineWidth = 2.4; hexPath2(c, mx, my, S * 0.22, S * 0.3); c.stroke(); c.globalAlpha = hk * 0.25; c.fillStyle = pal.main; hexPath2(c, mx, my, S * 0.22, S * 0.3); c.fill(); }
+      if (v > 0) { // 튕겨 나가는 번개
+        k = easeOut(clamp(v / 300, 0, 1)); var ex = mx + dir * w * 0.8 * k, ey = my - h * 0.1 * k, ba = fa * (1 - smooth((v - 500) / 300));
+        c.globalAlpha = ba; c.strokeStyle = pal.main; c.lineWidth = 3; c.beginPath(); bolt(c, mx, my, ex, ey, 11 + Math.floor(u / 60), S * 0.05, 8); c.stroke();
+        c.strokeStyle = '#FFFFFF'; c.lineWidth = 1.2; c.beginPath(); bolt(c, mx, my, ex, ey, 17 + Math.floor(u / 60), S * 0.03, 8); c.stroke();
+        glow(c, ex, ey, S * 0.2, pal.acc, ba); glow(c, mx, my, S * 0.35 * (1 - k * 0.5), '#FFFFFF', ba * 0.8);
+      }
+    } else if (key === 'riposte_dig') { // 아래에서 위로 그어 올리는 초승달 칼날 + 되돌아가는 줄기
+      if (layer === 0) { glow(c, cx, h * 0.98, S * 0.8, pal.acc, 0.3 * fa); return; }
+      k = easeOut(clamp((v + 80) / 260, 0, 1)); var r = S * 0.55, a0 = dir > 0 ? Math.PI * 0.75 : Math.PI * 0.25, sweep = -dir * Math.PI * 0.9 * k;
+      a = fa * (1 - smooth((v - 500) / 400));
+      c.globalAlpha = a; c.strokeStyle = pal.main; c.lineWidth = S * 0.05; c.beginPath(); c.arc(cx + dir * S * 0.1, cy, r, a0, a0 + sweep, dir > 0); c.stroke();
+      c.strokeStyle = '#FFFFFF'; c.lineWidth = S * 0.015; c.beginPath(); c.arc(cx + dir * S * 0.1, cy, r, a0, a0 + sweep, dir > 0); c.stroke();
+      if (v > 120) { var q = easeOut(clamp((v - 120) / 380, 0, 1)), qx = cx + dir * (S * 0.5 + w * 0.6 * q), qy = cy - S * 0.3 - h * 0.25 * q * (1 - q); taper(c, qx, qy, qx - dir * S * 0.7, qy + S * 0.1, S * 0.07, S * 0.01, pal.acc, a); glow(c, qx, qy, S * 0.12, '#FFFFFF', a); }
+    } else if (key === 'life_drain') { // 화면 가장자리에서 붉은 기운이 실루엣 가슴으로 빨려 들고, 심장 박동 고리
+      if (layer === 0) { var hb = Math.max(Math.exp(-((u % 520) / 520) * 9), 0); glow(c, cx, cy, S * (0.7 + 0.2 * hb), pal.main, (0.25 + 0.25 * hb) * fa); return; }
+      for (i = 0; i < 26; i++) {
+        var pk = ((u / 900 + rnd(i)) % 1), an = rnd(i + 3) * 6.283, rr = S * (1.4 - 1.3 * pk);
+        x = cx + Math.cos(an) * rr * 1.3; y = cy + Math.sin(an) * rr * 0.8;
+        glow(c, x, y, S * (0.03 + 0.02 * rnd(i + 5)), i % 3 ? pal.main : pal.acc, Math.sin(Math.PI * pk) * fa * 0.9);
+      }
+      for (i = 0; i < 2; i++) { k = clamp((v - i * 260) / 600, 0, 1); if (k > 0 && k < 1) gRing(c, cx, cy, S * (0.2 + 0.9 * easeOut(k)), S * (0.2 + 0.9 * easeOut(k)), pal.hi, (1 - k) * fa * 0.8, 2); }
+    }
+  };
+  function fxFeint(g) { // 환영 페이크: 공격수 양옆에 흐릿한 분신 둘(남은 횟수만큼 진하게) + 발밑 보라 안개
+    var c = g.c, s = g.s, t = g.t, x = g.x, feet = g.feet, f = g.f, i, pal = g.pal;
+    var left = f.shots ? Math.max(0, f.shots.n - f.shots.filter(function (q) { return q <= t; }).length) : 2, a = smooth(g.age / 250) * clamp(g.rem / 400, 0, 1);
+    for (i = -1; i <= 1; i += 2) {
+      var off = s * (0.7 + 0.15 * Math.sin(t / 180 + i)), gx = x + i * off, ga = a * (0.25 + 0.15 * left);
+      glow(c, gx, feet - s * 1.1, s * 0.9, pal.main, ga * 0.6); gRing(c, gx, feet - s * 1.5, s * 0.22, s * 0.28, pal.hi, ga, 1.2);
+      c.globalAlpha = ga * 0.6; c.strokeStyle = pal.hi; c.lineWidth = s * 0.08; c.beginPath(); c.moveTo(gx, feet - s * 1.2); c.lineTo(gx, feet - s * 0.4); c.stroke();
+    }
+    gRing(c, x, g.gy, s * 1.1, s * 0.22, pal.acc, a * 0.6, 1.5);
+  }
+  function fxCounter(g) { // 카운터 토스: 세터 앞에 번쩍이는 육각 거울 + 튕겨 나가는 번개 두 갈래
+    var c = g.c, s = g.s, age = g.age, x = g.x, cy = g.cy, dir = g.dir, pal = g.pal, k = clamp(age / 1400, 0, 1), a = 1 - smooth((age - 900) / 500);
+    var mx = x + dir * s * 0.8;
+    c.globalAlpha = a; c.strokeStyle = pal.hi; c.lineWidth = 2; hexPath2(c, mx, cy, s * 0.55 * (0.6 + 0.4 * easeOut(age / 200)), s * 0.8 * (0.6 + 0.4 * easeOut(age / 200))); c.stroke();
+    glow(c, mx, cy, s * 1.6, pal.main, 0.5 * a * (1 - k));
+    if (age > 120 && age < 700) { var q = easeOut((age - 120) / 580); c.globalAlpha = a; c.strokeStyle = pal.acc; c.lineWidth = 2; c.beginPath(); bolt(c, mx, cy, mx + dir * s * 5 * q, cy - s * 1.5 * q, 23 + Math.floor(g.t / 60), s * 0.2, 6); bolt(c, mx, cy, mx + dir * s * 4 * q, cy + s * 0.6 * q, 29 + Math.floor(g.t / 60), s * 0.2, 6); c.stroke(); }
+  }
+  function fxRiposte(g) { // 역습 디그: 리베로 발밑에 도는 칼날 고리 두 개 + 손끝 연두 빛
+    var c = g.c, s = g.s, t = g.t, x = g.x, feet = g.feet, pal = g.pal, a = g.a, i;
+    for (i = 0; i < 3; i++) { var an = t / 300 * (i % 2 ? -1 : 1) + i * 2.09; c.globalAlpha = 0.7 * a; c.strokeStyle = i % 2 ? pal.acc : pal.main; c.lineWidth = 2; c.beginPath(); c.ellipse(x, g.gy, s * (1.0 + 0.2 * i), s * (0.2 + 0.04 * i), 0, an, an + 1.6); c.stroke(); }
+    glow(c, x + g.dir * s * 0.4, feet - s * 0.9, s * 0.6, pal.main, 0.4 * a);
+  }
+  function fxDrain(g) { // 생명 착취: 몸을 감싼 진홍 안개 + 천천히 맥박 치는 고리
+    var c = g.c, s = g.s, t = g.t, x = g.x, feet = g.feet, pal = g.pal, a = g.a, i, hb = Math.exp(-((t % 700) / 700) * 8);
+    glow(c, x, feet - s * 1.1, s * (1.3 + 0.3 * hb), pal.main, (0.3 + 0.25 * hb) * a);
+    gRing(c, x, g.gy, s * (0.9 + 0.5 * hb), s * (0.18 + 0.1 * hb), pal.acc, a * 0.7, 1.5);
+    for (i = 0; i < 6; i++) { var ph = ((t / 900 + rnd(i)) % 1); glow(c, x + (rnd(i + 2) - 0.5) * s * 1.4, feet - s * (0.2 + 2 * ph), s * 0.1, i % 2 ? pal.main : pal.acc, Math.sin(Math.PI * ph) * a); }
+  }
+  function impTrail(g, col1, col2, wid, n) { // 공 꼬리(공통)
+    var st = g.st, f = g.f, flight = f.landT != null ? f.landT - f.t + 80 : 700, c = g.c, s = g.s;
+    if (!(g.age < flight && st.ball.vis)) return;
+    var tp = g.R.trailPts(st, n || 12, 16), m = tp.n;
+    if (m >= 2) { taper(c, tp.x[0], tp.y[0], tp.x[m - 1], tp.y[m - 1], s * wid, s * 0.05, col1, 0.6); taper(c, tp.x[0], tp.y[0], tp.x[m - 1], tp.y[m - 1], s * wid * 0.35, s * 0.02, col2, 0.95); }
+    if (m >= 1) glow(c, tp.x[0], tp.y[0], s * 0.8, col1, 0.7);
+  }
+  function impLand(g, col, big) {
+    var f = g.f; if (!(f.ground && f.landT != null && f.landX != null)) return;
+    var ld = g.t - f.landT; if (ld < 0 || ld >= 800) return;
+    var lx = g.R.X(f.landX), ly = g.R.ground, q = ld / 800, s = g.s;
+    glow(g.c, lx, ly, s * (1 + 2.4 * big * easeOut(ld / 500)), col, 0.75 * (1 - q)); gRing(g.c, lx, ly, s * (0.3 + 2.6 * big * easeOut(q)), s * (0.08 + 0.4 * big * easeOut(q)), '#FFFFFF', (1 - q) * 0.8, 2);
+  }
+  function impFeint(g) { // 환영 페이크: 강타처럼 번쩍(가짜) → 공이 셋으로 갈라졌다가 하나만 살짝 떨어져요
+    var c = g.c, s = g.s, age = g.age, pal = g.pal, i;
+    if (age < 300) { var k = age / 300; glow(c, g.bx, g.by, s * 2 * (1 - k), pal.main, 0.7 * (1 - k)); for (i = -1; i <= 1; i += 2) glow(c, g.bx + i * s * 1.2 * easeOut(k), g.by - s * 0.3 * k, s * 0.35, pal.hi, 0.7 * (1 - k)); }
+    impTrail(g, pal.main, pal.hi, 0.5, 10);
+    impLand(g, pal.acc, 0.6);
+  }
+  function impCounter(g) { // 카운터 속공: 금빛 번개 꼬리
+    var c = g.c, s = g.s, age = g.age, pal = g.pal;
+    if (age < 320) { var k = age / 320; glow(c, g.bx, g.by, s * 2.6 * (0.5 + 0.5 * easeOut(age / 120)), pal.main, 0.85 * (1 - k)); c.globalAlpha = 1 - k; c.strokeStyle = '#FFFFFF'; c.lineWidth = 1.5; c.beginPath(); for (var i = 0; i < 5; i++) bolt(c, g.bx, g.by, g.bx + Math.cos(i * 1.26) * s * 1.6 * easeOut(k), g.by + Math.sin(i * 1.26) * s * 1.6 * easeOut(k), 40 + i, s * 0.1, 4); c.stroke(); }
+    impTrail(g, pal.acc, pal.main, 1.0, 12);
+    impLand(g, pal.main, 1);
+  }
+  function impRiposte(g) { // 역습: 받은 자리에서 초승달 빛을 긋고 연두 줄기로 되돌아가요
+    var c = g.c, s = g.s, age = g.age, pal = g.pal;
+    if (age < 380) { var k = easeOut(age / 380); c.globalAlpha = 1 - age / 380; c.strokeStyle = pal.main; c.lineWidth = s * 0.18; c.beginPath(); c.arc(g.bx, g.by + s * 0.4, s * 1.1, g.dir > 0 ? Math.PI * 0.9 : Math.PI * 0.1, (g.dir > 0 ? Math.PI * 0.9 : Math.PI * 0.1) - g.dir * Math.PI * 0.9 * k, g.dir > 0); c.stroke(); glow(c, g.bx, g.by, s * 1.4, pal.acc, 0.7 * (1 - age / 380)); }
+    impTrail(g, pal.main, pal.hi, 0.7, 12);
+    impLand(g, pal.acc, 0.8);
+  }
+  function impDrain(g) { // 생명 착취 스파이크: 진홍 꼬리
+    var pal = g.pal;
+    if (g.age < 260) glow(g.c, g.bx, g.by, g.s * 2 * (1 - g.age / 260), pal.main, 0.8 * (1 - g.age / 260));
+    impTrail(g, pal.main, pal.hi, 0.8, 12);
+    impLand(g, pal.acc, 0.8);
+  }
+  function impDrainFlow(g) { // 맞은 선수에게서 붉은 구슬이 빠져나와 공격 팀 선수들에게 흘러가요 + '+회복' 숫자
+    var c = g.c, s = g.s, st = g.st, f = g.f, age = g.age, pal = SK_PAL.life_drain, V = st.players[f.p], i, j, R = g.R;
+    if (!V) return;
+    var vx = R.X(V.x), vy = R.ground - V.jump * s - s * 1.2, ids = Object.keys(st.players).filter(function (id) { return st.players[id].team === f.team; });
+    if (age < 250) glow(c, vx, vy, s * 1.5 * (1 - age / 250), pal.main, 0.8);
+    for (j = 0; j < ids.length; j++) {
+      var P = st.players[ids[j]], px = R.X(P.x), py = R.ground - P.jump * s - s * 1.2;
+      for (i = 0; i < 5; i++) {
+        var k = clamp((age - i * 70 - j * 40) / 650, 0, 1); if (k <= 0 || k >= 1) continue;
+        var e = easeOut(k), mx = vx + (px - vx) * e, my = vy + (py - vy) * e - Math.sin(Math.PI * e) * s * (1.5 + 0.3 * i);
+        glow(c, mx, my, s * 0.22, i % 2 ? pal.main : pal.acc, 0.9 * (1 - k * 0.3)); glow(c, mx, my, s * 0.07, '#FFFFFF', 0.9);
+      }
+      var hk = clamp((age - 600) / 400, 0, 1); if (hk > 0 && hk < 1) glow(c, px, py, s * (0.8 + 0.6 * hk), pal.main, 0.6 * (1 - hk));
+    }
+    if (age > 500 && f.heal) { var ta = 1 - clamp((age - 800) / 300, 0, 1); c.globalCompositeOperation = 'source-over'; c.globalAlpha = ta; tagText(c, R.X(st.players[f.by] ? st.players[f.by].x : V.x), R.ground - s * 4.2 - (age - 500) / 1000 * s, '+' + Math.round(f.heal) + ' HP', { fs: Math.max(9, Math.min(12, s * 0.3)), color: '#FF8FA2', weight: 800 }); c.globalCompositeOperation = 'lighter'; }
+  }
+
   // 패시브 표식(늘 은은하게): 도깨비 장난 = 머리 곁을 맴도는 작은 도깨비불, 도깨비 씨름 = 허리의 금빛 샅바, 메밀묵 한 사발 = 어깨에서 피어오르는 따뜻한 김
   var DOK_PASSIVE = { dok_prank: 1, dok_ssireum: 1, dok_muk: 1 };
   Renderer.prototype.drawDokPassives = function (st) {
@@ -3704,7 +3867,7 @@
     if (age < 800) { var k = easeOut(age / 520); gRing(c, g.x, g.gy, s * (0.3 + 1.4 * k), s * (0.3 + 1.4 * k) * 0.17, pal.hi, (1 - age / 800) * 0.9, 2.4); gRing(c, g.x, g.gy, s * (0.2 + 1.0 * k), s * (0.2 + 1.0 * k) * 0.17, pal.main, (1 - age / 800) * 0.7, 1.4); }
   }
   /* ===== (v24) 4스텝 필드 연출 강화: 공통 오라(마법진·도는 반짝임·빛기둥) + 오로라/타이달/코메트 지속 연출 + 스킬이 먹히는 순간의 임팩트 ===== */
-  var GLYPH_N = { dok_gamtu: 6, dok_ttukttak: 5, dok_onefoot: 4, dok_lure: 3, sky_spike: 5, zero_tempo: 12, absolute_guard: 6, aurora_set: 3, tidal_dig: 6, comet_spike: 5, cannon: 4, wall: 4, hunt_set: 8, iron_wall_dig: 6, hunt_exec: 8 };
+  var GLYPH_N = { phantom_feint: 3, counter_set: 6, riposte_dig: 5, life_drain: 7, dok_gamtu: 6, dok_ttukttak: 5, dok_onefoot: 4, dok_lure: 3, sky_spike: 5, zero_tempo: 12, absolute_guard: 6, aurora_set: 3, tidal_dig: 6, comet_spike: 5, cannon: 4, wall: 4, hunt_set: 8, iron_wall_dig: 6, hunt_exec: 8 };
   // 한 선수에게 두르는 오라: 바닥 마법진 + 도는 반짝임 4개 + 솟는 입자 + 발동 순간(age < 900) 빛기둥과 튀는 불꽃. fa = 0~1 세기
   function auraBurst(c, s, t, x, gy, cy, feet, pal, fa, n, age, dir) {
     var i;
@@ -3802,7 +3965,7 @@
       c.strokeStyle = pal.acc; c.lineWidth = 1.4; c.globalAlpha = (1 - k); c.beginPath(); for (i = 0; i < 12; i++) ray(c, hx, hy, i * 0.5236 + rnd(i) * 0.3, s * 0.3, s * (0.7 + 1.3 * easeOut(age / 400) * (0.5 + 0.5 * rnd(i + 3)))); c.stroke();
     }
   }
-  var FX_FN = { hunter: fxHunter, hunt_exec: fxHunter, sniper: fxSniper, poacher: fxPoacher, iron: fxIron, server: fxServe, jump_serve_ace: fxServe, quick_combo: fxQuick, cannon: fxCannon, wall: fxWall, iron_wall_dig: fxDome, hunt_set: fxHuntSet, aurora_set: fxAurora, tidal_dig: fxTidal, comet_spike: fxComet, dok_gamtu: fxDokGamtu, dok_ttukttak: fxDokTtuk, dok_onefoot: fxDokOnefoot, dok_lure: fxDokLure };
+  var FX_FN = { phantom_feint: fxFeint, counter_set: fxCounter, riposte_dig: fxRiposte, life_drain: fxDrain, hunter: fxHunter, hunt_exec: fxHunter, sniper: fxSniper, poacher: fxPoacher, iron: fxIron, server: fxServe, jump_serve_ace: fxServe, quick_combo: fxQuick, cannon: fxCannon, wall: fxWall, iron_wall_dig: fxDome, hunt_set: fxHuntSet, aurora_set: fxAurora, tidal_dig: fxTidal, comet_spike: fxComet, dok_gamtu: fxDokGamtu, dok_ttukttak: fxDokTtuk, dok_onefoot: fxDokOnefoot, dok_lure: fxDokLure };
   Renderer.prototype.drawInfield = function (st, fx) {
     var f = fx.f, p = st.players[f.p], fn = FX_FN[f.key]; if (!p || !fn) return;
     var g = this._fg || (this._fg = {}), s = this.s, c = this.ctx, age = fx.age;
@@ -3925,7 +4088,7 @@
     for (i = 0; i < 20; i++) { var an = -Math.PI * (0.05 + 0.9 * rnd(i + 3)), sp = s * (2 + 5 * rnd(i + 9)), qx = g.bx + Math.cos(an) * sp * tt, qy = g.by + Math.sin(an) * sp * tt + s * 9 * tt * tt, vx = Math.cos(an) * sp, vy = Math.sin(an) * sp + s * 18 * tt; taper(c, qx, qy, qx - vx * 0.03, qy - vy * 0.03, 2.8, 0.4, i % 3 ? pal.acc : '#FFFFFF', (1 - k)); }
     for (i = 0; i < 2; i++) { var rk = easeOut((age - i * 100) / 560); if (rk > 0 && rk < 1) gRing(c, x, gy, s * (0.3 + 1.6 * rk), s * (0.3 + 1.6 * rk) * 0.16, i ? pal.acc : pal.hi, (1 - rk) * 0.9, 3 - i); }
   }
-  var IMP_FN = { comet_spike: impComet, cannon: impCannon, hunt_set: impHuntSet, aurora_set: impAurora, tidal_dig: impTidal, wall: impWall, iron_wall_dig: impIron, dok_onefoot: impDokOnefoot, dok_lure: impDokLure };
+  var IMP_FN = { phantom_feint: impFeint, counter_set: impCounter, riposte_dig: impRiposte, life_drain: impDrain, drain_flow: impDrainFlow, comet_spike: impComet, cannon: impCannon, hunt_set: impHuntSet, aurora_set: impAurora, tidal_dig: impTidal, wall: impWall, iron_wall_dig: impIron, dok_onefoot: impDokOnefoot, dok_lure: impDokLure };
   Renderer.prototype.drawSkillImpact = function (st, im) {
     var f = im.i, fn = IMP_FN[f.key]; if (!fn) return;
     var g = this._ig || (this._ig = {}), s = this.s, c = this.ctx, p = st.players[f.p], b = this.replay.ballAt(f.t + 2);

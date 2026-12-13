@@ -7,7 +7,7 @@
 // 공은 중력만 받는 포물선으로 움직이고, 공의 속도는 { vx, vy } 2차원 벡터로 다룹니다.
 
 module.exports = {
-  version: 25,// 25: 도깨비 리그 — 5스텝 특성 도깨비 수호신(도깨비불·도깨비 방망이), 도깨비 테마 특성 7종(exclusive), S+ 등급 / 24: 전 특성 단독 승률 재조정(헌터에 상대 리시브 감점·리시브 무시 추가; 클러치·지구력·순발력·퀵 콤비 EX·점프 서브 EX·정밀 토스 EX·절대 방어·오로라 토스·제로 템포·스나이퍼·1~2스텝 일부 상향, 점프 서브·디그 장인 소폭 하향. docs/v15-balance.md v24) / 23: 한계 돌파(추가 특성) / 22: 3스텝 강한 특성 5종을 4스텝으로 승격(캐논 EX·철벽 블록·헌터 토스·철벽 디그·헌터 EX, 수치 재조정)하고, 비슷한 특성은 같은 이름 줄기+접미사(헌터/헌터 EX 등)로 계열(family) 표기 / 21: 세터의 세 번째 터치 넘기기(free_return)는 공격력과 무관하게 안전한 깊이로 넘겨 범실(주로 아웃)을 줄임 / 20: 3스텝 특성 개편(캐논·철벽·서브 마스터·강철 체력·스나이퍼가 액티브로, 새 액티브 6종·패시브 6종 추가) / 19: 새 4스텝 특성 3종(오로라 토스·타이달 디그·코메트 스파이크, 지속형 액티브) / 17: 스파이크 데미지는 구속이 결정(공격력 항 축소·구속 지수 2.0), 공격력별 구속 편차 확대, 네트 2.9m·타점 상향 / 16: 능력치 차이 증폭(amp, pivot 100) / 3: 스파이크 구속 데미지, 리베로 회복 3배, 관통 후 회복(6단계) / 4: 공격력 전반 상향(경기 템포), 스파이크 구속 배율 데미지 / 5: 코트 18m→24m 확장 / 6: 세터 페인트, 기세, 팀 전술, MVP, 역전의 흐름 / 7: 서브 3종, 속공, 높은 토스·타점 / 8: 블로킹, 작전 타임, 선수 특성 / 9: 슬라이딩 리시브 상향, 더 높은 토스·타점 / 10: 관통력 너프(약한 공은 버팀, 극적인 세이브), 서브 구속 / 11: 윙스파이커 성격, 4터치 방지 / 12: 스파이크 서브 확률 소폭 하향·성능 강화 / 13: 특성 전체 버프, 새 특성 6종 / 14: 스나이퍼 리워크(체력 최저 선수 리시브 무시) / 15: 선수 등급·특성 스텝 개편(스텝 1·2 능력치 특성, 3·4스텝 액티브: 헌터·스카이 스파이크·제로 템포·절대 방어, 패시브 최후의 저항)
+  version: 26,// 26: 개성 특성 — 4스텝 환영 페이크·카운터 토스·역습 디그·생명 착취, 3스텝 패시브 템포 체인저·승부사 토스·도발·랠리 러너·무회전 서브·광전사 / 25: 도깨비 리그 — 5스텝 특성 도깨비 수호신(도깨비불·도깨비 방망이), 도깨비 테마 특성 7종(exclusive), S+ 등급 / 24: 전 특성 단독 승률 재조정(헌터에 상대 리시브 감점·리시브 무시 추가; 클러치·지구력·순발력·퀵 콤비 EX·점프 서브 EX·정밀 토스 EX·절대 방어·오로라 토스·제로 템포·스나이퍼·1~2스텝 일부 상향, 점프 서브·디그 장인 소폭 하향. docs/v15-balance.md v24) / 23: 한계 돌파(추가 특성) / 22: 3스텝 강한 특성 5종을 4스텝으로 승격(캐논 EX·철벽 블록·헌터 토스·철벽 디그·헌터 EX, 수치 재조정)하고, 비슷한 특성은 같은 이름 줄기+접미사(헌터/헌터 EX 등)로 계열(family) 표기 / 21: 세터의 세 번째 터치 넘기기(free_return)는 공격력과 무관하게 안전한 깊이로 넘겨 범실(주로 아웃)을 줄임 / 20: 3스텝 특성 개편(캐논·철벽·서브 마스터·강철 체력·스나이퍼가 액티브로, 새 액티브 6종·패시브 6종 추가) / 19: 새 4스텝 특성 3종(오로라 토스·타이달 디그·코메트 스파이크, 지속형 액티브) / 17: 스파이크 데미지는 구속이 결정(공격력 항 축소·구속 지수 2.0), 공격력별 구속 편차 확대, 네트 2.9m·타점 상향 / 16: 능력치 차이 증폭(amp, pivot 100) / 3: 스파이크 구속 데미지, 리베로 회복 3배, 관통 후 회복(6단계) / 4: 공격력 전반 상향(경기 템포), 스파이크 구속 배율 데미지 / 5: 코트 18m→24m 확장 / 6: 세터 페인트, 기세, 팀 전술, MVP, 역전의 흐름 / 7: 서브 3종, 속공, 높은 토스·타점 / 8: 블로킹, 작전 타임, 선수 특성 / 9: 슬라이딩 리시브 상향, 더 높은 토스·타점 / 10: 관통력 너프(약한 공은 버팀, 극적인 세이브), 서브 구속 / 11: 윙스파이커 성격, 4터치 방지 / 12: 스파이크 서브 확률 소폭 하향·성능 강화 / 13: 특성 전체 버프, 새 특성 6종 / 14: 스나이퍼 리워크(체력 최저 선수 리시브 무시) / 15: 선수 등급·특성 스텝 개편(스텝 1·2 능력치 특성, 3·4스텝 액티브: 헌터·스카이 스파이크·제로 템포·절대 방어, 패시브 최후의 저항)
 
   // 코트 확장 패치(v5): 18m(네트 9m) → 24m(네트 12m). 수비 범위가 넓어져 더 많이 뛰고 슬라이딩도 잦아요.
   // 깊은 곳을 노릴 수 있어 공도 빨라지므로 이동 속도·리시브 구속 기준·스파이크 기준 구속을 함께 올려 템포·승률을 예전과 비슷하게 맞췄어요.
@@ -45,7 +45,7 @@ module.exports = {
   damage: {
     base: 14,
     perAttack: 0.2,
-    types: { serve_normal: 0.8, serve_strong: 1.0, serve_spike: 1.3, serve_float: 0.8, serve_stand: 0.6, spike_normal: 1.0, spike_strong: 1.2, spike_quick: 1.05, free: 0.5, free_return: 0.5, dump: 0.5 },
+    types: { serve_normal: 0.8, serve_strong: 1.0, serve_spike: 1.3, serve_float: 0.8, serve_stand: 0.6, spike_normal: 1.0, spike_strong: 1.2, spike_quick: 1.05, free: 0.5, free_return: 0.5, dump: 0.5, feint: 0.4, riposte: 0.8 },
     // 윙스파이커 스파이크만: 실제 발사 구속 v(m/s, 발사 순간 속도 벡터의 크기)가 빠를수록 데미지를 더합니다.
     // 구속 배율 방식: D = D_base × clamp((v / vRef)^power, minMul, maxMul), 최종 데미지는 maxDamage를 넘지 않음.
     // vRef 16m/s(약 58km/h, 실측 평균 구속)에서 배율 1.0. 느리면 최소 0.4배, 빠르면 최대 2.2배(약 95km/h 이상).
@@ -79,6 +79,8 @@ module.exports = {
     // v21: 세터가 세 번째 터치로 넘기는 공. 공격력과 무관(perAttack 0)하고, 안전한 깊이로 낮은 낙하 오차로 넘겨요(예전엔 free를 그대로 써서 약 53%가 아웃).
     free_return: { minSpeed: 3, base: 7, perAttack: 0, clearance: 0.3, sigmaC: 0.2, sigmaX: 0.7, depth: [3, 9], height: 3.8, minFlightMs: 320 },
     dump: { minFlightMs: 320, minSpeed: 3, base: 6, perAttack: 0.01, clearance: 0.3, sigmaC: 0.12, sigmaX: 0.35 }, // 세터 페인트: 느리고 짧게 네트 바로 너머로
+    feint: { minFlightMs: 450, minSpeed: 3, base: 7, perAttack: 0.01, clearance: 1.0, sigmaC: 0.08, sigmaX: 0.35, depth: [1.5, 3.5] }, // v26 환영 페이크: 강타 자세에서 네트 앞 빈자리로 살짝
+    riposte: { minSpeed: 6, base: 14, perAttack: 0, clearance: 0.5, sigmaC: 0.2, sigmaX: 0.6, depth: [3, 10] }, // v26 역습 디그: 리베로가 받은 자리에서 그대로 되받아쳐요
     // 서브 3종(v7). serve_normal/serve_strong은 예전 경기·테스트용으로 남겨 둔 값이에요.
     //   스파이크 서브: 뛰어올라 세게 때림(빠르고 아프지만 범실이 많음)
     //   플로터 서브: 회전 없이 흔들리며 날아감(구속은 보통, 리시브 정확도를 크게 떨어뜨림)
@@ -278,6 +280,20 @@ module.exports = {
     aurora_set: { step: 4, kind: 'active', family: 'toss', addedIn: 19, label: '오로라 토스', desc: '12초 동안 모든 토스가 빠르고 정확하게 올라가고, 속공·페인트가 크게 늘며 상대 리시브 성공 -34% (쿨타임 43초)', pos: ['S'], firstMs: 15000, cdMs: 43000, durationMs: 12000, auroraSigmaMul: 0.4, auroraQuickMul: 2.5, auroraDumpMul: 3, auroraOppPenalty: 0.34 },
     tidal_dig: { step: 4, kind: 'active', family: 'tide', addedIn: 19, label: '타이달 디그', desc: '8초 동안 스파이크·서브가 날아오면 반응이 2배 빨라지고 리시브가 절대 실패하지 않으며 완벽한 리시브가 크게 늘어요 (쿨타임 50초)', pos: ['L'], firstMs: 15000, cdMs: 50000, durationMs: 8000, digReactMul: 0.5, digPerfectBonus: 0.3, digSlideBonus: 0.4, digReachMul: 1.4 },
     comet_spike: { step: 4, kind: 'active', family: 'spike', addedIn: 19, label: '코메트 스파이크', desc: '10초 동안 스파이크가 전부 강타가 되고 구속 ×1.25, 데미지 ×1.9, 상대 리시브 성공 -15%, 블로킹이 어려워져요 (쿨타임 45초)', pos: ['WS'], firstMs: 20000, cdMs: 45000, durationMs: 10000, cometSpeedMul: 1.25, cometDmgMul: 1.9, cometBlockMul: 0.5, cometOppPenalty: 0.15 },
+
+    // ── v26 개성 특성(12/13 Song 요청): 능력치보다 "플레이 방식"을 바꾸는 특성. addedIn 26(기존 선수 해시 대체 제외) ──
+    // 3스텝 패시브 6종(포지션당 2)
+    tempo_changer: { step: 3, kind: 'passive', family: 'tempo', addedIn: 26, label: '템포 체인저', desc: '속공 다음엔 높은 토스, 높은 토스 다음엔 속공이 잘 나와요(속공 확률 ×2.5 / ×0.5). 템포가 바뀐 공격은 상대 리시브 성공 -14%', pos: ['S'], tempoAfterHigh: 2.5, tempoAfterQuick: 0.5, tempoShiftOpp: 0.14 },
+    gambler: { step: 3, kind: 'passive', family: 'gamble', addedIn: 26, label: '승부사 토스', desc: '완벽한 토스면 우리 팀 스파이크 구속 ×1.3·데미지 ×1.6, 불안정한 토스면 데미지 ×0.9. 한 방에 거는 도박형 세터', pos: ['S'], gambleWin: 1.6, gambleSpeed: 1.3, gambleLose: 0.9 },
+    taunt: { step: 3, kind: 'passive', family: 'taunt', addedIn: 26, label: '도발', desc: '상대 스파이크의 60%가 이 리베로를 노려요. 대신 받는 데미지 -40%, 리시브 성공 +7%, 반응 -10%. 동료를 지키는 탱커', pos: ['L'], tauntChance: 0.6, damageTakenMul: 0.6, receiveAll: 0.07, reactMul: 0.9 },
+    rally_runner: { step: 3, kind: 'passive', family: 'rally', addedIn: 26, label: '랠리 러너', desc: '랠리 중 리시브에 성공할 때마다 반응 시간 -18%, 리시브 성공 +8%가 쌓여요(최대 5번). 점수가 나면 초기화', pos: ['L'], chainMax: 5, chainReact: 0.18, chainRecv: 0.08 },
+    knuckle: { step: 3, kind: 'passive', family: 'knuckle', addedIn: 26, label: '무회전 서브', desc: '서브는 언제나 흔들리는 무회전 서브(점프 서브 발동 때 제외). 상대 반응이 0.15초 늦고 흔들림 감점 ×2.5', pos: ['WS'], floatOnly: true, floatMul: 2.5, floatReactAdd: 150 },
+    berserker: { step: 3, kind: 'passive', family: 'berserk', addedIn: 26, label: '광전사', desc: '스파이크를 때릴 때마다 자기 체력 6%를 태워요. 체력이 낮을수록 스파이크가 강해져요(체력 85% 이하에서 최대: 구속 ×1.35, 데미지 ×1.8, 강타 확률 +70%p). 받는 데미지 +10%', pos: ['WS'], berserkFull: 0.85, berserkSpeed: 1.35, berserkDmg: 1.8, berserkStrong: 0.7, berserkCost: 0.06, damageTakenMul: 1.1 },
+    // 4스텝 액티브 4종
+    phantom_feint: { step: 4, kind: 'active', family: 'feint', addedIn: 26, label: '환영 페이크', desc: '발동하면 다음 공격 2번은 강타 자세로 뛰어올라 상대를 뒤로 물린 뒤 네트 앞 빈자리에 살짝 떨어뜨려요(블로킹 불가, 상대 반응 0.32초 늦음, 리시브 성공 -25%) (쿨타임 27초)', pos: ['WS'], firstMs: 10000, cdMs: 27000, charges: 2, fx: { feint: true, block: 0, opp: 0.25, reactAdd: 320 } },
+    counter_set: { step: 4, kind: 'active', family: 'counter', addedIn: 26, label: '카운터 토스', desc: '상대의 강타·스킬 공격을 우리 팀이 받아 낸 순간 발동해 번개 속공으로 되받아쳐요. 받아 낸 공 데미지의 1.5배를 그대로 싣고 블로킹 불가, 상대 리시브 성공 -25% (쿨타임 24초)', pos: ['S'], firstMs: 10000, cdMs: 24000, counterMul: 1.5, counterOpp: 0.25, counterSpeed: 1.15 },
+    riposte_dig: { step: 4, kind: 'active', family: 'riposte', addedIn: 26, label: '역습 디그', desc: '스파이크를 받는 순간 발동해 10초 동안, 받아 낸 스파이크를 토스 없이 그대로 상대 빈자리로 되받아쳐요(받은 공 데미지의 1.3배, 상대 반응 0.6초 늦음, 리시브 성공 -50%) (쿨타임 34초)', pos: ['L'], firstMs: 12000, cdMs: 34000, durationMs: 10000, recvWin: true, ripMul: 1.3, ripOpp: 0.5, ripReactAdd: 600 },
+    life_drain: { step: 4, kind: 'active', family: 'drain', addedIn: 26, label: '생명 착취', desc: '12초 동안 스파이크가 전부 강타(구속 ×1.3·데미지 ×1.5, 상대 리시브 성공 -10%), 상대에게 준 데미지의 80%만큼 우리 팀 전원의 체력을 회복하고, 맞은 상대는 3초 동안 체력 회복이 멈춰요 (쿨타임 32초)', pos: ['WS'], firstMs: 12000, cdMs: 32000, durationMs: 12000, fx: { strong: true, dmg: 1.5, speed: 1.3, opp: 0.1, drain: 0.8, drainLockMs: 3000 } },
 
     // ── v25 도깨비 리그(12/13 Song 요청): 도깨비 테마 특성. exclusive: 'dokkaebi' = 상점·한계 돌파 뽑기에는 나오지 않고 도깨비 리그 팀만 써요.
     //    새 엔진 코드 없이 기존 효과 필드(패시브 값, fx·setWin·recvWin 액티브)로 만들었어요.

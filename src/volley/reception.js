@@ -23,8 +23,15 @@ function agilityF(ctx, p) {
 // 반응 시간(ms): 역할 기본값 × 민첩성 배율(민첩성 100이면 1배)
 function reactionOf(ctx, p, t) {
   const tdig = skills.active(ctx, p, 'tidal_dig', t); // 특성: 타이달 디그(구간 중)
-  const base = ctx.cfg.roles[p.pos].reactionMs * (traitOf(ctx, p, 'reactMul') || 1) * (tdig ? tdig.digReactMul : 1) *(skills.buff(ctx, p, 'buffReactMul', t) || 1), f = agilityF(ctx, p), A = ctx.cfg.agility; // 특성: 순발력, 최후의 저항(버프 중)
+  const base = ctx.cfg.roles[p.pos].reactionMs * (traitOf(ctx, p, 'reactMul') || 1) * (tdig ? tdig.digReactMul : 1) *(skills.buff(ctx, p, 'buffReactMul', t) || 1) * chainMul(ctx, p, 'chainReact', -1), f = agilityF(ctx, p), A = ctx.cfg.agility; // 특성: 순발력, 최후의 저항(버프 중)
   return f == null || !A ? base : base * lerp(A.reactMul[0], A.reactMul[1], f);
+}
+// v26 특성: 랠리 러너 - 이번 랠리에서 리시브에 성공한 횟수(p.chain, 최대 chainMax)만큼 쌓인 효과. sign -1이면 1-값(반응 배율), +1이면 값(가산).
+function chainMul(ctx, p, key, sign) {
+  const v = p && p.chain ? traitOf(ctx, p, key) : null;
+  if (!v) return sign < 0 ? 1 : 0;
+  const n = Math.min(p.chain, traitOf(ctx, p, 'chainMax') || 5);
+  return sign < 0 ? Math.max(0.3, 1 - v * n) : v * n;
 }
 // 빠른 공 감점 배율: 민첩할수록 빠른 스파이크에도 덜 흔들립니다(민첩성 100이면 1배).
 function speedPenaltyMul(ctx, p) {
@@ -33,11 +40,11 @@ function speedPenaltyMul(ctx, p) {
 }
 
 // 공이 바닥에 닿기 전에 닿을 수 있는 선수 중 가장 먼저 가는 선수(리베로는 우선권)
-function chooseReceiver(ctx, defTeam, contactX, fromMs, contactMs) {
+function chooseReceiver(ctx, defTeam, contactX, fromMs, contactMs, extraReactMs = 0) {
   let best = null;
   for (const p of findAll(ctx, defTeam, 'canReceive')) {
     const role = ctx.cfg.roles[p.pos];
-    const plan = planMove(p, contactX, fromMs, reactionOf(ctx, p, fromMs));
+    const plan = planMove(p, contactX, fromMs, reactionOf(ctx, p, fromMs) + extraReactMs); // v26: 환영 페이크·역습 디그·무회전 서브는 반응이 늦어요
     if (plan.arriveMs > contactMs) continue; // 도달 불가
     const score = plan.arriveMs - role.receive.priorityMs;
     if (!best || score < best.score) best = { p, plan, score };
@@ -75,6 +82,8 @@ function probabilities(ctx, p, margin, speedNorm, fatigue, opts = {}) {
   const sm = speedPenaltyMul(ctx, p);
   const S = opts.slide ? ctx.cfg.slide : null;
   const FP = { success: 0, perfect: 0 }; // 플로터 서브(흔들리는 공)·속공(자리 잡기 전) 감점
+  const fm = opts.floatMul || 1; // v26 무회전 서브: 흔들림 감점 배율
+  if (opts.float && R.floatPenalty && fm !== 1) { FP.success += R.floatPenalty.success * (fm - 1); FP.perfect += R.floatPenalty.perfect * (fm - 1); }
   for (const pen of [opts.float && R.floatPenalty, opts.quick && R.quickPenalty, opts.spikeServe && R.spikeServePenalty]) if (pen) { FP.success += pen.success; FP.perfect += pen.perfect; }
   // 특성: 클러치(세트 막판 리시브 성공 보너스), 디그 장인(완벽한 리시브 보너스)는 감점을 빼는 식으로 더해요.
   if (isClutch(ctx, p)) FP.success -= traitOf(ctx, p, 'receiveBonus') || 0;
@@ -82,6 +91,7 @@ function probabilities(ctx, p, margin, speedNorm, fatigue, opts = {}) {
   const tdig = skills.active(ctx, p, 'tidal_dig', opts.t); // 특성: 타이달 디그(구간 중 완벽한 리시브 보너스)
   if (tdig) FP.perfect -= tdig.digPerfectBonus;
   FP.success -= traitOf(ctx, p, 'receiveAll') || 0; // 특성: 안정감
+  FP.success -= chainMul(ctx, p, 'chainRecv', 1); // v26 특성: 랠리 러너
   FP.success -= skills.buff(ctx, p, 'buffReceiveBonus', opts.t) || 0; // 특성: 최후의 저항(버프 중)
   FP.perfect -= skills.buff(ctx, p, 'buffPerfectBonus', opts.t) || 0; // v20 특성: 철벽 디그(구간 중)
   FP.success -= (skills.buff(ctx, p, 'poachSucc', opts.t) || 0) * fatigue; // v20 특성: 밀렵꾼(구간 중 체력이 낮을수록 안정적)
@@ -104,7 +114,8 @@ function attackPenalty(ctx, shot) {
   const v20 = (sw ? (sw.wOppPenalty || 0) + (shot.quick ? sw.wQuickOpp || 0 : 0) : 0) + (trailing ? traitOf(ctx, setter, 'trailOppPenalty') || 0 : 0) + (shot.quick ? traitOf(ctx, shot.by, 'quickOppPenalty') || 0 : 0);
   // 액티브 스킬(스카이 스파이크·제로 템포)은 이번 공만 상대 리시브 성공 확률을 깎아요(shot.oppReceivePenalty).
   const au = skills.active(ctx, setter, 'aurora_set', shot.tMs); // 특성: 오로라 토스(구간 중 우리 팀 스파이크)
-  return v20 + (au ? au.auroraOppPenalty : 0) +(traitOf(ctx, setter, 'teamOppReceivePenalty') || 0) +(shot.quick ? traitOf(ctx, setter, 'quickOppPenalty') || 0 : 0) + (shot.oppReceivePenalty || 0);
+  const tempo = shot.tempoShift ? traitOf(ctx, setter, 'tempoShiftOpp') || 0 : 0; // v26 특성: 템포 체인저
+  return tempo + v20 + (au ? au.auroraOppPenalty : 0) +(traitOf(ctx, setter, 'teamOppReceivePenalty') || 0) +(shot.quick ? traitOf(ctx, setter, 'quickOppPenalty') || 0 : 0) + (shot.oppReceivePenalty || 0);
 }
 
 // 슬라이딩(리베로 전용, 가끔): 걸어서는 닿지 못하는 공을 몸을 던져 낮은 높이(slide.height)에서 받을 수 있는지.
@@ -174,6 +185,17 @@ function slideSave(ctx, defTeam, seg, failedRec) {
   return Object.assign({ status: 'ok', quality, prob, pen: { applied: false }, pass: { seg: ps.seg, quality, penetration: 0 } }, base);
 }
 
+// v26 4스텝 생명 착취: 스파이크가 준 데미지의 drain배만큼 공격 팀 전원 체력 회복, 맞은 상대(상시 회복 역할)는 drainLockMs 동안 회복 중단.
+function drainHeal(ctx, shot, victim, dmg, tMs) {
+  const heal = dmg * shot.drain;
+  for (const q of ctx.teams[shot.team].list) { stamina.sync(ctx, q, tMs); q.hp = Math.min(q.hpMax, q.hp + heal); }
+  if (shot.drainLockMs && ctx.cfg.roles[victim.pos].regen && victim.regen) {
+    victim.regen.lockUntilMs = Math.max(victim.regen.lockUntilMs || 0, tMs + shot.drainLockMs);
+  }
+  ctx.emit({ type: 'effect', t: tMs, kind: 'drain', p: victim.id, by: shot.by ? shot.by.id : null, heal: r1(heal) });
+  ctx.emit({ type: 'hp_all', t: tMs, hp: stamina.hpSnapshot(ctx), cause: 'drain' });
+}
+
 function resolve(ctx, defTeam, shot) {
   const cfg = ctx.cfg;
   const g = cfg.gravity;
@@ -213,7 +235,7 @@ function resolve(ctx, defTeam, shot) {
   }
 
   // 1) 리시브할 선수 선정과 이동. 아무도 닿지 못하면 리베로가 가끔 슬라이딩으로 몸을 던집니다.
-  let pick = guard ? { p: guard.p, plan: guard.plan, score: 0 } : chooseReceiver(ctx, defTeam, contactX, seg.t0, contactMs);
+  let pick = guard ? { p: guard.p, plan: guard.plan, score: 0 } : chooseReceiver(ctx, defTeam, contactX, seg.t0, contactMs, shot.reactAdd || 0);
   let slide = null;
   if (!pick) {
     slide = shot.kind === 'spike' ? trySlide(ctx, defTeam, seg, seg.t0, null) : null; // 슬라이딩은 스파이크에만
@@ -248,11 +270,13 @@ function resolve(ctx, defTeam, shot) {
     dmg: r1(hit.dmg), hp: r1(hit.hpAfter), hpMax: r1(p.hpMax), speed: r1(speed),
   };
   if (slide) touchEv.slide = true;
+  if (shot.taunt && shot.taunt === p.id) touchEv.taunt = true; // v26 도발에 걸려든 공을 받았어요
   if (guard) touchEv.skill = 'absolute_guard';
   ctx.emit(touchEv);
   if (guard) ctx.log(contactMs, `${whoGa(ctx, p)} 몸을 던져 ${who(ctx, shot.by)}의 공을 데미지 없이 완벽하게 받아 냈습니다!`, 'trait');
   else ctx.log(contactMs, slide ? `${whoGa(ctx, p)} 슬라이딩으로 몸을 던져 공을 받았습니다!` : `${whoGa(ctx, p)} 공을 리시브했습니다.`, 'receive');
   if (hit.justDepleted) ctx.log(contactMs, `${who(ctx, p)}의 체력이 고갈되었습니다.`, 'stamina');
+  if (shot.drain && hit.dmg > 0) drainHeal(ctx, shot, p, hit.dmg, contactMs);
 
   const base = { p, contactMs, contactX, contactY: recvH, incoming, speed, hit, margin, slide: !!slide };
 
@@ -297,7 +321,7 @@ function resolve(ctx, defTeam, shot) {
   }
 
   // 5) 리시브 성공 판정
-  const prob = probabilities(ctx, p, margin, speedNorm, fatigue, { slide: !!slide, float: !!shot.float, quick: !!shot.quick, spikeServe: shot.typeKey === 'serve_spike', atkPenalty: attackPenalty(ctx, shot), t: contactMs });
+  const prob = probabilities(ctx, p, margin, speedNorm, fatigue, { slide: !!slide, float: !!shot.float, quick: !!shot.quick, spikeServe: shot.typeKey === 'serve_spike', floatMul: shot.floatMul, atkPenalty: attackPenalty(ctx, shot), t: contactMs });
   if (guard) { prob.success = 1; prob.perfect = 1; } // 절대 방어는 판정 없이 성공·완벽
   else if (skills.active(ctx, p, 'tidal_dig', contactMs) && (shot.kind === 'spike' || shot.kind === 'serve')) { prob.success = 1; touchEv.skill = 'tidal_dig'; } // 타이달 디그: 리시브 실패 없음
   else if (!ctx.rng.chance(prob.success)) { touchEv.grade = 'bad'; return Object.assign({ status: 'failed', prob }, base); }
@@ -327,6 +351,7 @@ function resolve(ctx, defTeam, shot) {
   const passErr = ctx.rng.normal(0, sigma); // 세터 목표 지점에서 벗어난 거리(m)
   const vec = { vx: pen.vec.vx + passErr / refS, vy: pen.vec.vy };
   touchEv.grade = receiveGrade(cfg, quality, pen.applied, passErr);
+  if (traitOf(ctx, p, 'chainReact')) { p.chain = (p.chain || 0) + 1; if (p.chain <= (traitOf(ctx, p, 'chainMax') || 5)) touchEv.chain = p.chain; } // v26 랠리 러너
   const passSeg = { t0: Math.round(contactMs), x0: contactX, y0: recvH, vx: vec.vx, vy: vec.vy };
 
   return Object.assign({ status: 'ok', quality, prob, pen, pass: { seg: passSeg, quality, penetration: pen.applied ? pen.stage : 0 }, guard: !!guard }, base);

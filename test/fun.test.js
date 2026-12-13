@@ -364,9 +364,9 @@ test('팀 종합 능력치: 선수는 방어·스피드·공격(리베로는 민
 
 test('특성 v13·v15: 모든 특성에 포지션·스텝·종류가 있고, 3스텝 24종·4스텝 11종(v22: 3스텝 5종 승격), 새 특성이 경기에 영향을 준다', () => {
   const T = Object.fromEntries(Object.entries(volley.balance.traits).filter(([, t]) => !t.exclusive)); // v25: 도깨비 리그 전용(exclusive)은 따로 검사(dokkaebi.test.js)
-  assert.equal(Object.keys(T).length, 45); // v20: 3스텝 새 12종 추가
-  assert.equal(Object.values(T).filter((t) => t.step === 3).length, 24);
-  assert.equal(Object.values(T).filter((t) => t.step === 4).length, 11)
+  assert.equal(Object.keys(T).length, 55); // v20: 3스텝 새 12종 추가, v26: 3스텝 6종·4스텝 4종 추가
+  assert.equal(Object.values(T).filter((t) => t.step === 3).length, 30);
+  assert.equal(Object.values(T).filter((t) => t.step === 4).length, 15)
   for (const pos of ['S', 'L', 'WS']) assert.ok(Object.values(T).filter((t) => t.step === 4 && t.pos.includes(pos)).length >= 3, `${pos} 4스텝 3종 이상`);
   // v22: 계열(family) — 모든 특성이 계열 id를 갖고, 이름은 8자 이하
   for (const k of Object.keys(T)) { assert.ok(/^[a-z_]+$/.test(T[k].family || ''), `${k} family`); assert.ok([...T[k].label].length <= 8, `${k} 이름 길이`); }

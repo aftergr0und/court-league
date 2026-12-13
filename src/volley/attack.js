@@ -53,7 +53,7 @@ function chooseTarget(ctx, team, from, L, speedStat, depthRange, aimAt) {
  * 낙하지점 오차(sigmaX)가 커서 네트에 걸리거나 밖으로 나가는 실수가 생깁니다.
  */
 // opts.skill(v15 액티브): { key, speedMul, dmgMul, aimAt, blockMul, oppReceivePenalty, by } - 이번 공에만 적용되는 스킬 효과
-function launch(ctx, { by, from, tMs, typeKey, kind, sigmaMul = 1, depthRange = null, skill = null }) {
+function launch(ctx, { by, from, tMs, typeKey, kind, sigmaMul = 1, depthRange = null, skill = null, extraSpeed = 1 }) {
   const cfg = ctx.cfg;
   let L = cfg.launch[typeKey];
   // 특성: 서브 마스터는 스파이크 서브를 네트에 더 낮게 붙여(clearance) 더 빠르게 꽂아요. 구속 상한이 네트 높이로 정해지기 때문이에요.
@@ -66,10 +66,18 @@ function launch(ctx, { by, from, tMs, typeKey, kind, sigmaMul = 1, depthRange = 
   sigmaMul *= tacticOf(ctx, team, 'aimSigmaMul', 1); // 팀 전술: 공격형은 범실이 늘고 수비형은 줄어요
   if (kind === 'serve') sigmaMul *= (traitOf(ctx, by, 'serveSigmaMul') || 1) * (skill && skill.sigmaMul || 1); // 특성: 서브 마스터(v20 액티브 서브)
 
+  // v26 특성: 광전사 - 자신의 체력이 낮을수록 스파이크 구속·데미지가 커져요(체력 100% → berserkFull에서 최대).
+  const bk = kind === 'spike' ? berserkK(ctx, by) : 0;
+  const bkSpeed = bk ? 1 + (traitOf(ctx, by, 'berserkSpeed') - 1) * bk : 1;
   const minSpeed = L.minSpeed != null ? L.minSpeed : cfg.launch.minSpeed; // 세터 페인트처럼 느린 공은 종류별 하한을 씁니다
-  const speedStat = Math.max(minSpeed, (L.base + L.perAttack * atk) * (kind === 'spike' ? traitOf(ctx, by, 'spikeSpeedMul') || 1 : 1) * (typeKey === 'serve_spike' ? traitOf(ctx, by, 'serveSpeedMul') || 1 : 1) * (skill && skill.speedMul || 1)); // 구속(공격력 기반, 특성: 캐논 스파이크·서브 마스터, 스카이 스파이크)
+  const speedStat = Math.max(minSpeed, (L.base + L.perAttack * atk) * (kind === 'spike' ? traitOf(ctx, by, 'spikeSpeedMul') || 1 : 1) * (typeKey === 'serve_spike' ? traitOf(ctx, by, 'serveSpeedMul') || 1 : 1) * (skill && skill.speedMul || 1) * bkSpeed * extraSpeed); // 구속(공격력 기반, 특성: 캐논 스파이크·서브 마스터, 스카이 스파이크)
   // 특성: 스나이퍼(리워크) - 스파이크는 상대 중 지금 체력이 가장 낮은 선수를 노려요. 헌터는 반드시 그 선수를 노려요(skill.aimAt).
-  let aimAt = skill && skill.aimAt || null;
+  let aimAt = skill && skill.aimAt || null, skillTaunt = null;
+  // v26 특성: 도발 - 상대 리베로가 도발을 가졌으면 스파이크가 tauntChance 확률로 그 리베로 쪽으로 가요.
+  if (!aimAt && kind === 'spike' && !(skill && skill.feint)) {
+    const tl = findAll(ctx, 1 - team, 'canReceive').find((q) => traitOf(ctx, q, 'tauntChance'));
+    if (tl && ctx.rng.chance(traitOf(ctx, tl, 'tauntChance'))) { aimAt = tl; skillTaunt = tl.id; }
+  }
   if (!aimAt && kind === 'spike' && traitOf(ctx, by, 'ignoreChance') && ctx.rng.chance(traitOf(ctx, by, 'aimChance') || 1)) {
     for (const q of findAll(ctx, 1 - team, 'canReceive')) { stamina.sync(ctx, q, tMs); if (!aimAt || q.hp < aimAt.hp) aimAt = q; }
   }
@@ -134,10 +142,14 @@ function launch(ctx, { by, from, tMs, typeKey, kind, sigmaMul = 1, depthRange = 
   if (isClutch(ctx, by)) mo *= traitOf(ctx, by, 'dmgMul') || 1; // 특성: 클러치
   if (kind === 'spike') {
     mo *= traitOf(ctx, by, 'spikeDmgMul') || 1; // 특성: 파괴자
+    if (bk) mo *= 1 + (traitOf(ctx, by, 'berserkDmg') - 1) * bk; // v26 특성: 광전사
   }
   if (mo !== 1) { sd.dmg *= mo; sd.bonus = sd.dmg - baseDmg; }
+  // v26: 카운터 토스·역습 디그는 받아 낸 공의 힘을 실어요(최소 데미지 dmgFloor).
+  if (skill && skill.dmgFloor && sd.dmg < skill.dmgFloor) { sd.dmg = skill.dmgFloor; sd.bonus = sd.dmg - baseDmg; }
 
   const skillFields = skill ? { skill: skill.key, skillBy: skill.by || by, blockMul: skill.blockMul != null ? skill.blockMul : null, oppReceivePenalty: skill.oppReceivePenalty || 0, skillIgnore: skill.ignore || 0 } : {};
+  if (skill) for (const k of ['reactAdd', 'drain', 'drainLockMs', 'feint']) if (skill[k]) skillFields[k] = skill[k]; // v26: 반응 지연(환영 페이크·역습 디그), 생명 착취
   return Object.assign({
     by, team, kind, typeKey, seg,
     tMs: seg.t0,
@@ -151,6 +163,7 @@ function launch(ctx, { by, from, tMs, typeKey, kind, sigmaMul = 1, depthRange = 
     dmgBonus: sd.bonus,
     momentum: mo !== 1,
     comeback: !!(ctx.comeback && ctx.comeback[team] > 0),
+    taunt: skillTaunt, // v26 도발: 이 리베로를 노린 공
     penetration: skill && skill.penetration != null ? skill.penetration : by.stats.penetration, // 도깨비 방망이(v25): 이번 공만 관통력 3(12/13 Song: 4 → 3)
   }, skillFields);
 }
@@ -165,6 +178,29 @@ function wispify(ctx, shot, W) {
   shot.flightMs = W.flightMs; shot.landingX = target; shot.fault = null;
   shot.launchSpeed = Math.hypot(shot.seg.vx, shot.seg.vy); shot.dmg = 0; shot.dmgBonus = 0;
   shot.unseen = true; shot.blockMul = 0;
+}
+
+// v26 광전사 강도(0~1): 체력 100%면 0, berserkFull 이하면 1
+function berserkK(ctx, p) {
+  const full = traitOf(ctx, p, 'berserkFull');
+  if (full == null || !(p.hpMax > 0)) return 0;
+  return clamp((1 - p.hp / p.hpMax) / (1 - full), 0, 1);
+}
+
+// v26 4스텝 역습 디그: 구간 중 리베로가 스파이크를 받아 내면(슬라이딩 제외) 세터에게 올리지 않고 그 자리에서 그대로 상대 빈자리로 되받아쳐요.
+// 되받아친 공은 받아 낸 공 데미지의 ripMul배(최소)를 싣고, 블로킹 없이, 상대 반응이 ripReactAdd ms 늦어요. 아니면 null.
+function riposte(ctx, team, rec, incoming) {
+  if (!rec || rec.status !== 'ok' || rec.save || !incoming || incoming.kind !== 'spike') return null;
+  const L = rec.p;
+  const T = skills.active(ctx, L, 'riposte_dig', rec.contactMs);
+  if (!T || rec.slide) return null;
+  const skill = { key: 'riposte_dig', by: L, blockMul: 0, oppReceivePenalty: T.ripOpp, reactAdd: T.ripReactAdd, dmgFloor: (incoming.dmg || 0) * T.ripMul };
+  const shot = launch(ctx, { by: L, from: { x: rec.contactX, y: Math.max(rec.contactY || 0, ctx.cfg.heights.receive) }, tMs: rec.contactMs + 1, typeKey: 'riposte', kind: 'spike', skill });
+  shot.riposte = true;
+  ctx.emit({ type: 'touch', t: shot.tMs, p: L.id, action: 'free', skill: 'riposte_dig', riposte: true, kmh: Math.round(shot.launchSpeed * 3.6), vx: Math.round(shot.seg.vx * 100) / 100, vy: Math.round(shot.seg.vy * 100) / 100 });
+  ctx.log(shot.tMs, `역습 디그! ${whoGa(ctx, L)} 받은 공을 그대로 상대 코트로 되받아쳤습니다!`, 'trait');
+  settleDefense(ctx, team, shot.tMs);
+  return shot;
 }
 
 // 공격이 끝난 팀은 다음 수비를 위해 기본 위치로 돌아갑니다.
@@ -208,7 +244,7 @@ function stepSpikeFx(ctx, atker, tc, contactMs, team) {
     if (sk.charges > 0) { sk.charges -= 1; fire = true; }
   }
   if (!fire) return null;
-  return { key, by: atker, speedMul: F.speed, dmgMul: F.dmg, blockMul: F.block, oppReceivePenalty: F.opp, strong: !!F.strong, aimAt: F.aim === 'low' ? low : null, ignore: F.ignore };
+  return { key, by: atker, speedMul: F.speed, dmgMul: F.dmg, blockMul: F.block, oppReceivePenalty: F.opp, strong: !!F.strong, aimAt: F.aim === 'low' ? low : null, ignore: F.ignore, feint: !!F.feint, reactAdd: F.reactAdd, drain: F.drain, drainLockMs: F.drainLockMs };
 }
 
 /**
@@ -236,8 +272,9 @@ function spike(ctx, team, tossInfo, anchorMs) {
   else if (readiness < tac.freeBallBelowReadiness) { typeKey = 'free'; kind = 'free'; }
   else {
     // 특성: 파괴자는 강타 확률이 오르고, 토스가 불안정해도 (strongAnyToss배 확률로) 강타를 노려요.
-    const sc = Math.min(0.97, tacticOf(ctx, team, 'strongSpikeChance', tac.strongSpikeChance) + (traitOf(ctx, atker, 'strongShift') || 0));
-    const anyToss = traitOf(ctx, atker, 'strongAnyToss');
+    const bkS = (traitOf(ctx, atker, 'berserkStrong') || 0) * berserkK(ctx, atker); // v26 광전사: 체력이 낮을수록 강타를 더 노려요(토스가 불안정해도)
+    const sc = Math.min(0.97, tacticOf(ctx, team, 'strongSpikeChance', tac.strongSpikeChance) + (traitOf(ctx, atker, 'strongShift') || 0) + bkS);
+    const anyToss = traitOf(ctx, atker, 'strongAnyToss') != null ? traitOf(ctx, atker, 'strongAnyToss') : bkS > 0 ? bkS : null;
     typeKey = (tossInfo.quality === 'perfect' ? ctx.rng.chance(sc) : anyToss != null && ctx.rng.chance(sc * anyToss)) ? 'spike_strong' : 'spike_normal';
   }
 
@@ -272,6 +309,9 @@ function spike(ctx, team, tossInfo, anchorMs) {
       skill = { key: 'hunter', by: atker, dmgMul: T.dmgMul, speedMul: T.speedMul, aimAt, oppReceivePenalty: T.oppReceivePenalty, ignore: T.ignore }; // v24: 선택 필드 oppReceivePenalty(상대 리시브 성공 감점)·ignore(그 선수가 받으면 리시브 무시 확률) // v17: 구속이 데미지·리시브를 좌우해서 헌터도 구속 보정(speedMul)을 가져요
       skills.use(ctx, atker, lead, { target: aimAt ? aimAt.id : null });
     }
+  } else if (tossInfo.skill === 'counter_set') {
+    const T = cfg.traits.counter_set; // v26: 세터가 발동한 카운터 속공(setting.js). 받아 낸 공의 데미지를 실어요.
+    skill = { key: 'counter_set', by: tossInfo.setter, blockMul: 0, oppReceivePenalty: T.counterOpp, speedMul: T.counterSpeed, dmgFloor: tossInfo.counterDmg || 0 };
   } else if (tossInfo.skill === 'zero_tempo') {
     const T = cfg.traits.zero_tempo; // 세터가 발동한 속공(setting.js). 활성화한 사람은 세터예요.
     skill = { key: 'zero_tempo', by: tossInfo.setter, blockMul: T.blockMul, oppReceivePenalty: T.oppReceivePenalty };
@@ -293,7 +333,7 @@ function spike(ctx, team, tossInfo, anchorMs) {
   if (!skill && kind === 'spike') {
     const tc3 = Math.max(tossInfo.setMs != null ? tossInfo.setMs : 0, tossInfo.contactMs - 700);
     const fx = stepSpikeFx(ctx, atker, tc3, tossInfo.contactMs, team);
-    if (fx) { if (fx.strong && !tossInfo.quick) typeKey = 'spike_strong'; skill = fx; }
+    if (fx) { if (fx.strong && !tossInfo.quick) typeKey = 'spike_strong'; if (fx.feint && cfg.launch.feint) typeKey = 'feint'; skill = fx; }
     else if (tossInfo.setter && tossInfo.setMs != null) {
       const sw = skills.win(ctx, tossInfo.setter, tossInfo.setMs);
       const qf = sw && tossInfo.quick && sw.wQuickDmg; // 퀵 콤비: 구간 중 속공은 빠르고 아프고 막기 어려워요
@@ -319,13 +359,27 @@ function spike(ctx, team, tossInfo, anchorMs) {
     const v = phys.aim({ x: ts.x0, y: ts.y0 }, { x: tossInfo.spotX, y: fromY }, (tossInfo.contactMs - ts.t0) / 1000, cfg.gravity);
     tossInfo.tossSeg = { t0: ts.t0, x0: ts.x0, y0: ts.y0, vx: v.vx, vy: v.vy };
   }
-  const shot = launch(ctx, { by: atker, from: { x: tossInfo.spotX, y: fromY }, tMs: tossInfo.contactMs, typeKey, kind, sigmaMul, skill });
+  // v26 특성: 광전사 - 스파이크를 때릴 때마다 자기 체력을 berserkCost만큼 태워요(최대 체력의 10% 아래로는 안 내려가요). 체력이 낮을수록 강해져요.
+  const bCost = kind === 'spike' ? traitOf(ctx, atker, 'berserkCost') : null;
+  if (bCost) {
+    stamina.sync(ctx, atker, tossInfo.contactMs);
+    const floor = atker.hpMax * 0.1;
+    if (atker.hp > floor) { atker.hp = Math.max(floor, atker.hp - atker.hpMax * bCost); ctx.emit({ type: 'hp_all', t: tossInfo.contactMs, hp: stamina.hpSnapshot(ctx), cause: 'berserk' }); }
+  }
+  // v26 특성: 승부사 토스(세터) - 완벽한 토스면 구속 ×gambleSpeed·데미지 ×gambleWin, 불안정하면 데미지 ×gambleLose
+  const gw = kind === 'spike' && tossInfo.setter ? traitOf(ctx, tossInfo.setter, 'gambleWin') : null;
+  const gWin = gw ? tossInfo.quality === 'perfect' : null;
+  const shot = launch(ctx, { by: atker, from: { x: tossInfo.spotX, y: fromY }, tMs: tossInfo.contactMs, typeKey, kind, sigmaMul, skill, extraSpeed: gWin ? traitOf(ctx, tossInfo.setter, 'gambleSpeed') || 1 : 1 });
   if (skill && skill.wisp) wispify(ctx, shot, skill.wisp);
+  if (gw) { shot.dmg *= gWin ? gw : traitOf(ctx, tossInfo.setter, 'gambleLose') || 1; shot.dmgBonus = shot.dmg - shot.baseDmg; shot.gamble = gWin ? 'win' : 'lose'; }
+  if (tossInfo.tempoShift) shot.tempoShift = true; // v26 템포 체인저: 템포가 바뀐 공격
 
-  const text = typeKey === 'spike_quick' ? '속공 스파이크를' : typeKey === 'spike_strong' ? '강력한 스파이크를' : typeKey === 'free' ? '가볍게 넘기는 공을' : '스파이크를';
+  const text = typeKey === 'feint' ? '강타 자세에서 살짝 떨어뜨리는 페인트를' : typeKey === 'spike_quick' ? '속공 스파이크를' : typeKey === 'spike_strong' ? '강력한 스파이크를' : typeKey === 'free' ? '가볍게 넘기는 공을' : '스파이크를';
   const touch = { type: 'touch', t: shot.tMs, p: atker.id, action: kind, strong: typeKey === 'spike_strong' };
   if (typeKey === 'spike_quick') { touch.quick = true; shot.quick = true; }
   if (skill) touch.skill = skill.key;
+  if (typeKey === 'feint') touch.feint = true; // v26 환영 페이크
+  if (shot.gamble) touch.gamble = shot.gamble; // v26 승부사 토스
   if (skill && skill.variant) touch.variant = skill.variant; // 도깨비 수호신: 'wisp'(도깨비불) | 'club'(도깨비 방망이)
   if (jumpY != null) { touch.jump = Math.round(jumpY * 100) / 100; touch.jumpMul = cfg.traits.sky_spike.jumpMul; } // 타점 높이(m)와 배율(중계용)
   if (skill && skill.aimAt && skill.aimAt.id) touch.target = skill.aimAt.id; // 헌터가 노린 선수
@@ -343,4 +397,4 @@ function spike(ctx, team, tossInfo, anchorMs) {
   return { status: 'ok', shot, readiness };
 }
 
-module.exports = { chooseTarget, launch, settleDefense, spike, who };
+module.exports = { chooseTarget, launch, settleDefense, spike, riposte, who };

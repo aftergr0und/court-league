@@ -86,6 +86,27 @@ function resolve(ctx, team, pass, opts = {}) {
     }
   }
 
+  // v26 4스텝 카운터 토스: 상대의 강타·스킬 공격(opts.incoming)을 우리 팀이 받아 낸 직후, 윙스파이커가 빠른 토스에 맞출 수 있으면
+  // 번개 속공으로 되받아쳐요(받아 낸 공 데미지 × counterMul을 실음, 블로킹 불가). 공격 쪽 효과는 attack.spike가 실어요.
+  let counter = null;
+  const inc = opts.incoming;
+  if (!zero && inc && (inc.kind === 'spike' || inc.kind === 'serve') && (inc.skill || (cfg.penetration.strongKinds || []).includes(inc.typeKey)) && skills.canUse(ctx, setter, 'counter_set', setMs) && cfg.timing.tossFlightMs.quick != null) {
+    const wsp = findRole(ctx, team, 'canAttack');
+    const cp = wsp ? planMove(wsp, depthX(cfg, team, cfg.depths.attack), seg.t0, cfg.roles[wsp.pos].reactionMs) : null;
+    if (cp && (quick || cp.arriveMs <= setMs + cfg.timing.tossFlightMs.quick - cfg.timing.spikeApproachMs - 20)) {
+      counter = { dmg: (inc.dmg || 0) * cfg.traits.counter_set.counterMul };
+      quick = true;
+      quality = 'perfect';
+      skills.use(ctx, setter, setMs, { target: inc.by ? inc.by.id : null, dmg: Math.round(counter.dmg * 10) / 10 });
+    }
+  }
+
+  // v26 템포 체인저: 이번 공격의 템포(속공/높은 토스)가 직전과 다르면 tempoShift
+  if (!ctx.tempo) ctx.tempo = [null, null];
+  const nowTempo = quick ? 'quick' : 'high';
+  const tempoShift = !!ctx.tempo[team] && ctx.tempo[team] !== nowTempo && !!traitOf(ctx, setter, 'tempoShiftOpp');
+  ctx.tempo[team] = nowTempo;
+
   // 토스: 윙스파이커가 서는 위치로 올립니다. 품질이 낮으면 위치가 흔들려요(속공 토스는 짧아서 덜 흔들려요).
   const spotNoise = ctx.rng.normal(0, cfg.reception.tossSigma[quality] * (quick ? 0.6 : 1) * (traitOf(ctx, setter, 'tossSigmaMul') || 1) * (trailing ? traitOf(ctx, setter, 'trailSigmaMul') || 1 : 1) * (aurora ? aurora.auroraSigmaMul : 1)); // 특성: 정밀 토스, 오로라 토스
   // 자기 코트 안에서, 네트에서 0.6m 이상 떨어진 곳에서만 공격할 수 있습니다.
@@ -100,13 +121,16 @@ function resolve(ctx, team, pass, opts = {}) {
 
   const setEv = { type: 'touch', t: setMs, p: setter.id, action: 'set', quality };
   if (quick) setEv.quick = true;
+  if (tempoShift) setEv.tempoShift = true;
   if (zero) setEv.skill = 'zero_tempo';
+  else if (counter) setEv.skill = 'counter_set';
   else if (aurora) setEv.skill = 'aurora_set';
   ctx.emit(setEv);
-  ctx.log(setMs, quick ? `${whoGa(ctx, setter)} 빠른 토스를 올렸습니다. 속공!` : `${whoGa(ctx, setter)} ${quality === 'perfect' ? '안정적으로 토스했습니다' : '불안정하게 토스했습니다'}.`, 'set');
+  if (counter) ctx.log(setMs, `카운터 토스! ${whoGa(ctx, setter)} 받아 낸 힘을 그대로 실어 번개처럼 되돌립니다!`, 'trait');
+  else ctx.log(setMs, quick ? `${whoGa(ctx, setter)} 빠른 토스를 올렸습니다. 속공!` : `${whoGa(ctx, setter)} ${quality === 'perfect' ? '안정적으로 토스했습니다' : '불안정하게 토스했습니다'}.`, 'set');
 
   return {
-    status: 'ok', setter, quality, margin, quick, skill: zero ? 'zero_tempo' : null,
+    status: 'ok', setter, quality, margin, quick, skill: zero ? 'zero_tempo' : counter ? 'counter_set' : null, counterDmg: counter ? counter.dmg : 0, tempoShift,
     setMs, tossSeg, spotX,
     contactMs: setMs + flightMs,
     landMs: tossSeg.t0 + phys.landingTime(tossSeg, g) * 1000,
@@ -133,6 +157,13 @@ function tryDump(ctx, team, setter, from, setMs, quality, tAct) {
 // 속공을 할지 정합니다. 완벽한 토스 상황에서, 윙스파이커가 공격 위치에 미리 도착해(토스 전 leadMs) 도약할 수 있을 때만.
 // 확률은 윙스파이커 스피드(빠를수록 자주)와 팀 전술(quickMul)로 정해요. 이동 자체는 attack.spike가 확정합니다.
 // 윙스파이커 성격(v11)이 있으면 토스 품질과 무관하게(자리만 잡으면) 성격의 chance로 정하고, 없으면 예전 규칙(완벽한 토스 + 스피드)이에요.
+// v26 템포 체인저: 직전 공격이 높은 토스면 속공 확률 ×tempoAfterHigh, 속공이면 ×tempoAfterQuick
+function tempoQuickMul(ctx, team, setter) {
+  const prev = ctx.tempo ? ctx.tempo[team] : null;
+  if (!prev) return 1;
+  return (prev === 'high' ? traitOf(ctx, setter, 'tempoAfterHigh') : traitOf(ctx, setter, 'tempoAfterQuick')) || 1;
+}
+
 function tryQuick(ctx, team, fromMs, setMs, quality, tAct) {
   const cfg = ctx.cfg, Q = cfg.tactics.quick;
   const atker = findRole(ctx, team, 'canAttack');
@@ -145,7 +176,7 @@ function tryQuick(ctx, team, fromMs, setMs, quality, tAct) {
   if (plan.arriveMs > setMs - (Q.leadMs || 0)) return false;
   const f = clamp(((atker.eff || atker.stats).speed - cfg.stats.min) / (cfg.stats.max - cfg.stats.min), 0, 1);
   const setter = findRole(ctx, team, 'canSet');
-  const chance = (style ? style.chance : Q.chance[0] + (Q.chance[1] - Q.chance[0]) * f) * tacticOf(ctx, team, 'quickMul', 1) * (traitOf(ctx, setter, 'quickMul') || 1) * (skills.active(ctx, setter, 'aurora_set', tAct == null ? setMs : tAct) ? cfg.traits.aurora_set.auroraQuickMul : 1) * (traitOf(ctx, atker, 'quickAtkMul') || 1) * ((skills.win(ctx, setter, tAct == null ? setMs : tAct) || {}).wQuickMul || 1); // 특성: 플레이메이커, 오로라 토스, 질풍 공격, 퀵 콤비
+  const chance = (style ? style.chance : Q.chance[0] + (Q.chance[1] - Q.chance[0]) * f) * tacticOf(ctx, team, 'quickMul', 1) * (traitOf(ctx, setter, 'quickMul') || 1) * (skills.active(ctx, setter, 'aurora_set', tAct == null ? setMs : tAct) ? cfg.traits.aurora_set.auroraQuickMul : 1) * (traitOf(ctx, atker, 'quickAtkMul') || 1) * ((skills.win(ctx, setter, tAct == null ? setMs : tAct) || {}).wQuickMul || 1) * tempoQuickMul(ctx, team, setter); // 특성: 플레이메이커, 오로라 토스, 질풍 공격, 퀵 콤비
   return ctx.rng.chance(Math.min(style ? 0.97 : 0.85, chance));
 }
 

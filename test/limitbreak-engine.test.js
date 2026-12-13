@@ -20,9 +20,9 @@ test('(a) 주 특성만 있는 로스터의 결과는 변경 전과 바이트 �
   // v24: 밸런스 조정으로 수치가 바뀐 특성(mind_game·digger·stamina 등)은 빼고, 수치가 그대로인 특성으로 해시를 다시 고정
   const T0 = { S: 'playmaker', L: 'safehands', WS: 'flame_core' }, T1 = { S: 'playmaker', L: 'tide_guard', WS: 's1_power' };
   const A0 = { S: 'wall', L: 'poacher', WS: 'cannon' }, A1 = { S: 'hunt_set', L: 'iron_wall_dig', WS: 'hunt_exec' };
-  // v25: 버전 번호(24→25)만 바뀌어 해시를 다시 고정(version을 24로 돌리면 예전 해시와 같아요: 178503af…·e57c0655…)
-  const passive = { 11: '5e0fe50f56d702b4', 222: '6494260fa54cc4fa', 3333: '2ecda6ba2457610b' };
-  const active = { 11: 'a94bf95af5e019ae', 222: '6a0f64d20d33548a', 3333: 'a76c02bcf2558928' };
+  // v26: 버전 번호(25→26)만 바뀌어 해시를 다시 고정(version을 25로 돌리면 예전 해시와 같아요: 5e0fe50f…·a94bf95a…)
+  const passive = { 11: 'be14d32af0adaac9', 222: '2c0dbe7e99737e2f', 3333: 'fc3ea462e53b9fa3' };
+  const active = { 11: 'f3d675fce135f907', 222: '65db88a702fcf466', 3333: '3894df20a4a0a026' };
   for (const seed of [11, 222, 3333]) {
     assert.equal(hash(run(seed, [T0, T1])), passive[seed], `passive seed ${seed}`);
     assert.equal(hash(run(seed, [A0, A1])), active[seed], `active seed ${seed}`);

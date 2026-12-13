@@ -46,7 +46,8 @@ function pickServe(ctx, team, server) {
   // v20: 액티브 서브(서브 마스터·점프 서브 에이스)가 준비돼 있으면 이번 서브는 반드시 스파이크 서브(점프 서브)예요. 발동은 serve()에서.
   const TS = skills.defOf(ctx, server);
   const power = !!(TS && TS.kind === 'active' && TS.fx && TS.fx.serve && skills.canUse(ctx, server, server.trait, ctx.t));
-  const kind = power ? 'spike' : r < odds.spike ? 'spike' : r < odds.spike + odds.float ? 'float' : 'stand';
+  // v26 특성: 무회전 서브 - 액티브 점프 서브가 아니면 언제나 플로터(무회전) 서브
+  const kind = power ? 'spike' : traitOf(ctx, server, 'floatOnly') ? 'float' : r < odds.spike ? 'spike' : r < odds.spike + odds.float ? 'float' : 'stand';
   const T = SERVE_TYPES[kind];
   return { kind, typeKey: T.typeKey, label: power ? '점프 서브' : T.label, height: cfg.heights[T.heightKey] || cfg.heights.serve, strong: kind === 'spike', power };
 }
@@ -65,8 +66,9 @@ function serve(ctx, team, tMs) {
   const shot = launch(ctx, { by: server, from: { x: server.x, y: pick.height }, tMs, typeKey: pick.typeKey, kind: 'serve', skill });
   shot.serveType = pick.kind;
   if (pick.kind === 'float') shot.float = true; // 리시브 판정에서 정확도 감점
+  if (pick.kind === 'float' && traitOf(ctx, server, 'floatMul')) { shot.floatMul = traitOf(ctx, server, 'floatMul'); shot.reactAdd = traitOf(ctx, server, 'floatReactAdd') || 0; shot.knuckle = true; } // v26 무회전 서브
   // 중계 화면은 serveType 'spike' | 'float' | 'standing', 구속 kmh와 방향 vx·vy도 실어요(v10: 서브 구속 표시)
-  ctx.emit({ type: 'touch', t: shot.tMs, p: server.id, action: 'serve', strong: pick.strong, serveType: pick.kind === 'stand' ? 'standing' : pick.kind, skill: skill ? skill.key : undefined, kmh: Math.round(shot.launchSpeed * 3.6), vx: Math.round(shot.seg.vx * 100) / 100, vy: Math.round(shot.seg.vy * 100) / 100 });
+  ctx.emit({ type: 'touch', t: shot.tMs, p: server.id, action: 'serve', strong: pick.strong, serveType: pick.kind === 'stand' ? 'standing' : pick.kind, skill: skill ? skill.key : undefined, knuckle: shot.knuckle || undefined, kmh: Math.round(shot.launchSpeed * 3.6), vx: Math.round(shot.seg.vx * 100) / 100, vy: Math.round(shot.seg.vy * 100) / 100 });
   ctx.log(shot.tMs, `${whoGa(ctx, server)} ${pick.label}를 넣었습니다.`, 'attack');
   settleDefense(ctx, team, shot.tMs);
   return shot;
