@@ -1042,3 +1042,38 @@ body.sheet-open { overflow: hidden; }
 .dkm-card .mk-head { padding-right: 34px; }
 .dkm-card .btn.dkm-buy { color: #0A0A0C; font-weight: 800; border: 0; background: linear-gradient(90deg, var(--dk-gold2), var(--dk-gold)); }
 .dkm-card .btn.dkm-buy.arm { color: #fff; background: linear-gradient(90deg, #C8361F, #E8613C); box-shadow: 0 0 12px rgba(200,54,31,.6); }
+
+/* ---------- (12/13 Song) 선수단: 그라데이션·광택을 걷어 낸 매트 디자인 ----------
+   단색 면 + 얇은 테두리 + 절제된 포인트 색. 반짝이는 빛 줄기·글로우·글자 그라데이션은 쓰지 않아요. */
+:root { --mt-lb: #B07A1E; --mt-enh: #6F63D9; --mt-enh4: #D2573F; --mt-enh5: #B8902F; }
+@media (prefers-color-scheme: dark) { :root { --mt-lb: #E3B85C; --mt-enh: #8F86F0; --mt-enh4: #F07A62; --mt-enh5: #D9B45A; } }
+/* 한계 돌파 이름: 글자 그라데이션 → 단색 */
+.lb-name { color: var(--mt-lb) !important; -webkit-text-fill-color: currentColor !important; background: none !important; }
+/* 등급 배지: 광택 줄기·글로우 제거 */
+.grade.g-S { box-shadow: none; }
+.grade.g-S::after, .grade.g-SP::after { display: none; animation: none; }
+.grade.g-SP { background: #121214; box-shadow: inset 0 0 0 1px var(--dk-gold); }
+/* 특성 스텝 배지: 단색 */
+.step.s4 { background: var(--st4); text-shadow: none; }
+.step.s5 { background: #121214; box-shadow: inset 0 0 0 1.5px var(--dk-gold); }
+/* 한계 돌파: 준비 표시는 테두리만, 진행 줄·버튼은 단색 */
+.lb-rdy::after { display: none; }
+.dk-card.lb-rdy, .dk-slot.lb-rdy { box-shadow: none; }
+.lb-prog::before, .lb-bar::before { background: var(--mt-lb); opacity: 1; }
+.lb-mark, .lb-gem, .lb-strip b { color: var(--mt-lb); animation: none; }
+.lb-strip { border-left-color: var(--mt-lb); }
+.dk-lb { background: color-mix(in srgb, var(--mt-lb) 5%, var(--surface)); }
+.dk-lb.lock { background: var(--surface); }
+.dk-lb.ready, .dk-lb.done { border-color: color-mix(in srgb, var(--mt-lb) 45%, var(--line)); }
+.btn.lb-cta { background: var(--mt-lb); color: #fff; box-shadow: none !important; }
+.lb-tr.r3 { background: color-mix(in srgb, var(--rc) 14%, transparent); }
+/* 강화: 단색 배지·칸·별 */
+.enh-tag { background: var(--mt-enh); box-shadow: none; border-radius: 5px; }
+.enh-tag.e4 { background: var(--mt-enh4); box-shadow: none; }
+.enh-tag.e5 { background: var(--mt-enh5); color: #fff; box-shadow: none; }
+.sb-bar i.e { background: var(--mt-enh); }
+.sb-v b.en { color: var(--mt-enh); }
+.dk-enh { background: var(--surface); }
+.enh-stars i.on { background: var(--mt-enh); box-shadow: none; }
+.dk-enh.max .enh-stars i.on { background: var(--mt-enh5); box-shadow: none; }
+.enh-max { color: var(--mt-enh5); }
