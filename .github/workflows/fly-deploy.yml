@@ -1,0 +1,24 @@
+name: fly.io 배포
+
+# 자동 배포는 꺼 두었어요. 실행 버튼(Actions → fly.io 배포 → Run workflow)을 눌렀을 때만 배포해요.
+# 이유: main에 있는 코드가 실제 서버 코드와 같아진 뒤에 켜야 해요. 그 전에 push 하면 예전 코드로 서버가 덮어써져요.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: fly-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: 배포 (서버 1대 유지)
+        run: flyctl deploy --remote-only --ha=false -a court-league-kr
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

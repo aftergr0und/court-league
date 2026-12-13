@@ -93,7 +93,7 @@ fly scale count 1
 
 ## 6. 새 주소
 
-새 주소는 `https://<앱 이름>.fly.dev` 입니다(예: `https://court-league.fly.dev`). **Render 주소(`...onrender.com`)는 더 이상 쓰지 않으니** 친구들에게 새 주소를 알려 주세요. 로그인 정보(이름·PIN)는 그대로예요. 브라우저에 저장된 로그인은 주소가 바뀌어서 한 번 다시 로그인해야 합니다.
+새 주소는 `https://<앱 이름>.fly.dev` 입니다(예: `https://court-league-kr.fly.dev`). **Render 주소(`...onrender.com`)는 더 이상 쓰지 않으니** 친구들에게 새 주소를 알려 주세요. 로그인 정보(이름·PIN)는 그대로예요. 브라우저에 저장된 로그인은 주소가 바뀌어서 한 번 다시 로그인해야 합니다.
 
 `fly open`을 치면 브라우저로 바로 열려요.
 

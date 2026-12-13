@@ -1,6 +1,6 @@
 # 코트 리그 fly.io 설정. 배포 절차: docs/fly-deploy.md
 # app 이름이 이미 쓰이고 있으면 fly apps create 때 만든 이름으로 바꿔 주세요.
-app = "court-league"
+app = "court-league-kr"
 primary_region = "nrt"          # 도쿄. 한국에서 가장 가까운 fly.io 리전
 
 # 끌 때 SIGTERM 을 보내고 30초 기다립니다. 그동안 남은 변경을 Supabase 에 올립니다.
