@@ -306,7 +306,8 @@
     }
     var live = (d.live || []).length
       ? '<section class="card"><h2><span class="live-dot"></span>지금 중계 중</h2><ul class="recent">' + d.live.map(function (m) {
-        return '<li><strong>' + esc(m.aName) + '</strong> vs <strong>' + esc(m.bName) + '</strong><a class="rp" href="#watch=' + encodeURIComponent(m.id) + '">보러 가기 ▶</a></li>';
+        var ft = m.featured === 'pvp' ? '<span class="lv-feat">주요 경기 · PvP</span>' : m.featured === 'stage' ? '<span class="lv-feat stg">주요 경기 · 스테이지</span>' : '';
+        return '<li' + (m.featured ? ' class="lv-top"' : '') + '>' + ft + '<strong>' + esc(m.aName) + '</strong> vs <strong>' + esc(m.bName) + '</strong><a class="rp" href="#watch=' + encodeURIComponent(m.id) + '">보러 가기 ▶</a></li>';
       }).join('') + '</ul></section>' : '';
     var recent = d.recent.length
       ? '<section class="card"><h2>최근 경기</h2><ul class="recent">' + d.recent.map(function (m) {

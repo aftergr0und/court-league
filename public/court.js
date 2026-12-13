@@ -4365,35 +4365,47 @@
   // 2) 공에 붙는 불꽃 꼬리: 지난 궤적을 따라 굵기가 줄어드는 빛줄기 + 흩날리는 불티
   Renderer.prototype.drawSpikeTrail = function (st) {
     var quick = !!(st.spike && st.spike.quick), c = this.ctx, s = this.s, power = st.spike ? st.spike.power : 0.5, col = quick ? quickHeat(power) : heat(power);
-    var pts = [], steps = 6 + Math.round(power * 2);
+    // (12/13) 더 길고 매끈한 꼬리: 촘촘한 궤적 점 + 가산 합성으로 끝으로 갈수록 부드럽게 사라지는 띠, 흰 심지, 강할수록 공기를 가르는 가는 결 두 줄과 흩날리는 불티
+    var pts = [], steps = 12 + Math.round(power * 6);
     for (var i = 0; i <= steps; i++) {
-      var pb = this.replay.ballAt(st.t - i * 11);
+      var pb = this.replay.ballAt(st.t - i * 7);
       if (!pb.vis || pb.kind !== 'spike') break;
       pts.push({ x: this.X(pb.x), y: this.Y(pb.y) - s * 0.2 });
     }
     if (pts.length < 2) return;
     c.save();
-    c.lineCap = 'round';
-    // 꼬리: 머리는 공만큼 굵고 끝은 한 점으로 모이는 띠 두 겹(바깥 색 · 안쪽 흰 심지)
-    var n = pts.length - 1, hw = s * (0.15 + 0.12 * power);
+    c.lineCap = 'round'; c.globalCompositeOperation = 'lighter';
+    var n = pts.length - 1, hw = s * (0.16 + 0.14 * power), NX = [], NY = [];
+    for (var k = 0; k <= n; k++) { var p0 = pts[Math.max(0, k - 1)], p1 = pts[Math.min(n, k + 1)], tx = p1.x - p0.x, ty = p1.y - p0.y, tl = Math.hypot(tx, ty) || 1; NX.push(-ty / tl); NY.push(tx / tl); }
     for (var layer = 0; layer < 2; layer++) {
-      var wm = layer ? 0.42 : 1, len = layer ? Math.max(1, Math.round(n * 0.7)) : n, L = [], R = [];
-      for (var k = 0; k <= len; k++) {
-        var a0 = pts[Math.max(0, k - 1)], a1 = pts[Math.min(n, k + 1)], tx = a1.x - a0.x, ty = a1.y - a0.y, tl2 = Math.hypot(tx, ty) || 1, w = hw * wm * (1 - k / len);
-        L.push({ x: pts[k].x - ty / tl2 * w, y: pts[k].y + tx / tl2 * w }); R.push({ x: pts[k].x + ty / tl2 * w, y: pts[k].y - tx / tl2 * w });
+      var wm = layer ? 0.38 : 1, len = layer ? Math.max(1, Math.round(n * 0.75)) : n;
+      c.fillStyle = layer ? col.core : col.mid;
+      for (k = 0; k < len; k++) { // 조각마다 투명도를 낮춰 끝이 부드럽게 녹아요
+        var u0 = k / len, u1 = (k + 1) / len, w0 = hw * wm * (1 - u0) * (1 - 0.25 * u0), w1 = hw * wm * (1 - u1) * (1 - 0.25 * u1);
+        c.globalAlpha = (layer ? 0.75 : 0.5) * Math.pow(1 - u0, 1.3);
+        c.beginPath(); c.moveTo(pts[k].x + NX[k] * w0, pts[k].y + NY[k] * w0); c.lineTo(pts[k + 1].x + NX[k + 1] * w1, pts[k + 1].y + NY[k + 1] * w1);
+        c.lineTo(pts[k + 1].x - NX[k + 1] * w1, pts[k + 1].y - NY[k + 1] * w1); c.lineTo(pts[k].x - NX[k] * w0, pts[k].y - NY[k] * w0); c.closePath(); c.fill();
       }
-      c.globalAlpha = layer ? 0.85 : 0.6; c.fillStyle = layer ? col.core : col.mid;
-      c.beginPath(); c.moveTo(L[0].x, L[0].y);
-      for (k = 1; k <= len; k++) c.lineTo(L[k].x, L[k].y);
-      for (k = len; k >= 0; k--) c.lineTo(R[k].x, R[k].y);
-      c.closePath(); c.fill();
     }
+    if (power > 0.45 && n > 4) { // 공기를 가르는 가는 결(공 양옆으로 벌어지며 사라짐)
+      for (var sd = -1; sd <= 1; sd += 2) {
+        c.strokeStyle = '#FFFFFF'; c.lineWidth = 1; c.beginPath();
+        for (k = 1; k <= n; k++) { var off = hw * (1.1 + 1.4 * k / n) * sd, xx = pts[k].x + NX[k] * off, yy = pts[k].y + NY[k] * off; if (k === 1) c.moveTo(xx, yy); else c.lineTo(xx, yy); }
+        c.globalAlpha = 0.35 * (power - 0.3); c.stroke();
+      }
+    }
+    if (!quick && power > 0.35) { // 흩날리는 불티
+      c.fillStyle = col.edge || col.mid;
+      for (k = 0; k < 6; k++) { var j = Math.min(n, 2 + Math.floor(rnd(k + Math.floor(st.t / 60)) * n)), dr = (rnd(k * 3 + 1) - 0.5) * hw * 3; c.globalAlpha = 0.6 * (1 - j / (n + 1)); c.beginPath(); c.arc(pts[j].x + NX[j] * dr, pts[j].y + NY[j] * dr, Math.max(0.7, s * 0.035), 0, 6.283); c.fill(); }
+    }
+    c.globalCompositeOperation = 'source-over';
     // 속공: 궤적을 따라 번쩍이는 번개 두 줄(오픈 스파이크는 불꽃 꼬리만)
     if (quick) {
       var tail = pts[pts.length - 1], fl = Math.floor(st.t / 45);
       // 번개 줄 수·굵기·흔들림이 구속에 비례(느림 1줄 → 빠름 4줄)
-      var nb = 1 + Math.round(power * 3);
-      for (var bq = 0; bq < nb; bq++) for (var bl = 0; bl < 2; bl++) { c.globalAlpha = bl ? 0.9 : 0.55; c.strokeStyle = bl ? '#FFFFFF' : (bq % 2 ? col.edge : col.mid); c.lineWidth = bl ? 1 + power : 2 + 3 * power; bolt(c, pts[0].x, pts[0].y, tail.x, tail.y, fl * 3 + bl + bq * 17, s * (0.2 + 0.35 * power), 7); }
+      // (12/13) 깔끔하게: 꼬리에 바짝 붙은 가는 번개 1~2줄(작은 흔들림) + 흰 심지 한 줄
+      var nb = power > 0.6 ? 2 : 1;
+      for (var bq = 0; bq < nb; bq++) for (var bl = 0; bl < 2; bl++) { c.globalAlpha = bl ? 0.85 : 0.4; c.strokeStyle = bl ? '#FFFFFF' : (bq % 2 ? col.edge : col.mid); c.lineWidth = bl ? 0.9 : 1.6 + 1.4 * power; bolt(c, pts[0].x, pts[0].y, tail.x, tail.y, fl * 3 + bl + bq * 17, s * (0.06 + 0.1 * power), 6); }
     }
     // 공 주위 작은 빛무리
     var head = pts[0];
@@ -5750,12 +5762,22 @@
       if (f > 0) { if (cc < a0) cc += 6.283; } else { if (cc > a0) cc -= 6.283; }
       cur = cc;
       var sv = p.act.action === 'serve', dkS = this.isDokS(p.id), fade = d < 40 ? 1 : 1 - (d - 40) / 70, R = s * (sv ? 0.9 : 0.78) * limbK(), steps = 16, col = dkS ? DK.wisp : sv ? SS_COL.mid : p.flash && p.flash.strong ? '#FF6B81' : team.glow;
-      c.save(); c.lineCap = 'butt';
-      for (var i = 0; i < steps; i++) {
-        var q0 = i / steps, q1 = (i + 1) / steps, ang0 = a0 + (cur - a0) * q0, ang1 = a0 + (cur - a0) * q1;
-        c.globalAlpha = fade * q1 * 0.85; c.strokeStyle = q1 > 0.75 ? (dkS ? DK.gold2 : '#FFFFFF') : col; c.lineWidth = s * (0.05 + 0.2 * q1);
-        c.beginPath(); c.arc(ax, ay, R, ang0, ang1, f < 0); c.stroke();
+      // (12/13) 매끈한 초승달: 바깥 호를 따라 점점 두꺼워지는 한 덩어리(가산 합성) + 앞쪽 가장자리에 가는 흰 빛
+      c.save(); c.globalCompositeOperation = 'lighter'; steps = 22;
+      var OX = [], OY = [], IX = [], IY = [];
+      for (var i = 0; i <= steps; i++) {
+        var q = i / steps, an = a0 + (cur - a0) * q, th = s * (0.02 + 0.24 * q * q);
+        OX.push(ax + Math.cos(an) * (R + th * 0.35)); OY.push(ay + Math.sin(an) * (R + th * 0.35));
+        IX.push(ax + Math.cos(an) * (R - th * 0.65)); IY.push(ay + Math.sin(an) * (R - th * 0.65));
       }
+      var cg = c.createLinearGradient(OX[0], OY[0], OX[steps], OY[steps]); cg.addColorStop(0, colorA(col, 0)); cg.addColorStop(0.6, colorA(col, 0.45)); cg.addColorStop(1, colorA(col, 0.85));
+      c.globalAlpha = fade; c.fillStyle = cg; c.beginPath(); c.moveTo(OX[0], OY[0]);
+      for (i = 1; i <= steps; i++) c.lineTo(OX[i], OY[i]);
+      for (i = steps; i >= 0; i--) c.lineTo(IX[i], IY[i]);
+      c.closePath(); c.fill();
+      c.strokeStyle = dkS ? DK.gold2 : '#FFFFFF'; c.lineWidth = 1.3; c.globalAlpha = 0.85 * fade; c.beginPath();
+      for (i = Math.floor(steps * 0.45); i <= steps; i++) { if (i === Math.floor(steps * 0.45)) c.moveTo(OX[i], OY[i]); else c.lineTo(OX[i], OY[i]); }
+      c.stroke();
       c.restore();
     }
     // 도약(바닥을 박차는 순간)·착지 먼지

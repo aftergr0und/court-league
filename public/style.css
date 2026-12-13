@@ -1000,3 +1000,8 @@ body.sheet-open { overflow: hidden; }
 .cx-tr { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
 .cx-tr small { color: var(--muted); font-size: 0.75rem; }
 .cx-story { margin: 6px 0 0; font-size: 0.78rem; color: var(--muted); line-height: 1.45; }
+
+/* (12/13) 중계 주요 경기 */
+.recent li.lv-top { flex-wrap: wrap; }
+.lv-feat { display: inline-block; margin-right: 8px; padding: 1px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; color: #fff; background: linear-gradient(90deg, #FF5A7A, #FF9A4D); }
+.lv-feat.stg { background: linear-gradient(90deg, #4D7CFF, #8E7BFF); }

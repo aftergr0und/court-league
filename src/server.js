@@ -440,6 +440,21 @@ function createApp(opts = {}) {
   }
 
   // 공개 읽기
+  // (12/13) 공개 중계 목록: 깬 스테이지 '다시 하기'는 비공개(본인 스테이지 화면에서만 볼 수 있어요).
+  //   주요 경기 표시(featured): PvP는 두 팀 ELO 합이 가장 높은 경기, 스테이지는 가장 높은 단계 경기. 주요 경기를 맨 위로.
+  function liveList(lg) {
+    const rating = {}; for (const r of lg.ranking) rating[r.playerId] = r.rating;
+    const stageNo = {}; stagesLib.STAGES.forEach((s, i) => { stageNo[s.id] = i; });
+    const list = db.matches.filter((m) => m.status === 'playing' && m.sim && now() < m.sim.endsAt && !m.stageReplay)
+      .map((m) => ({ id: m.id, aName: nameOf(m.a), bName: nameOf(m.b), startAt: m.sim.startAt, endsAt: m.sim.endsAt, practice: m.practice || undefined, rbot: m.rbot || undefined, stage: m.stage || undefined,
+        _elo: (rating[m.a] || 0) + (rating[m.b] || 0), _no: m.stage ? stageNo[m.stage] : -1 }));
+    const pvp = list.filter((x) => !x.practice && !x.rbot && !x.stage).sort((a, b) => b._elo - a._elo)[0];
+    const stg = list.filter((x) => x.stage).sort((a, b) => b._no - a._no)[0];
+    if (pvp) pvp.featured = 'pvp';
+    if (stg) stg.featured = 'stage';
+    const rank = (x) => (x.featured === 'pvp' ? 0 : x.featured === 'stage' ? 1 : 2);
+    return list.sort((a, b) => rank(a) - rank(b)).map((x) => { delete x._elo; delete x._no; return x; });
+  }
   route('GET', '/api/state', () => {
     const lg = computeNow();
     const withName = (o) => (o ? Object.assign({}, o, { name: nameOf(o.playerId) }) : null);
@@ -455,8 +470,7 @@ function createApp(opts = {}) {
         effort: { matchWin: cfg.EFFORT.matchWin, matchLoss: cfg.EFFORT.matchLoss, releaseRate: cfg.EFFORT.releaseRate, expPerEffort: cfg.EFFORT.expPerEffort },
       },
       volley: { stats: volley.balance.stats, positions: volley.POSITIONS, hp: volley.balance.hp, setPoints: volley.balance.rules.setPoints, defaultRoster: volley.defaultRoster() },
-      live: db.matches.filter((m) => m.status === 'playing' && m.sim && now() < m.sim.endsAt)
-        .map((m) => ({ id: m.id, aName: nameOf(m.a), bName: nameOf(m.b), startAt: m.sim.startAt, endsAt: m.sim.endsAt, practice: m.practice || undefined, rbot: m.rbot || undefined, stage: m.stage || undefined })),
+      live: liveList(lg),
       players: db.players.filter((p) => p.active).map((p) => (p.autoAccept ? { id: p.id, name: p.name, autoAccept: true } : { id: p.id, name: p.name })),
       ranking: lg.ranking.map((r) => Object.assign({}, r, { ovr: athletesLib.teamOvr(rosterOf(r.playerId)).team })), // ovr: 팀 종합 능력치(출전 3명 평균)
       champion: withName(lg.champion),
