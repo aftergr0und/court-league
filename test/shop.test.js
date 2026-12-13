@@ -727,6 +727,10 @@ test('선수 강화(12/13): 1강 30000 ~ 5강 80000, 5강 성공 25%·하강 2%,
   assert.equal(e5.attack, e0.attack + Math.round(e0.attack * 0.075)); // 강화분은 상한 200을 넘어요
   const top = athletes.effectiveStats({ position: 'WS', potentialStats: { defense: 150, speed: 150, attack: 200, penetration: 3 }, level: 30, enhance: 5 });
   assert.equal(top.attack, 215);
+  // 강화하면 특성 보너스도 상한을 넘어 합산(도깨비: 공격 200 + 특성 15 + 강화 15 = 230)
+  const R = require('../src/stages').DOKKAEBI_REWARD, dk = { position: 'WS', potentialStats: R.potentialStats, level: 30, traitKey: R.traitKey, grade: 'S+' };
+  assert.equal(athletes.effectiveStats(dk).attack, 200);
+  assert.equal(athletes.effectiveStats(Object.assign({ enhance: 5 }, dk)).attack, 230);
   assert.equal(e5.penetration, e0.penetration);
   assert.equal(athletes.enhanceOf({ enhance: 9 }), 5);
 });

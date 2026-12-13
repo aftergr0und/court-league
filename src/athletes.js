@@ -130,12 +130,13 @@ function enhanceOf(athlete) { const e = Math.floor(Number(athlete && athlete.enh
 function cfgEnh() { return require('./config').ENHANCE; }
 function effectiveStats(athlete) {
   const out = currentStats(athlete);
-  // (12/13 Song) 강화분은 상한(200)을 넘어 그대로 더해요: min(200, 레벨 능력치 + 특성 보너스) + 레벨 능력치 × 강화%
+  // (12/13 Song) 강화한 선수(1강 이상)는 상한(200)을 돌파해요: 레벨 능력치 + 특성 보너스 + 레벨 능력치 × 강화%를 모두 더해요.
+  //   강화하지 않은 선수는 예전처럼 레벨 능력치 + 특성 보너스를 200에서 잘라요.
   const enh = enhanceOf(athlete), m = enh ? cfgEnh().statPct / 100 * enh : 0;
   const gain = {}; if (m) for (const k of ['defense', 'speed', 'attack', 'agility']) if (out[k] != null) gain[k] = Math.round(out[k] * m);
   const bonus = statBonusOf(athlete);
   const max = volley.balance.stats.max;
-  for (const [k, v] of Object.entries(bonus)) out[k] = Math.min(max, (out[k] == null ? 0 : out[k]) + v);
+  for (const [k, v] of Object.entries(bonus)) out[k] = enh ? (out[k] == null ? 0 : out[k]) + v : Math.min(max, (out[k] == null ? 0 : out[k]) + v);
   for (const [k, g] of Object.entries(gain)) out[k] += g;
   return out;
 }
