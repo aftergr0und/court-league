@@ -507,7 +507,7 @@
     else if (mineActive) btn = watchBtns;
     else btn = '<button type="button" class="btn primary small" data-act="stage" data-id="' + esc(s.id) + '"' + (act ? ' disabled' : '') + '>도전</button>';
     var rw = s.status === 'cleared'
-      ? '<p class="stg-rw muted">다시 깨면 +' + num(s.replayReward.currency) + ' · 노력 +' + num(s.replayReward.effort) + '</p>'
+      ? '<p class="stg-rw muted">다시 깨면 +' + num(s.replayReward.currency) + (s.replayRate ? ' (' + Math.round(s.replayRate * 100) + '%)' : '') + ' · 노력 +' + num(s.replayReward.effort) + '</p>'
       : '<p class="stg-rw">첫 클리어 <b class="money">+' + num(s.reward.currency) + '</b> · 노력 <b class="eff">+' + num(s.reward.effort) + '</b></p>';
     return '<article class="stg-card ' + s.status + (s.boss ? ' boss' : '') + (mineActive ? ' live' : '') + '">' + head + name +
       '<p class="stg-tag-line muted">' + esc(t.tagline || '') + '</p><div class="stg-trs">' + stageTraits(t) + '</div>' + rw + '<div class="stg-act">' + btn + '</div></article>';
@@ -527,7 +527,7 @@
       '<div class="stg-bar"><i style="width:' + (f * 100).toFixed(1) + '%"></i></div>' +
       (p.active ? '<div class="stg-active"><span><span class="live-dot"></span>새 도전 · <strong>' + esc(p.active.stageName || p.active.otherName) + '</strong></span><a class="btn primary small" href="#watch=' + encodeURIComponent(p.active.id) + '">경기 보기</a></div>' : '') +
       (p.replays || []).map(function (m) { return '<div class="stg-active"><span><span class="live-dot"></span>다시 하기 · <strong>' + esc(m.stageName || m.otherName) + '</strong></span><a class="btn small" href="#watch=' + encodeURIComponent(m.id) + '">경기 보기</a></div>'; }).join('') +
-      '<p class="hint">새 스테이지 도전은 한 번에 하나, 깬 스테이지 다시 하기는 동시에 ' + (p.replayMax || 1) + '경기까지 (' + (p.replays || []).length + '/' + (p.replayMax || 1) + ') 할 수 있어요. 처음 이기면 큰 보상, 다시 이기면 그 보상의 ' + Math.round(((p.replay && p.replay.currencyRate) || 0) * 100) + '%를 받아요. 점수(ELO)는 바뀌지 않아요.</p>' +
+      '<p class="hint">새 스테이지 도전은 한 번에 하나, 깬 스테이지 다시 하기는 동시에 ' + (p.replayMax || 1) + '경기까지 (' + (p.replays || []).length + '/' + (p.replayMax || 1) + ') 할 수 있어요. 처음 이기면 큰 보상, 다시 이기면 그 보상의 ' + Math.round(((p.replay && p.replay.currencyRateMin) || 0) * 100) + '~' + Math.round(((p.replay && p.replay.currencyRateMax) || 0) * 100) + '%(어려운 팀일수록 많이)를 받아요. 점수(ELO)는 바뀌지 않아요.</p>' +
       '</section>';
     var body = normalCh.map(function (ch) {
       var open = openNow[ch.id] != null ? openNow[ch.id] : ch.id === cur;

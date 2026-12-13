@@ -226,9 +226,11 @@ test('가상 팀 PvP 경기(연습·랭크 상대)는 기본으로 막혀 있다
     assert.equal(p.json.code, 'virtual_removed');
     const r = await t.call('POST', '/api/ranked-bot', { token: A.token, body: { botId: 'pebble' } });
     assert.equal(r.status, 410);
-    // 깬 스테이지 다시 하기 보상은 첫 클리어의 15%
-    assert.equal(stages.REPLAY.currencyRate, 0.15);
-    assert.equal(stages.getStage('olympus').replayReward.currency, 1450);
+    // 깬 스테이지 다시 하기 재화는 첫 클리어의 30%~50%, 어려운(보상이 큰) 팀일수록 높아요
+    const rates = stages.STAGES.map((s) => s.replayRate);
+    assert.equal(Math.min(...rates), 0.3); assert.equal(Math.max(...rates), 0.5);
+    const byR = stages.STAGES.slice().sort((a, b) => a.reward.currency - b.reward.currency);
+    for (let i = 1; i < byR.length; i++) assert.ok(byR[i].replayRate >= byR[i - 1].replayRate);
   } finally { await t.close(); }
 });
 

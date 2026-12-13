@@ -235,7 +235,8 @@ const PATH = [
 // 다시 도전(이미 깬 스테이지) 보상: 첫 클리어 재화의 이 비율, 노력은 고정. 지면 노력만 조금.
 // (12/12 Song 요청 '스테이지를 반복해서 재화 수급': 5% → 15%, 노력 15 → 20. 가상 팀 PvP 경기를 없앤 대신 혼자 버는 길이에요.)
 // (12/13 Song) 다시 이겼을 때 노력도 스테이지가 어려울수록 많이: 첫 클리어 노력 × effortRate(5 단위), 최소 effortWin.
-const REPLAY = { currencyRate: 0.15, effortWin: 20, effortRate: 0.25, effortLoss: 7 };
+// (12/13 Song) 다시 하기 재화 = 첫 클리어 보상 × 30%~50%. 어려운 팀(첫 클리어 보상이 큰 팀)일수록 높아요(보상 순위로 고르게 나눠요).
+const REPLAY = { currencyRateMin: 0.3, currencyRateMax: 0.5, effortWin: 20, effortRate: 0.25, effortLoss: 7 };
 
 const newById = new Map(NEW_DEFS.map((d) => [d.id, d]));
 const chapterById = new Map(CHAPTERS.map((c) => [c.id, c]));
@@ -271,10 +272,17 @@ const STAGES = [];
       reward: { currency: round50(ch.reward.currency * mul), effort: Math.round(ch.reward.effort * mul / 5) * 5 },
       team: Object.assign(team, { theme: def.theme, themeName: def.themeName, tagline: def.tagline, boost: def.boost || 0 }),
     };
-    st.replayReward = { currency: round50(st.reward.currency * REPLAY.currencyRate), effort: Math.max(REPLAY.effortWin, Math.round(st.reward.effort * REPLAY.effortRate / 5) * 5) };
+    st.replayReward = { currency: 0, effort: Math.max(REPLAY.effortWin, Math.round(st.reward.effort * REPLAY.effortRate / 5) * 5) };
     STAGES.push(st);
     prev = p;
   });
+  // 다시 하기 재화 비율: 첫 클리어 재화가 작은 팀 30% → 가장 큰 팀 50%(같은 보상은 같은 비율)
+  const vals = [...new Set(STAGES.map((s) => s.reward.currency))].sort((a, b) => a - b);
+  for (const s of STAGES) {
+    const f = vals.length > 1 ? vals.indexOf(s.reward.currency) / (vals.length - 1) : 1;
+    s.replayRate = Math.round((REPLAY.currencyRateMin + (REPLAY.currencyRateMax - REPLAY.currencyRateMin) * f) * 100) / 100;
+    s.replayReward.currency = round50(s.reward.currency * s.replayRate);
+  }
   const ids = new Set(STAGES.map((s) => s.id));
   if (ids.size !== STAGES.length) throw new Error('스테이지 ID가 겹쳐요.');
   for (const s of STAGES) for (const f of s.from) if (!ids.has(f)) throw new Error(`스테이지 ${s.id}의 선행 ${f}이(가) 없어요.`);
@@ -333,7 +341,7 @@ function view(cleared) {
       id: s.id, no: s.no, step: s.step, boss: s.boss, gate: s.gate, final: s.final, points: s.points,
       rewardAthlete: s.rewardAthlete ? rewardView(s.rewardAthlete) : null,
       status: statusOf(s, cleared), from: s.from.map((f) => ({ id: f, name: nameOf(f), cleared: cleared.has(f) })), need: s.need,
-      reward: s.reward, replayReward: s.replayReward, team: teamView(s.team),
+      reward: s.reward, replayReward: s.replayReward, replayRate: s.replayRate, team: teamView(s.team),
     }));
     const done = list.filter((s) => s.status === 'cleared').length;
     return { id: ch.id, name: ch.name, tier: ch.tier, mode: ch.mode, special: !!ch.special, from: ch.from || null, until: ch.until || null, desc: ch.desc, total: list.length, cleared: done, unlocked: list.some((s) => s.status !== 'locked'), stages: list };
