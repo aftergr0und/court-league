@@ -1913,10 +1913,22 @@
    * 컷신(drawCutscene): 색보정(어두운 틴트 + 비네트) · 후광 빛살 · 속도선 · 화면 흔들림(타격 박자) · 잔상 6겹 · 스킬별 시그니처 2겹(csSig + csFlair)
    *   · 글자 한 자씩 베어 들어오는 영문 이름(스프라이트 캐시, 색수차) · 입자 폭발. 전부 시각 u만의 순수 함수, shadowBlur 없음(글자 스프라이트만 생성 시 한 번 사용).
    * 필드(drawInfield/drawImpact 등): 바닥 마법진 + 도는 반짝임 + 빛기둥 + 대상 표식 + 스킬이 실제로 먹히는 순간의 임팩트 연출. */
-  function spark4(c, x, y, r, col, a) { // 네 갈래 별 반짝임(가산 합성 상태에서)
+  // (12/13) 반짝임: 각진 네 갈래 별 대신 부드러운 빛 스프라이트(둥근 빛무리 + 가로로 길게 번지는 렌즈 빛 + 옅은 세로 빛). 가산 합성 상태에서
+  var GLINT_SPR = {};
+  function glintSprite(col) {
+    var g = GLINT_SPR[col]; if (g !== undefined) return g;
+    if (typeof document === 'undefined') return (GLINT_SPR[col] = null);
+    var cv = document.createElement('canvas'); cv.width = cv.height = 128;
+    var x = cv.getContext('2d');
+    function streak(sx, sy, al) { x.save(); x.translate(64, 64); x.scale(sx, sy); var gr = x.createRadialGradient(0, 0, 0, 0, 0, 64); gr.addColorStop(0, 'rgba(255,255,255,' + al + ')'); gr.addColorStop(0.25, colorA(col, 0.55 * al)); gr.addColorStop(1, colorA(col, 0)); x.fillStyle = gr; x.beginPath(); x.arc(0, 0, 64, 0, 6.283); x.fill(); x.restore(); }
+    streak(1, 0.05, 1); streak(0.05, 0.55, 0.55); streak(0.32, 0.32, 0.8);
+    var cg = x.createRadialGradient(64, 64, 0, 64, 64, 10); cg.addColorStop(0, 'rgba(255,255,255,1)'); cg.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = cg; x.fillRect(44, 44, 40, 40);
+    return (GLINT_SPR[col] = cv);
+  }
+  function spark4(c, x, y, r, col, a) {
     if (a <= 0.01 || r < 1) return;
-    var k = r * 0.13; c.globalAlpha = a > 1 ? 1 : a; c.fillStyle = col; c.beginPath();
-    c.moveTo(x, y - r); c.lineTo(x + k, y - k); c.lineTo(x + r, y); c.lineTo(x + k, y + k); c.lineTo(x, y + r); c.lineTo(x - k, y + k); c.lineTo(x - r, y); c.lineTo(x - k, y - k); c.closePath(); c.fill();
+    var g = glintSprite(col); if (!g) return;
+    var R = r * 1.6; c.globalAlpha = a > 1 ? 1 : a; c.drawImage(g, x - R, y - R, R * 2, R * 2);
   }
   function darkTint(hex, f) { var m = /^#([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return 'rgb(6,10,18)'; var n = parseInt(m[1], 16); return 'rgb(' + Math.round((n >> 16) * f + 3) + ',' + Math.round(((n >> 8) & 255) * f + 6) + ',' + Math.round((n & 255) * f + 12) + ')'; }
   // 아래에서 위로 옅어지는 빛기둥(폭이 다른 3겹 + 흰 심지). 가산 합성 상태에서.
@@ -4850,7 +4862,7 @@
       c.translate(x, y); c.rotate(ang);
       taper(c, 0, 0, L * 1.25, 0, W * 2.2, 0.3, col, 0.7 * a); taper(c, 0, 0, -L * 0.85, 0, W * 2.2, 0.3, col, 0.7 * a); // 진행축 플레어(앞쪽이 더 길게)
       taper(c, 0, 0, L * 1.1, 0, W, 0.2, '#FFFFFF', a); taper(c, 0, 0, -L * 0.7, 0, W, 0.2, '#FFFFFF', a);
-      if (!floor) { taper(c, 0, 0, 0, L * 0.4, W * 0.9, 0.2, '#FFFFFF', 0.8 * a); taper(c, 0, 0, 0, -L * 0.4, W * 0.9, 0.2, '#FFFFFF', 0.8 * a); }
+      if (hard && !floor) { var sr2 = s * (0.4 + 1.6 * size * easeOut(u)); c.strokeStyle = col; c.lineWidth = 1.2 * (1 - u) + 0.3; c.globalAlpha = 0.6 * (1 - u); c.beginPath(); c.arc(0, 0, sr2 * 1.35, 0, 6.283); c.stroke(); }
       if (hard && size > 0.6) for (var ri = 0; ri < 6; ri++) { // 가는 빛살(세게 칠수록 길게, 진행 방향 쪽으로 모여요)
         var ra = (rnd(ri * 2.7 + q.x * 13) - 0.5) * 1.6 + (ri % 2 ? 0 : Math.PI * (rnd(ri + 4) > 0.7 ? 1 : 0)), rl = L * (0.5 + 0.6 * rnd(ri + 8)) * grow;
         taper(c, Math.cos(ra) * s * 0.15, Math.sin(ra) * s * 0.15, Math.cos(ra) * rl, Math.sin(ra) * rl, 1.4 * (1 - u) + 0.3, 0.1, ri % 3 ? col : '#FFFFFF', 0.8 * a);
