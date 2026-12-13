@@ -78,6 +78,8 @@ function build(def, prefix = BOT_PREFIX) {
     info[pos] = { name: a.name, level: a.level, grade: a.grade, trait: athletes.traitOf(a), extraTrait: athletes.extraTraitOf(a), style: athletes.styleOf(a) };
   }
   const roster = athletes.rosterFromLineup(byPos);
+  // overcap(스테이지 최종 보스용): 최대치(200)를 넘겨 방어·스피드·공격·민첩에 그대로 더해요. 엔진은 1.5배까지 받아요.
+  if (def.overcap) for (const pos of athletes.POSITIONS) for (const k of ['defense', 'speed', 'attack', 'agility']) if (roster[pos][k] != null) roster[pos][k] += def.overcap;
   return {
     id: def.id, botId: prefix + def.id, name: def.name, label: def.label, grade: def.grade, level: def.level,
     desc: def.desc, tactic: def.tactic, roster, traits: athletes.traitsFromLineup(byPos),

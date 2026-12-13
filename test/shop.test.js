@@ -712,10 +712,10 @@ test('노력: 관리자 지급(unit:effort)·차감 거부, 리그 초기화는 
     }
   } finally { await t.close(); }
 });
-test('선수 강화(12/13): 5강 도전 50000·성공 18%·하강 2%, 단계마다 성공 확률이 낮아지고, 5강 능력치 상승은 +7.5%', () => {
+test('선수 강화(12/13): 1강 30000 ~ 5강 80000, 5강 성공 25%·하강 2%, 단계마다 성공 확률이 낮아지고, 5강 능력치 상승은 +7.5%', () => {
   const E = require('../src/config').ENHANCE;
   assert.equal(E.max, 5);
-  assert.deepEqual([E.steps[4].cost, E.steps[4].success, E.steps[4].down], [50000, 0.18, 0.02]);
+  assert.deepEqual([E.steps[0].cost, E.steps[4].cost, E.steps[4].success, E.steps[4].down], [30000, 80000, 0.25, 0.02]);
   for (let i = 1; i < E.steps.length; i++) {
     assert.ok(E.steps[i].success < E.steps[i - 1].success, '성공 확률 감소');
     assert.ok(E.steps[i].cost > E.steps[i - 1].cost, '비용 증가');
