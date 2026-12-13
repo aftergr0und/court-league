@@ -31,7 +31,7 @@ module.exports = {
   },
 
   // 능력치 (1~100, 관통력은 0~4단계)
-  stats: { min: 0, max: 200, penetrationMax: 4, agilityDefault: 100 }, // 능력치 범위는 여기서만 바꿉니다(athletes.js도 이 값을 그대로 씁니다)
+  stats: { min: 0, max: 200, overMax: 300, penetrationMax: 4, agilityDefault: 100 }, // overMax: 경기 엔진이 받는 최댓값(강화로 200을 넘긴 선수) // 능력치 범위는 여기서만 바꿉니다(athletes.js도 이 값을 그대로 씁니다)
   // HP_MAX = 36 + 0.3 × 방어력 (체력 하향 패치: 예전 45 + 0.375 × 방어력의 80%. 방어 0 → 36, 100 → 66, 200 → 96)
   hp: { base: 36, perDefense: 0.3 },
   // 능력치 차이 증폭(v16): 엔진 계산식에 쓰는 능력치 = pivot + k × (능력치 − pivot) (0~max로 제한).

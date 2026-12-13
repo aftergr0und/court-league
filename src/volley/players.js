@@ -16,7 +16,8 @@ function clampInt(n, lo, hi) {
 // 민첩성(agility)은 리베로 전용 능력치예요. opts.withAgility면(리베로) 값이 없을 때 기본값으로 채우고,
 // 아니면 민첩성은 저장하지 않습니다.
 function normalizeStats(raw, cfg = bal, opts = {}) {
-  const { min, max, penetrationMax } = cfg.stats;
+  const { min, penetrationMax } = cfg.stats;
+  const max = opts.max != null ? opts.max : cfg.stats.max; // 경기 엔진은 상한을 넘긴 값(강화)을 overMax까지 받아요
   if (!raw || typeof raw !== 'object') return { error: '능력치가 필요해요.' };
   const out = {};
   for (const k of ['defense', 'speed', 'attack']) {
@@ -53,7 +54,8 @@ function normalizeRoster(raw, cfg = bal) {
   if (!raw || typeof raw !== 'object') return { error: '로스터가 필요해요.' };
   const roster = {};
   for (const pos of Object.keys(cfg.roles)) {
-    const r = normalizeStats(raw[pos], cfg, { withAgility: hasAgility(pos) });
+    // (12/13 수정) 강화로 200을 넘긴 능력치가 경기에서 200으로 잘리던 문제: 엔진은 stats.overMax(300)까지 그대로 받아요.
+    const r = normalizeStats(raw[pos], cfg, { withAgility: hasAgility(pos), max: cfg.stats.overMax || cfg.stats.max });
     if (r.error) return { error: `${pos}: ${r.error}` };
     roster[pos] = r.stats;
   }

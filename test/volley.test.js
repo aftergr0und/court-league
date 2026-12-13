@@ -296,3 +296,11 @@ test('팀 인원은 3명(S, L, WS)이다', () => {
   assert.equal(ms.type, 'match_start');
   assert.deepEqual(ms.teams.map((t) => t.players.map((p) => p.pos)), [['S', 'L', 'WS'], ['S', 'L', 'WS']]);
 });
+
+test('(12/13 수정) 강화로 200을 넘긴 능력치는 경기에서도 그대로 쓰이고 화면에도 그대로 보인다(최대 overMax)', () => {
+  const R = V.defaultRoster(), B = JSON.parse(JSON.stringify(R));
+  B.WS.attack = 236; B.WS.speed = 999;
+  const st = V.simulateMatch({ seed: 3, rosters: [R, B] }).events[0].teams[1].players.find((p) => p.pos === 'WS').stats;
+  assert.equal(st.attack, 236);
+  assert.equal(st.speed, V.balance.stats.overMax);
+});

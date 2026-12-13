@@ -15,7 +15,7 @@ test('민첩성: 리베로에게만 붙고, 없으면 기본값 100, 범위는 0
   assert.equal(n.roster.S.agility, undefined);
   assert.equal(n.roster.WS.agility, undefined);
   const hi = V.normalizeRoster(Object.assign(V.defaultRoster(), { L: { defense: 1, speed: 1, attack: 1, agility: 999 } }));
-  assert.equal(hi.roster.L.agility, bal.stats.max);
+  assert.equal(hi.roster.L.agility, bal.stats.overMax, "경기 로스터는 강화로 넘긴 값을 overMax(300)까지 받아요");
   assert.equal(V.defaultRoster().L.agility, 100);
 });
 
