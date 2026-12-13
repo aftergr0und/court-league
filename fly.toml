@@ -1,0 +1,35 @@
+# 코트 리그 fly.io 설정. 배포 절차: docs/fly-deploy.md
+# app 이름이 이미 쓰이고 있으면 fly apps create 때 만든 이름으로 바꿔 주세요.
+app = "court-league"
+primary_region = "nrt"          # 도쿄. 한국에서 가장 가까운 fly.io 리전
+
+# 끌 때 SIGTERM 을 보내고 30초 기다립니다. 그동안 남은 변경을 Supabase 에 올립니다.
+kill_signal = "SIGTERM"
+kill_timeout = "30s"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8080"
+  HOST = "0.0.0.0"
+  TRUST_PROXY = "1"             # fly.io 프록시 뒤라서 접속자 IP를 X-Forwarded-For 에서 읽음
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"    # 접속이 없어도 서버를 끄지 않음 (리그가 계속 돌아가야 함)
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    # 켤 때 Supabase 에서 데이터를 내려받느라(재시도 포함 최대 약 2분) 늦게 열릴 수 있어 넉넉히 기다립니다.
+    grace_period = "120s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    path = "/api/tactics"       # 로그인 없이 응답하는 가벼운 API
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

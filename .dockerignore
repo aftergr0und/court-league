@@ -1,0 +1,28 @@
+# 리그 데이터·백업 (Supabase에서 내려받음)
+data
+backup-*
+*.bak
+
+# 비밀 설정
+.env
+.env.*
+admin-password.txt
+*.pem
+*.key
+
+# 실행에 필요 없는 것
+node_modules
+test
+docs
+coverage
+logs
+*.log
+.git
+.github
+.claude
+.vscode
+.idea
+README.md
+Dockerfile
+.dockerignore
+fly.toml
