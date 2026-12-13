@@ -99,10 +99,13 @@ test('S급: 캐릭터 풀(관리자 캐릭터 + 자동 캐릭터, 특성당 한 
   assert.deepEqual(gen('u', 12, 0, 0, LEGENDS, allS), gen('u', 12, 0, 0, LEGENDS, allS));
 });
 
-test('S급 풀: 4스텝 특성(도깨비 리그 특성 포함)마다 정확히 한 명, 관리자 캐릭터가 같은 특성 자동 캐릭터보다 우선, 예시 캐릭터는 빠짐', () => {
+test('S급 풀: 4스텝 특성마다 정확히 한 명(도깨비 특성은 도깨비 시장 풀로 분리), 관리자 캐릭터가 같은 특성 자동 캐릭터보다 우선, 예시 캐릭터는 빠짐', () => {
   const ex = shop.exampleLegends(0);
   const pool = shop.legendPool(LEGENDS.concat(ex));
-  const keys = pool.map((l) => l.traitKey);
+  const dok = shop.dokLegendPool(LEGENDS.concat(ex));
+  assert.ok(dok.length === 3 && dok.every((l) => T[l.traitKey].family === 'dokkaebi'), '도깨비 시장 풀 3명');
+  assert.ok(pool.every((l) => T[l.traitKey].family !== 'dokkaebi'), '일반 상점엔 도깨비 특성 없음');
+  const keys = pool.concat(dok).map((l) => l.traitKey);
   assert.equal(new Set(keys).size, keys.length, '특성 중복 없음');
   const elig = Object.keys(T).filter((k) => T[k].step === 4);
   assert.deepEqual(keys.slice().sort(), elig.slice().sort());
@@ -708,4 +711,20 @@ test('노력: 관리자 지급(unit:effort)·차감 거부, 리그 초기화는 
       assert.equal(t.app.store.data.players.find((p) => p.id === u.id).effort, 0);
     }
   } finally { await t.close(); }
+});
+test('선수 강화(12/13): 5강 도전 50000·성공 18%·하강 2%, 단계마다 성공 확률이 낮아지고, 5강 능력치 상승은 +7.5%', () => {
+  const E = require('../src/config').ENHANCE;
+  assert.equal(E.max, 5);
+  assert.deepEqual([E.steps[4].cost, E.steps[4].success, E.steps[4].down], [50000, 0.18, 0.02]);
+  for (let i = 1; i < E.steps.length; i++) {
+    assert.ok(E.steps[i].success < E.steps[i - 1].success, '성공 확률 감소');
+    assert.ok(E.steps[i].cost > E.steps[i - 1].cost, '비용 증가');
+    assert.ok(E.steps[i].down <= 0.02, '하강은 매우 낮게');
+  }
+  const l = shop.AUTO_LEGENDS[0];
+  const base = { position: l.position, potentialStats: l.potentialStats, level: 30, traitKey: l.traitKey };
+  const e0 = athletes.effectiveStats(base), e5 = athletes.effectiveStats(Object.assign({ enhance: 5 }, base));
+  assert.equal(e5.attack, Math.min(200, Math.round(e0.attack * 1.075)));
+  assert.equal(e5.penetration, e0.penetration);
+  assert.equal(athletes.enhanceOf({ enhance: 9 }), 5);
 });

@@ -843,11 +843,12 @@
     function clamp(x) { return Math.max(0, Math.min(100, x / 2)); }
     var h = rows.map(function (r) {
       var k = r[0], c = cur[k] != null ? Number(cur[k]) : 100, d = Number(bon[k]) || 0, b = base[k] != null ? Number(base[k]) : c - d;
-      var pb = clamp(b), pd = Math.max(0, Math.min(100 - pb, d / 2));
-      var pv = pot && pot[k] != null ? Math.min(200, Number(pot[k]) + d) : null;
+      var e = Math.max(0, c - b - d), pb = clamp(b), pd = Math.max(0, Math.min(100 - pb, d / 2)), pe = Math.max(0, Math.min(100 - pb - pd, e / 2)); // e: 강화로 오른 만큼(12/13)
+      var em = 1 + ((a.enhance && a.enhance.bonusPct) || 0) / 100; // 강화 배율(12/13)
+      var pv = pot && pot[k] != null ? Math.min(200, Math.round(Number(pot[k]) * em) + d) : null;
       return '<span class="sb-l">' + r[1] + '</span><span class="sb-bar">' + (pv != null ? '<i class="g" style="width:' + clamp(pv) + '%"></i>' : '') +
-        '<i class="b" style="width:' + pb + '%"></i><i class="d" style="width:' + pd + '%"></i></span>' +
-        '<span class="sb-v"><b' + (d > 0 ? ' class="bn"' : '') + '>' + (b + d) + '</b>' + (pv != null ? '<s>/ ' + pv + '</s>' : '') + '</span>';
+        '<i class="b" style="width:' + pb + '%"></i><i class="d" style="width:' + pd + '%"></i>' + (pe ? '<i class="e" style="width:' + pe + '%"></i>' : '') + '</span>' +
+        '<span class="sb-v"><b' + (e > 0 ? ' class="en"' : d > 0 ? ' class="bn"' : '') + '>' + (b + d + e) + '</b>' + (pv != null ? '<s>/ ' + pv + '</s>' : '') + '</span>';
     }).join('');
     var pen = cur.penetration || 0, pd2 = Number(bon.penetration) || 0, pips = '';
     var pp = pot && pot.penetration != null ? Math.min(4, Number(pot.penetration) + pd2) : pen;
@@ -889,6 +890,7 @@
   }
   function loadShop() {
     if (!state.me) return Promise.resolve();
+    api('/api/dok-market').then(function (r) { state.dokMarket = r; state.dokOffset = (r.now || Date.now()) - Date.now(); if (parseHash().name === 'shop' && state.shop) drawShop(); }).catch(function () {});
     return api('/api/shop').then(setShop).catch(function (e) {
       if (e && e.code === 'no_session') return handleErr(e);
       state.shopErr = e.message;
@@ -919,6 +921,34 @@
       '<div class="arow"><span class="muted grow" style="font-size:.78rem">체력 ' + a.hpMax + '</span>' + (state.me ? btn : '') + '</div></article>';
   }
 
+  // (12/13) 도깨비 시장: 도깨비 리그와 같은 기간·테마. 도깨비 특성 S급 3명을 한정 판매(계정마다 한 번)
+  function dokMarketPeriod(m) {
+    var t = Date.now() + (state.dokOffset || 0);
+    if (m.from && t < m.from) return { st: 'soon', text: '곧 열려요 · ' + dkLeft(m.from - t) + ' 뒤' };
+    if (m.until && t >= m.until) return { st: 'closed', text: '시장이 닫혔어요' };
+    return { st: 'on', text: m.until ? '남은 기간 ' + dkLeft(m.until - t) : '열려 있어요' };
+  }
+  function dokMarketHtml(cur) {
+    var m = state.dokMarket; if (!m || !m.items || !m.items.length) return '';
+    var per = dokMarketPeriod(m); if (per.st === 'closed') return '';
+    var cards = m.items.map(function (it) {
+      var a = it.athlete, arm = state.dokConfirm === it.legendId, poor = cur != null && cur < it.price, btn;
+      if (it.owned) btn = '<button type="button" class="btn small" disabled>영입 완료</button>';
+      else if (per.st !== 'on') btn = '<button type="button" class="btn small" disabled>아직 닫혀 있어요</button>';
+      else if (poor) btn = '<button type="button" class="btn small" disabled>재화 ' + num(it.price - cur) + ' 부족</button>';
+      else btn = '<button type="button" class="btn small dkm-buy' + (arm ? ' arm' : '') + '" data-act="dok-buy" data-id="' + esc(it.legendId) + '">' + (arm ? num(it.price) + ' 재화로 영입 확정' : '영입하기') + '</button>';
+      return '<article class="dkm-card' + (it.owned ? ' owned' : '') + '"><span class="dkm-lim">한정</span>' +
+        '<div class="mk-head">' + gradeBadge('S') + '<span class="nm">' + esc(a.name) + '</span><span class="dkm-price">' + num(it.price) + '<small> 재화</small></span></div>' +
+        '<p class="mk-meta">' + esc(a.position) + ' · ' + esc(POS_NAME[a.position] || a.position) + ' · Lv ' + a.level + '</p>' +
+        traitHtml(a.trait, a.style) + (a.story ? '<p class="mk-story">' + esc(a.story) + '</p>' : '') + statBars(a) +
+        '<div class="arow"><span class="grow dkm-hp">체력 ' + a.hpMax + '</span>' + btn + '</div></article>';
+    }).join('');
+    return '<section class="dk-league dk-market" id="dk-market"><div class="dk-mist" aria-hidden="true"></div>' +
+      '<header class="dk-hero"><p class="dk-kick"><span class="dk-badge">LIMITED</span><span id="dkm-period" class="dk-period">' + esc(per.text) + '</span></p>' +
+      '<h2 class="dk-title">도깨비 시장</h2>' +
+      '<p class="dk-sub">달 없는 밤, 도깨비 리그가 열린 동안만 서는 장터예요. 여기 선수들은 <b>일반 상점에는 나오지 않는 한정판 S급</b>이에요. 시장이 닫히면 다시 살 수 없어요. 선수마다 한 번씩 영입할 수 있어요.</p></header>' +
+      '<div class="dkm-grid">' + cards + '</div></section>';
+  }
   function drawShop() {
     if (!state.me) return renderShop();
     var cur = myCurrency(), sh = state.shop;
@@ -928,13 +958,14 @@
       '<div class="arow shop-bar"><span class="grow">다음 초기화까지 <b class="cd" id="shop-cd">' + fmtCd(shopRemainingMs()) + '</b></span>' +
       '<button type="button" class="btn small' + (armR ? ' danger' : '') + '" data-act="shop-reroll"' + (poorR ? ' disabled' : '') + '>' + (armR ? '한 번 더 눌러 새로고침 (' + sh.rerollCost + ' 재화)' : '새로고침 (' + sh.rerollCost + ' 재화)') + '</button></div>' +
       '<p class="hint">산 선수는 <a href="#team">선수단</a>에서 배치해요.</p></section>';
-    view.innerHTML = top + '<div class="shop-grid">' + sh.slots.map(function (s) { return shopCardHtml(s, cur); }).join('') + '</div>';
+    view.innerHTML = top + dokMarketHtml(cur) + '<div class="shop-grid">' + sh.slots.map(function (s) { return shopCardHtml(s, cur); }).join('') + '</div>';
   }
   // 카운트다운(1초마다 숫자만 바꾸고, 0이 되면 상점을 다시 불러와요)
   setInterval(function () {
     if (parseHash().name !== 'shop' || !state.shop || !state.me) return;
     var left = shopRemainingMs(), el = $('#shop-cd');
     if (el) el.textContent = fmtCd(left);
+    var dpe = $('#dkm-period'); if (dpe && state.dokMarket) dpe.textContent = dokMarketPeriod(state.dokMarket).text;
     if (left <= 0 && !state.shopLoading && Date.now() - (state.shopLoadedAt || 0) > 2500) {
       state.shopLoading = true;
       loadShop().then(function () { state.shopLoading = false; if (parseHash().name === 'shop') { toast('상점이 새로 바뀌었어요.'); drawShop(); } });
@@ -981,6 +1012,21 @@
     return '<div class="dk-train"><h3>훈련 <small>노력 ' + num(effort != null ? effort : 0) + ' 보유</small></h3><div class="train-row">' + btns + '</div>' + short + '</div>';
   }
 
+  // (12/13) 선수 강화: 최고 레벨 선수만, 재화로 최대 5강. 성공·실패·하강 확률을 그대로 보여 줘요.
+  function pct(x) { var v = Math.round(x * 1000) / 10; return (v % 1 ? v.toFixed(1) : String(v)) + '%'; }
+  function enhHtml(a) {
+    var E = a.enhance; if (!E) return '';
+    var stars = ''; for (var k = 1; k <= E.max; k++) stars += '<i class="' + (k <= E.level ? 'on' : '') + '"></i>';
+    var head = '<h3>강화 <small>' + (E.level ? E.level + '강 · 능력치 +' + E.bonusPct + '%' : '아직 강화하지 않았어요') + '</small></h3><div class="enh-stars" role="img" aria-label="' + E.level + ' / ' + E.max + '강">' + stars + '</div>';
+    if (!E.unlocked) return '<div class="dk-enh lock">' + head + '<p class="muted enh-lock">Lv 30(최고 레벨)에 도달하면 강화할 수 있어요. 1강마다 능력치(관통 제외) +' + E.statPct + '%예요.</p></div>';
+    if (!E.next) return '<div class="dk-enh max">' + head + '<p class="enh-max">최고 강화에 도달했어요!</p></div>';
+    var n = E.next, cur = myCurrency(), poor = cur != null && cur < n.cost, arm = state.enhConfirm === a.id;
+    var odds = '<div class="enh-odds"><span class="ok">성공 <b>' + pct(n.success) + '</b></span><span class="fl">실패 <b>' + pct(n.fail) + '</b><small>그대로</small></span>' + (n.down ? '<span class="dn">하강 <b>' + pct(n.down) + '</b><small>1단계 ↓</small></span>' : '') + '</div>';
+    var btn = '<button type="button" class="btn small enh-btn' + (arm ? ' danger' : ' primary') + '" data-act="enhance" data-id="' + esc(a.id) + '"' + (poor ? ' disabled' : '') + '>' +
+      (poor ? '재화 ' + num(n.cost - cur) + ' 부족' : arm ? '한 번 더 눌러 ' + num(n.cost) + ' 재화로 도전' : (E.level + 1) + '강 도전 · ' + num(n.cost) + ' 재화') + '</button>';
+    return '<div class="dk-enh' + (state.enhFx && state.enhFx.id === a.id ? ' fx-' + state.enhFx.result : '') + '">' + head + odds + '<p class="muted enh-note">성공하면 ' + (E.level + 1) + '강(능력치 +' + Math.round(E.statPct * (E.level + 1) * 10) / 10 + '%). 재화는 결과와 상관없이 써요.</p>' + btn + '</div>';
+  }
+
   // 한계 돌파(v23): 카드용 작은 표시와 선수 시트 섹션
   var LB_ERR = { grade_too_low: 'A급 이상 선수만 한계 돌파할 수 있어요.', not_ready: '아직 기록이 모자라요.', already_done: '이미 한계 돌파한 선수예요.', not_broken: '먼저 한계 돌파를 해야 해요.', insufficient_effort: '노력이 부족해요.', pending_choice: '먼저 새 특성과 기존 특성 중 하나를 골라 주세요.', no_candidates: '뽑을 수 있는 특성이 더 없어요.' };
   function lbMark(a) {
@@ -988,6 +1034,7 @@
     return ' <span class="lb-mark" title="한계 돌파 가능" aria-label="한계 돌파 가능">◆</span>';
   }
   // 이름 색: 한계 돌파를 마친 선수만 .lb-name (공용)
+  function enhTag(a) { var e = a && a.enhance && a.enhance.level; return e ? ' <span class="enh-tag e' + e + '" title="' + e + '강">+' + e + '</span>' : ''; }
   function lbNameCls(a) { var L = a && a.limitBreak; return L && L.done ? ' lb-name' : ''; }
   function lbNameAttr(a) { var L = a && a.limitBreak; return L && L.done ? ' title="한계 돌파 완료"' : ''; }
   function lbPct(L) { return Math.max(0, Math.min(100, Math.round((L.count || 0) / (L.need || 1) * 100))); }
@@ -1053,7 +1100,7 @@
     }
     return '<button type="button" class="dk-slot p-' + pos + (on ? ' on' : '') + lbCls(a) + '" data-act="team-slot" data-pos="' + pos + '" aria-label="' + POS_NAME[pos] + ' ' + esc(a.name) + ', 눌러서 교체">' +
       '<span class="dk-pos">' + pos + '</span><span class="dk-ovr">' + gradeBadge(a.grade) + ovrOf(a) + '</span>' +
-      '<span class="dk-nm' + lbNameCls(a) + '"' + lbNameAttr(a) + '>' + esc(a.name) + '</span><span class="dk-lv">Lv ' + a.level + (a.trait ? ' · ' + stepMark(a.trait.step, true) + esc(a.trait.label) : '') + lbMark(a) + '</span>' +
+      '<span class="dk-nm' + lbNameCls(a) + '"' + lbNameAttr(a) + '>' + esc(a.name) + enhTag(a) + '</span><span class="dk-lv">Lv ' + a.level + (a.trait ? ' · ' + stepMark(a.trait.step, true) + esc(a.trait.label) : '') + lbMark(a) + '</span>' +
       '<span class="dk-swap">' + (on ? '교체할 선수를 고르세요' : '눌러서 교체') + '</span>' + lbProg(a) + '</button>';
   }
 
@@ -1067,7 +1114,7 @@
     return '<div class="dk-card p-' + a.position + (isOn ? ' is-on' : '') + lbCls(a) + '">' +
       '<button type="button" class="dk-open" data-act="ath-open" data-id="' + esc(a.id) + '">' +
       '<span class="dk-top"><span class="dk-pos">' + a.position + '</span><span class="dk-ovr">' + gradeBadge(a.grade) + ovrOf(a) + diff + '</span></span>' +
-      '<span class="dk-nm' + lbNameCls(a) + '"' + lbNameAttr(a) + '>' + esc(a.name) + '</span>' +
+      '<span class="dk-nm' + lbNameCls(a) + '"' + lbNameAttr(a) + '>' + esc(a.name) + enhTag(a) + '</span>' +
       '<span class="dk-lv">Lv ' + a.level + (isOn ? ' · <b>출전 중</b>' : '') + lbMark(a) + '</span>' +
       (a.trait ? '<span class="dk-trait">' + stepBadge(a.trait) + esc(a.trait.label) + '</span>' : '') +
       (a.style ? '<span class="dk-trait">' + esc(a.style.label) + '</span>' : '') +
@@ -1152,7 +1199,7 @@
     var cmp = starter ? '<p class="vs-line"><small>지금 주전 ' + esc(starter.name) + ' (종합 ' + ovrOf(starter) + ')보다</small><span class="' + (ovrOf(a) >= ovrOf(starter) ? 'up' : 'down') + '">종합 ' + signed(ovrOf(a) - ovrOf(starter)) + '</span></p>' : '';
     var effort = info.me.effort != null ? info.me.effort : 0, opening = el.hidden;
     el.querySelector('.sheet-card').innerHTML =
-      '<div class="arow sheet-head"><span class="dk-pos big p-' + a.position + '">' + a.position + '</span>' + gradeBadge(a.grade) + '<h2 class="grow" style="margin:0"><span class="' + lbNameCls(a).trim() + '">' + esc(a.name) + '</span></h2><span class="dk-ovr big">' + ovrOf(a) + '</span><button type="button" class="sheet-x" data-act="ath-close" aria-label="닫기">✕</button></div>' +
+      '<div class="arow sheet-head"><span class="dk-pos big p-' + a.position + '">' + a.position + '</span>' + gradeBadge(a.grade) + '<h2 class="grow" style="margin:0"><span class="' + lbNameCls(a).trim() + '">' + esc(a.name) + '</span>' + enhTag(a) + '</h2><span class="dk-ovr big">' + ovrOf(a) + '</span><button type="button" class="sheet-x" data-act="ath-close" aria-label="닫기">✕</button></div>' +
       '<div class="xp-row"><strong style="color:var(--fg)">Lv ' + a.level + '</strong><div class="bar" style="--f:' + f + '" role="img" aria-label="경험치 ' + a.exp + ' / ' + a.expToNext + '"></div><span>' + (a.maxLevel ? '최고 레벨' : a.exp + ' / ' + a.expToNext) + '</span></div>' +
       traitHtml(a.trait, a.style) + (a.story ? '<p class="mk-story">' + esc(a.story) + '</p>' : '') +
       statBars(a) + cmp +
@@ -1160,6 +1207,7 @@
         : '<button type="button" class="btn primary" data-act="set-starter" data-id="' + esc(a.id) + '" data-pos="' + esc(a.position) + '">' + POS_NAME[a.position] + ' 주전으로 넣기</button>') +
       lbHtml(a, effort) +
       trainHtml(a, effort) +
+      enhHtml(a) +
       '<div class="dk-release"><button type="button" class="btn danger-o" data-act="ath-release" data-id="' + esc(a.id) + '"' + (on ? ' disabled' : '') + '>방출 (+' + (a.releasePrice || 0) + ' 재화' + (a.releaseEffort != null ? ', +' + a.releaseEffort + ' 노력' : '') + ')</button>' +
       (on ? '<small class="muted">출전 중인 선수는 방출할 수 없어요. 먼저 다른 선수로 바꿔 주세요.</small>' : '') + '</div>';
     el.hidden = false;
@@ -1310,6 +1358,7 @@ function loadTraits() {
     }
     view.innerHTML = '<section class="card tr-page"><div class="arow"><h2 class="grow">선수 도감</h2>' + filt + '</div>' + codexTabs('players') +
       sect('S+급', state.codex.sPlus || [], '상점에는 나오지 않아요.') +
+      sect('S급 · 도깨비 시장 한정', state.codex.dok || [], '도깨비 리그 기간에만 도깨비 시장에서 ' + num(((state.codex.dok || [])[0] || {}).price || 150000) + ' 재화에 팔아요. 일반 상점에는 나오지 않아요.') +
       sect('S급', state.codex.s || [], '상점 S급 슬롯에 나오는 선수예요. 특성마다 한 명씩이고, 능력치는 Lv30 최대치예요.') + '</section>';
   }
   function renderTraits() {
@@ -2035,7 +2084,21 @@ function loadTraits() {
       }).catch(function (err) { done(); handleErr(err); });
       return;
     }
-if (act === 'shop-buy' || act === 'shop-reroll') {
+if (act === 'dok-buy') {
+      if (state.dokConfirm !== id) {
+        state.dokConfirm = id; drawShop();
+        clearTimeout(state.dokTimer); state.dokTimer = setTimeout(function () { state.dokConfirm = null; if (parseHash().name === 'shop') drawShop(); }, 4000);
+        return;
+      }
+      state.dokConfirm = null; b.disabled = true;
+      api('/api/dok-market/buy', { method: 'POST', body: { legendId: id } }).then(function (r) {
+        toast('👹 ' + r.athlete.name + ' 선수를 영입했어요! 선수단에서 배치하세요.');
+        if (state.meInfo && state.meInfo.me) state.meInfo.me.currency = r.currency;
+        state.dokMarket = r.market; state.meInfo = null; return loadMe();
+      }).catch(handleErr).then(function () { if (parseHash().name === 'shop') drawShop(); });
+      return;
+    }
+    if (act === 'shop-buy' || act === 'shop-reroll') {
       var isBuy = act === 'shop-buy', slotN = Number(b.dataset.slot);
       if (!state.shop) return;
       // 두 번 눌러 실행(실수 방지). 4초 안에 다시 누르지 않으면 원래대로.
@@ -2068,6 +2131,24 @@ if (act === 'shop-buy' || act === 'shop-reroll') {
         toast(ra.name + ' 선수를 방출했어요. +' + r.refund + ' 재화' + (r.effortGained ? ', +' + r.effortGained + ' 노력' : ''));
         state.teamDetail = null; state.meInfo = null; return loadMe();
       }).catch(handleErr).then(function () { if (parseHash().name === 'team') renderTeam(); });
+      return;
+    }
+    if (act === 'enhance') {
+      var ea = ((state.meInfo && state.meInfo.athletes) || []).filter(function (x) { return x.id === id; })[0];
+      if (!ea) return;
+      if (state.enhConfirm !== id) {
+        state.enhConfirm = id; renderAthSheet();
+        clearTimeout(state.enhTimer); state.enhTimer = setTimeout(function () { state.enhConfirm = null; if (state.teamDetail === id) renderAthSheet(); }, 4000);
+        return;
+      }
+      state.enhConfirm = null; b.disabled = true;
+      api('/api/me/athletes/' + encodeURIComponent(id) + '/enhance', { method: 'POST' }).then(function (r) {
+        toast(r.result === 'success' ? '강화 성공! ' + r.athlete.name + ' +' + r.to + '강' : r.result === 'down' ? '강화 실패… 한 단계 내려가 +' + r.to + '강이 됐어요.' : '강화 실패. 단계는 그대로예요.');
+        if (state.meInfo && state.meInfo.me) state.meInfo.me.currency = r.currency;
+        state.meInfo.athletes = state.meInfo.athletes.map(function (x) { return x.id === r.athlete.id ? r.athlete : x; });
+        state.enhFx = { id: id, result: r.result }; setTimeout(function () { state.enhFx = null; }, 900);
+        renderAthSheet(); if (parseHash().name === 'team') renderTeam();
+      }).catch(function (err) { handleErr(err); renderAthSheet(); });
       return;
     }
     if (act === 'train') {

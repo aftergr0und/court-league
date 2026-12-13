@@ -119,7 +119,11 @@ function rerollCost(rerolls) {
  */
 // (12/13) S급 캐릭터 풀 = 관리자가 만든 캐릭터(먼저 만든 순) + 자동 캐릭터(src/auto-legends.js). 특성 하나당 한 명, 4스텝 이상 특성만.
 //   예전 예시 캐릭터(lg_example_*)는 자동 캐릭터로 바뀌면서 상점에 더 나오지 않아요(이미 가진 선수는 그대로).
-function legendPool(dbLegends) {
+// (12/13 Song) 도깨비 특성(family 'dokkaebi') S급은 일반 상점에 안 나오고 도깨비 시장에서만 팔아요.
+function isDokLegend(l) { const t = l && volley.balance.traits[l.traitKey]; return !!(t && t.family === 'dokkaebi'); }
+function legendPool(dbLegends) { return fullLegendPool(dbLegends).filter((l) => !isDokLegend(l)); }
+function dokLegendPool(dbLegends) { return fullLegendPool(dbLegends).filter(isDokLegend); }
+function fullLegendPool(dbLegends) {
   const out = [], seen = new Set();
   const T = volley.balance.traits;
   const custom = (dbLegends || []).filter((l) => l && l.active !== false && !/^lg_example_/.test(l.id) && T[l.traitKey] && T[l.traitKey].step >= 4) // S급은 4스텝 이상만.slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
@@ -333,5 +337,5 @@ function exampleLegends(t) {
 module.exports = {
   SLOT_POSITIONS, fnv, rollStats, rollTraitKey, priceOf, releasePrice, rerollCost,
   generateSlot, generateSlots, stateOf, athleteFromSpec, slotView, shopView, athleteInfo,
-  makeLegend, updateLegend, legendView, legendWarning, exampleLegends, legendPool, AUTO_LEGENDS,
+  makeLegend, updateLegend, legendView, legendWarning, exampleLegends, legendPool, dokLegendPool, isDokLegend, AUTO_LEGENDS,
 };

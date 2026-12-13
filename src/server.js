@@ -355,6 +355,7 @@ function createApp(opts = {}) {
     if (!p || !p.active) throw new HttpError(401, '먼저 로그인해 주세요.', 'no_session');
     return p;
   }
+  function optionalPlayer(req) { try { return requirePlayer(req); } catch (e) { return null; } }
   function requireAdmin(req) {
     const token = req.headers['x-admin-token'];
     const exp = token && adminTokens.get(token);
@@ -401,10 +402,17 @@ function createApp(opts = {}) {
       level: a.level, exp: a.exp, expToNext: progression.expToNext(a.level), maxLevel: a.level >= progression.MAX_LEVEL,
       potentialStats: a.potentialStats, currentStats: eff, baseStats: athletesLib.currentStats(a), statBonus: athletesLib.statBonusOf(a),
       hpMax: Math.round(volley.hpMax(eff) * 10) / 10,
+      enhance: enhanceView(a),
       createdAt: a.createdAt, trait: athletesLib.traitOf(a), extraTrait: athletesLib.extraTraitOf(a), limitBreak: athletesLib.limitBreakView(a), style: athletesLib.styleOf(a), wsStyle: a.wsStyle || null, legendId: a.legendId || null,
     };
   }
 
+  // (12/13) 강화 정보: 지금 단계, 다음 도전(비용·성공·실패·하강 확률), 능력치 배율
+  function enhanceView(a) {
+    const E = cfg.ENHANCE, lv = athletesLib.enhanceOf(a), st = E.steps[lv];
+    return { level: lv, max: E.max, statPct: E.statPct, bonusPct: Math.round(E.statPct * lv * 10) / 10, unlocked: a.level >= progression.MAX_LEVEL,
+      next: st ? { cost: st.cost, success: st.success, down: lv > 0 ? st.down : 0, fail: Math.round((1 - st.success - (lv > 0 ? st.down : 0)) * 1000) / 1000 } : null };
+  }
   function matchView(m, viewerId) {
     const role = m.a === viewerId ? 'starter' : 'opponent';
     const otherId = role === 'starter' ? m.b : m.a;
@@ -497,6 +505,7 @@ function createApp(opts = {}) {
     const pick = (l, extra) => Object.assign({ id: l.id || l.legendId, name: l.name, grade: l.grade || 'S', position: l.position, potentialStats: Object.assign({}, l.potentialStats), traitKey: l.traitKey, wsStyle: l.wsStyle || null, story: l.story || '' }, extra || {});
     return {
       s: shopLib.legendPool(db.legends).map((l) => pick(l, { source: 'shop' })),
+      dok: shopLib.dokLegendPool(db.legends).map((l) => pick(l, { source: 'dok_market', price: cfg.DOK_MARKET.price })),
       sPlus: [pick(stagesLib.DOKKAEBI_REWARD, { grade: 'S+', source: '도깨비 리그 10단계 보상' })],
     };
   });
@@ -652,6 +661,31 @@ function createApp(opts = {}) {
     return { athlete: athleteView(a), effort: me.effort || 0, transaction: tx, leveledUp: result.leveledUp, levelsGained: result.levelsGained };
   });
 
+  /* ---------------- 선수 강화(12/13) ---------------- */
+  route('POST', '/api/me/athletes/:id/enhance', ({ req, params }) => {
+    const me = requirePlayer(req);
+    const a = findAthlete(params.id);
+    if (!a || a.ownerId !== me.id || !(me.ownedAthleteIds || []).includes(a.id)) throw new HttpError(404, '본인 소유의 선수만 강화할 수 있어요.', 'no_athlete');
+    if (a.level < progression.MAX_LEVEL) throw new HttpError(409, `Lv ${progression.MAX_LEVEL}(최고 레벨)에 도달한 선수만 강화할 수 있어요.`, 'not_max_level');
+    const E = cfg.ENHANCE, from = athletesLib.enhanceOf(a), st = E.steps[from];
+    if (!st) throw new HttpError(409, `이미 최고 강화(${E.max}강)예요.`, 'max_enhance');
+    if ((me.currency || 0) < st.cost) throw new HttpError(409, '재화가 부족해요.', 'insufficient_funds');
+    const down = from > 0 ? st.down : 0;
+    const r = crypto.randomInt(0, 100000) / 100000;
+    const result = r < st.success ? 'success' : r < st.success + down ? 'down' : 'fail';
+    const to = result === 'success' ? from + 1 : result === 'down' ? from - 1 : from;
+    let tx;
+    try {
+      tx = recordTx(me, { amount: -st.cost, kind: 'athlete_enhance', athleteId: a.id, note: `${a.name} ${from + 1}강 도전 · ${result === 'success' ? '성공' : result === 'down' ? '하강' : '실패'}` });
+    } catch (e) {
+      if (e.code === 'insufficient_funds') throw new HttpError(409, '재화가 부족해요.', 'insufficient_funds');
+      throw e;
+    }
+    if (to) a.enhance = to; else delete a.enhance;
+    store.save();
+    return { result, from, to, athlete: athleteView(a), currency: me.currency || 0, transaction: tx };
+  });
+
   /* ---------------- 한계 돌파(v23) ---------------- */
   function ownedAthlete(me, id) {
     const a = findAthlete(id);
@@ -752,6 +786,45 @@ function createApp(opts = {}) {
   }
 
   route('GET', '/api/shop', ({ req }) => shopViewOf(requirePlayer(req)));
+
+  /* ---------------- 도깨비 시장(12/13) ---------------- */
+  // 도깨비 리그와 같은 기간에만 열려요. 도깨비 특성 S급을 한 명씩 한정 판매(계정마다 한 번).
+  function dokMarketView(me) {
+    const ch = stagesLib.CHAPTERS.find((c) => c.id === 'dokkaebi') || {};
+    const t = now(), period = ch.from && t < ch.from ? 'soon' : ch.until && t >= ch.until ? 'closed' : 'on';
+    const owned = me ? ownedLegendIdsOf(me) : new Set();
+    const items = shopLib.dokLegendPool(db.legends).map((l) => {
+      const spec = { grade: 'S', position: l.position, name: l.name, story: l.story || '', level: progression.START_LEVEL, potentialStats: Object.assign({}, l.potentialStats), traitKey: l.traitKey, wsStyle: l.position === 'WS' ? (l.wsStyle || 'power') : null, legendId: l.id, price: cfg.DOK_MARKET.price };
+      return { legendId: l.id, price: spec.price, owned: owned.has(l.id), athlete: shopLib.athleteInfo(shopLib.athleteFromSpec(spec, { id: 'dok_preview', ownerId: 'shop', createdAt: 0 }).athlete), _spec: spec };
+    });
+    return { from: ch.from || null, until: ch.until || null, now: t, period, price: cfg.DOK_MARKET.price, items };
+  }
+  const publicDok = (v) => Object.assign({}, v, { items: v.items.map((it) => { const o = Object.assign({}, it); delete o._spec; return o; }) });
+  route('GET', '/api/dok-market', ({ req }) => publicDok(dokMarketView(optionalPlayer(req))));
+  route('POST', '/api/dok-market/buy', ({ req, body }) => {
+    const me = requirePlayer(req);
+    const v = dokMarketView(me);
+    if (v.period === 'soon') throw new HttpError(409, '도깨비 시장은 아직 열리지 않았어요.', 'dok_market_soon');
+    if (v.period === 'closed') throw new HttpError(409, '도깨비 시장이 닫혔어요.', 'dok_market_closed');
+    const it = v.items.find((x) => x.legendId === String(body.legendId || ''));
+    if (!it) throw bad('없는 선수예요.', 'bad_legend');
+    if (it.owned) throw new HttpError(409, '이미 가진 선수예요.', 'already_owned');
+    if ((me.currency || 0) < it.price) throw new HttpError(409, '재화가 부족해요.', 'insufficient_funds');
+    const made = shopLib.athleteFromSpec(it._spec, { id: newId('ath'), ownerId: me.id, createdAt: now() });
+    if (made.error) throw new HttpError(500, '선수를 만들 수 없어요.', 'server');
+    made.athlete.origin = 'dok_market';
+    let tx;
+    try {
+      tx = recordTx(me, { amount: -it.price, kind: 'athlete_purchase', athleteId: made.athlete.id, note: `도깨비 시장 S급 ${it._spec.name} 구매` });
+    } catch (e) {
+      if (e.code === 'insufficient_funds') throw new HttpError(409, '재화가 부족해요.', 'insufficient_funds');
+      throw e;
+    }
+    db.athletes.push(made.athlete);
+    me.ownedAthleteIds = (me.ownedAthleteIds || []).concat(made.athlete.id);
+    store.save();
+    return { athlete: athleteView(made.athlete), currency: me.currency || 0, transaction: tx, market: publicDok(dokMarketView(me)) };
+  });
 
   // 구매: 검증 → 재화 차감 + 거래 기록 → 선수 생성(소유권) → 산 슬롯 표시를 한 번에 처리합니다(await 없음).
   route('POST', '/api/shop/buy', ({ req, body }) => {

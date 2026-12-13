@@ -125,8 +125,13 @@ function currentStats(athlete) {
 
 // 실효 능력치(v15): 현재 능력치 + 능력치 특성(1·2스텝)의 보너스. 각 능력치는 stats.max를 넘지 않고,
 // 민첩성 보너스는 리베로만 받아요. 엔진·종합 능력치(OVR)·화면 표시는 모두 이 값을 써요.
+// (12/13) 강화 단계(0~5)와 강화 배율: 레벨 능력치에 +statPct% × 단계(관통 제외)
+function enhanceOf(athlete) { const e = Math.floor(Number(athlete && athlete.enhance) || 0); return Math.max(0, Math.min(cfgEnh().max, e)); }
+function cfgEnh() { return require('./config').ENHANCE; }
 function effectiveStats(athlete) {
   const out = currentStats(athlete);
+  const enh = enhanceOf(athlete);
+  if (enh) { const m = 1 + cfgEnh().statPct / 100 * enh; for (const k of ['defense', 'speed', 'attack', 'agility']) if (out[k] != null) out[k] = Math.min(volley.balance.stats.max, Math.round(out[k] * m)); }
   const bonus = statBonusOf(athlete);
   const max = volley.balance.stats.max;
   for (const [k, v] of Object.entries(bonus)) out[k] = Math.min(max, (out[k] == null ? 0 : out[k]) + v);
@@ -373,5 +378,5 @@ function teamOvr(roster) {
 module.exports = {
   POSITIONS, NAME_MAX, STORY_MAX, GRADES, GRADE_CUTS, gradeRank, gradeOfStats, positionScore, gradeScoreRange,
   ovrOfStats, teamOvr, makeAthlete, currentStats, effectiveStats, statBonusOf, rosterFromLineup, validateLineup,
-  traitKeyOf, traitOf, extraTraitKeyOf, extraTraitOf, limitBreakCandidates, limitBreakView, usageFromEvents, usageCountOf, emptyUsage, USAGE_FIELDS, LB_METRICS, traitKeysFor, starterTraitKey, traitsFromLineup, cleanTrait, cleanStyle, styleKeyOf, styleOf,
+  enhanceOf, traitKeyOf, traitOf, extraTraitKeyOf, extraTraitOf, limitBreakCandidates, limitBreakView, usageFromEvents, usageCountOf, emptyUsage, USAGE_FIELDS, LB_METRICS, traitKeysFor, starterTraitKey, traitsFromLineup, cleanTrait, cleanStyle, styleKeyOf, styleOf,
 };

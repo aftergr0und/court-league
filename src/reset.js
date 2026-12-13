@@ -55,7 +55,7 @@ function resetLeague(db, opts = {}) {
       const a = lineup[pos];
       a.level = progression.START_LEVEL; a.exp = 0;
       a.grade = 'C'; a.traitKey = athletesLib.starterTraitKey(a.id, pos);
-      delete a.usage; delete a.limitBreak; delete a.extraTraitKey; delete a.extraPending; delete a.extraDraws; // 한계 돌파 기록도 처음으로
+      delete a.usage; delete a.limitBreak; delete a.extraTraitKey; delete a.extraPending; delete a.extraDraws; delete a.enhance; // 한계 돌파·강화 기록도 처음으로
       a.ownerId = p.id; delete a.releasedAt; delete a.releasedFrom;
       keep.add(a.id);
       ids[pos] = a.id;

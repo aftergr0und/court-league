@@ -1005,3 +1005,40 @@ body.sheet-open { overflow: hidden; }
 .recent li.lv-top { flex-wrap: wrap; }
 .lv-feat { display: inline-block; margin-right: 8px; padding: 1px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; color: #fff; background: linear-gradient(90deg, #FF5A7A, #FF9A4D); }
 .lv-feat.stg { background: linear-gradient(90deg, #4D7CFF, #8E7BFF); }
+
+/* (12/13) 선수 강화 */
+.enh-tag { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 6px; font: 800 .72em var(--font-num); vertical-align: middle; color: #fff; background: linear-gradient(135deg, #6C8CFF, #9C6BFF); box-shadow: 0 0 6px rgba(140,110,255,.45); }
+.enh-tag.e4 { background: linear-gradient(135deg, #FF8A4D, #FF4D7A); box-shadow: 0 0 8px rgba(255,90,110,.55); }
+.enh-tag.e5 { color: #2A1A00; background: linear-gradient(135deg, #FFF1B8, #F6C64A 50%, #D99A1F); box-shadow: 0 0 10px rgba(246,198,74,.75); }
+.sb-bar i.e { background: linear-gradient(90deg, #8C6BFF, #C9A2FF); }
+.sb-v b.en { color: #8C6BFF; }
+.dk-enh { margin-top: 12px; padding: 12px; border-radius: 14px; border: 1px solid var(--line); background: linear-gradient(160deg, rgba(140,107,255,.08), transparent 60%); }
+.dk-enh h3 { margin: 0 0 6px; font-size: 1rem; } .dk-enh h3 small { color: var(--muted); font-weight: 600; margin-left: 4px; }
+.enh-stars { display: flex; gap: 6px; margin-bottom: 8px; }
+.enh-stars i { width: 22px; height: 8px; border-radius: 4px; background: var(--line); transition: background .3s, box-shadow .3s; }
+.enh-stars i.on { background: linear-gradient(90deg, #8C6BFF, #C9A2FF); box-shadow: 0 0 8px rgba(140,107,255,.6); }
+.dk-enh.max .enh-stars i.on { background: linear-gradient(90deg, #F6C64A, #FFF1B8); box-shadow: 0 0 8px rgba(246,198,74,.8); }
+.enh-odds { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; font-size: .8rem; }
+.enh-odds span { padding: 3px 9px; border-radius: 999px; background: var(--surface-2, rgba(127,127,127,.12)); }
+.enh-odds b { margin-left: 3px; font-variant-numeric: tabular-nums; } .enh-odds small { margin-left: 4px; color: var(--muted); }
+.enh-odds .ok b { color: #2BB673; } .enh-odds .fl b { color: var(--muted); } .enh-odds .dn b { color: #E5484D; }
+.enh-note, .enh-lock { margin: 4px 0 8px; font-size: .78rem; } .enh-max { margin: 4px 0 0; font-weight: 700; color: #D99A1F; }
+.dk-enh.fx-success { animation: enhok .8s ease-out; } .dk-enh.fx-fail { animation: enhfl .5s ease-out; } .dk-enh.fx-down { animation: enhdn .7s ease-out; }
+@keyframes enhok { 0% { box-shadow: 0 0 0 0 rgba(140,107,255,.9); } 100% { box-shadow: 0 0 0 16px rgba(140,107,255,0); } }
+@keyframes enhfl { 25% { transform: translateX(-4px); } 50% { transform: translateX(4px); } 75% { transform: translateX(-2px); } }
+@keyframes enhdn { 0% { box-shadow: 0 0 0 0 rgba(229,72,77,.9); } 100% { box-shadow: 0 0 0 16px rgba(229,72,77,0); } }
+
+/* (12/13) 도깨비 시장: 도깨비 리그 테마 공유 */
+.dk-market { margin: 0 0 14px; }
+.dk-market .dk-sub b { color: var(--dk-gold2); }
+.dkm-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.dkm-card { position: relative; padding: 12px; border-radius: 14px; background: #141417; border: 1px solid rgba(217,164,65,.55); color: var(--dk-ink); box-shadow: 0 0 18px rgba(217,164,65,.08); overflow: hidden; }
+.dkm-card::after { content: ""; position: absolute; top: -50%; bottom: -50%; width: 30%; left: -40%; transform: rotate(18deg); pointer-events: none; background: linear-gradient(90deg, transparent, rgba(246,210,122,.10), transparent); animation: dksweep 5s ease-in-out infinite; }
+.dkm-card.owned { opacity: .7; border-color: #3A2E18; }
+.dkm-card .nm { color: #FFF6E2; font-weight: 900; font-size: 1.1rem; white-space: nowrap; } .dkm-card .mk-meta, .dkm-card .mk-story, .dkm-card .muted, .dkm-hp { color: var(--dk-mute); font-size: .78rem; }
+.dkm-card .mk-head { display: flex; align-items: center; gap: 6px; }
+.dkm-price { margin-left: auto; font: 900 1rem var(--font-num); color: var(--dk-gold2); } .dkm-price small { font-size: .7rem; color: var(--dk-mute); }
+.dkm-lim { position: absolute; top: 0; right: 0; padding: 2px 10px 3px 12px; border-radius: 0 0 0 10px; font-size: .66rem; font-weight: 900; letter-spacing: .12em; color: #0A0A0C; background: linear-gradient(90deg, var(--dk-gold2), var(--dk-gold)); }
+.dkm-card .mk-head { padding-right: 34px; }
+.dkm-card .btn.dkm-buy { color: #0A0A0C; font-weight: 800; border: 0; background: linear-gradient(90deg, var(--dk-gold2), var(--dk-gold)); }
+.dkm-card .btn.dkm-buy.arm { color: #fff; background: linear-gradient(90deg, #C8361F, #E8613C); box-shadow: 0 0 12px rgba(200,54,31,.6); }
