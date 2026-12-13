@@ -980,3 +980,23 @@ body.sheet-open { overflow: hidden; }
 .dk-face.in { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -0.22em; margin-right: 1px; border-radius: 50%; background: #050506; box-shadow: 0 0 0 1px var(--dk-gold); }
 .step.s5 { padding: 1px; box-sizing: border-box; }
 .sk-chip.s5 .sk-ic b { background: #050506; padding: 0.5px; box-sizing: border-box; }
+
+/* (12/13) 선수 도감 */
+.cx-tabs { margin: 6px 0 10px; }
+.cx-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.cx-card { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: rgba(255,255,255,0.02); }
+.cx-card.sp { border-color: rgba(246,210,122,0.55); background: linear-gradient(160deg, rgba(246,210,122,0.08), rgba(30,107,255,0.06)); }
+.cx-h { display: flex; align-items: center; gap: 8px; }
+.cx-n { font-size: 1rem; }
+.cx-h small { color: var(--muted); margin-left: auto; font-size: 0.78rem; }
+.cx-src { margin: 4px 0 0; font-size: 0.75rem; color: #F6D27A; }
+.cx-stats { margin: 10px 0 8px; display: grid; gap: 4px; }
+.cx-st { display: grid; grid-template-columns: 3.4em 1fr 2.6em; align-items: center; gap: 6px; font-size: 0.78rem; }
+.cx-st span { color: var(--muted); }
+.cx-st i { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.cx-st i b { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #5FD4FF, #8E7BFF); }
+.cx-st em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
+.cx-st em.cx-pen { grid-column: 2 / 4; text-align: left; }
+.cx-tr { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.cx-tr small { color: var(--muted); font-size: 0.75rem; }
+.cx-story { margin: 6px 0 0; font-size: 0.78rem; color: var(--muted); line-height: 1.45; }

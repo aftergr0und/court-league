@@ -478,6 +478,15 @@ function createApp(opts = {}) {
     });
   });
 
+  // (12/13) 선수 도감: 상점에 나오는 S급 선수(특성당 한 명)와 S+ 선수의 최대 능력치·특성. 로그인 없이 볼 수 있어요.
+  route('GET', '/api/codex', () => {
+    const pick = (l, extra) => Object.assign({ id: l.id || l.legendId, name: l.name, grade: l.grade || 'S', position: l.position, potentialStats: Object.assign({}, l.potentialStats), traitKey: l.traitKey, wsStyle: l.wsStyle || null, story: l.story || '' }, extra || {});
+    return {
+      s: shopLib.legendPool(db.legends).map((l) => pick(l, { source: 'shop' })),
+      sPlus: [pick(stagesLib.DOKKAEBI_REWARD, { grade: 'S+', source: '도깨비 리그 10단계 보상' })],
+    };
+  });
+
   // 특성 카탈로그(화면이 목록을 따로 들고 있지 않도록). 로그인 없이 볼 수 있어요.
   route('GET', '/api/traits', () => ({
     traits: Object.entries(volley.balance.traits).map(([key, t]) => {

@@ -1270,7 +1270,49 @@ function loadTraits() {
     return '<li class="tr-row s' + t.step + '"><div class="tr-h">' + stepBadge(t) + '<b class="tr-n">' + esc(t.label) + '</b><small>' + esc(KIND_LABEL[t.kind] || t.kind || '') + ' · ' + (t.pos || []).map(esc).join(' ') + '</small></div>' +
       '<p class="tr-d">' + esc(t.desc) + '</p>' + (meta.length ? '<p class="tr-m">' + meta.map(function (m) { return '<span>' + m + '</span>'; }).join('') + '</p>' : '') + '</li>';
   }
+  // (12/13) 도감: 특성 도감 / 선수 도감(상점 S급 + S+) 탭
+  function codexTabs(cur) {
+    return '<div class="mk-filter cx-tabs" role="tablist" aria-label="도감 종류">' + [['traits', '특성 도감'], ['players', '선수 도감']].map(function (f) {
+      return '<button type="button" class="btn small' + (cur === f[0] ? ' on' : '') + '" data-act="codex-tab" data-tab="' + f[0] + '">' + f[1] + '</button>';
+    }).join('') + '</div>';
+  }
+  var CX_POS = { S: '세터', L: '리베로', WS: '윙스파이커' }, CX_STYLE = { power: '파워 히터', allround: '올라운더', tempo: '템포 스트라이커' };
+  function renderPlayerCodex() {
+    if (!state.traits || !state.codex) {
+      view.innerHTML = '<p class="empty">불러오는 중…</p>';
+      Promise.all([loadTraits(), state.codex ? null : api('/api/codex').then(function (r) { state.codex = r; }).catch(function () { state.codex = { s: [], sPlus: [] }; })])
+        .then(function () { if (parseHash().name === 'traits' && state.codexTab === 'players') renderPlayerCodex(); });
+      return;
+    }
+    var pos = state.traitPos || '';
+    var filt = '<div class="mk-filter" role="tablist" aria-label="포지션">' + [['', '전체'], ['S', 'S'], ['L', 'L'], ['WS', 'WS']].map(function (f) {
+      return '<button type="button" class="btn small' + (pos === f[0] ? ' on' : '') + '" data-act="traits-pos" data-pos="' + f[0] + '">' + f[1] + '</button>';
+    }).join('') + '</div>';
+    var tmap = {}; state.traits.forEach(function (t) { tmap[t.key] = t; });
+    function card(l) {
+      var t = tmap[l.traitKey] || { label: l.traitKey, desc: '' }, ps = l.potentialStats || {};
+      var st = [['defense', '방어'], ['speed', '스피드'], ['attack', '공격']];
+      if (l.position === 'L') st.push(['agility', '민첩']);
+      var bars = st.map(function (k) { var v = ps[k[0]] != null ? ps[k[0]] : 100, w = Math.max(4, Math.min(100, v / 2)); return '<div class="cx-st"><span>' + k[1] + '</span><i><b style="width:' + w + '%"></b></i><em>' + v + '</em></div>'; }).join('') +
+        (l.position !== 'L' ? '<div class="cx-st"><span>관통</span><em class="cx-pen">' + (ps.penetration || 0) + '단계</em></div>' : '');
+      return '<li class="cx-card' + (l.grade === 'S+' ? ' sp' : '') + '"><div class="cx-h">' + gradeBadge(l.grade) + '<b class="cx-n">' + esc(l.name) + '</b><small>' + esc(CX_POS[l.position] || l.position) + (l.wsStyle ? ' · ' + esc(CX_STYLE[l.wsStyle] || l.wsStyle) : '') + '</small></div>' +
+        (l.source && l.source !== 'shop' ? '<p class="cx-src">' + esc(l.source) + '</p>' : '') +
+        '<div class="cx-stats">' + bars + '</div>' +
+        '<div class="cx-tr">' + stepBadge(t) + '<b>' + esc(t.label) + '</b><small>' + esc(KIND_LABEL[t.kind] || t.kind || '') + '</small></div><p class="tr-d">' + esc(t.desc || '') + '</p>' +
+        (l.story ? '<p class="cx-story">' + esc(l.story) + '</p>' : '') + '</li>';
+    }
+    function sect(title, list, foot) {
+      list = list.filter(function (l) { return !pos || l.position === pos; });
+      if (!list.length) return '';
+      list = list.slice().sort(function (a, b) { return ['S', 'L', 'WS'].indexOf(a.position) - ['S', 'L', 'WS'].indexOf(b.position); });
+      return '<section class="tr-grp"><h3>' + title + ' <small>' + list.length + '</small></h3>' + (foot ? '<p class="tr-foot">' + foot + '</p>' : '') + '<ul class="cx-list">' + list.map(card).join('') + '</ul></section>';
+    }
+    view.innerHTML = '<section class="card tr-page"><div class="arow"><h2 class="grow">선수 도감</h2>' + filt + '</div>' + codexTabs('players') +
+      sect('S+급', state.codex.sPlus || [], '상점에는 나오지 않아요.') +
+      sect('S급', state.codex.s || [], '상점 S급 슬롯에 나오는 선수예요. 특성마다 한 명씩이고, 능력치는 Lv30 최대치예요.') + '</section>';
+  }
   function renderTraits() {
+    if (state.codexTab === 'players') return renderPlayerCodex();
     if (!state.traits) {
       view.innerHTML = '<p class="empty">불러오는 중…</p>';
       loadTraits().then(function () { if (parseHash().name === 'traits') renderTraits(); });
@@ -1280,7 +1322,7 @@ function loadTraits() {
     var filt = '<div class="mk-filter" role="tablist" aria-label="포지션">' + [['', '전체'], ['S', 'S'], ['L', 'L'], ['WS', 'WS']].map(function (f) {
       return '<button type="button" class="btn small' + (pos === f[0] ? ' on' : '') + '" data-act="traits-pos" data-pos="' + f[0] + '">' + f[1] + '</button>';
     }).join('') + '</div>';
-    view.innerHTML = '<section class="card tr-page"><div class="arow"><h2 class="grow">특성 도감</h2>' + filt + '</div>' +
+    view.innerHTML = '<section class="card tr-page"><div class="arow"><h2 class="grow">특성 도감</h2>' + filt + '</div>' + codexTabs('traits') +
       '<input type="search" id="tr-q" placeholder="이름·효과 검색" aria-label="특성 검색" value="' + esc(state.traitQ) + '"><div id="tr-body"></div></section>';
     drawTraitList();
   }
@@ -2093,6 +2135,7 @@ if (act === 'shop-buy' || act === 'shop-reroll') {
       if (state.teamSwap) { var g = document.querySelector('.dk-tools'); if (g) g.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
       return;
     }
+    if (act === 'codex-tab') { state.codexTab = b.dataset.tab === 'players' ? 'players' : 'traits'; renderTraits(); return; }
     if (act === 'traits-pos') { state.traitPos = b.dataset.pos || ''; lsSet('court-trait-pos', state.traitPos); renderTraits(); return; }
     if (act === 'team-filter') { state.teamPos = b.dataset.pos || ''; state.teamSwap = false; renderTeam(); return; }
     if (act === 'ath-open') { state.teamDetail = id; state.trainConfirm = null; renderAthSheet(); return; }
