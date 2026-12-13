@@ -478,7 +478,7 @@ test('GET /api/traits: 전체 카탈로그(key·label·desc·step·kind·pos)를
   try {
     const r = await t.call('GET', '/api/traits');
     assert.equal(r.status, 200);
-    assert.equal(r.json.traits.length, Object.keys(T).length);
+    assert.equal(r.json.traits.length, Object.keys(T).filter((k) => T[k].exclusive !== 'dokkaebi_boss').length); // 보스 전용 특성은 도감에서 빠져요
     const s1 = r.json.traits.find((x) => x.key === 's1_power');
     assert.deepEqual(s1, Object.assign({ key: 's1_power', label: T.s1_power.label, desc: T.s1_power.desc, step: 1, kind: 'stat', pos: T.s1_power.pos }, T.s1_power.statBonus ? { statBonus: T.s1_power.statBonus } : {}));
     for (const x of r.json.traits) for (const f of ['cdMs', 'firstMs', 'durationMs']) assert.equal(x[f], T[x.key][f] == null ? undefined : T[x.key][f], x.key + ' ' + f);

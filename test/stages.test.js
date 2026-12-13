@@ -369,3 +369,20 @@ test('정복자는 매일 초기화: 오늘 깬 칸만 깬 것, 다음 날은 �
     assert.equal(old.stage.name, s1.stage.name);
   } finally { await t.close(); }
 });
+
+test('도깨비 보스 전용 특성은 도감(특성 목록)에 없고 한계 돌파로도 안 나온다', async () => {
+  const athletes = require('../src/athletes');
+  const V = require('../src/volley');
+  const boss = Object.keys(V.balance.traits).filter((k) => V.balance.traits[k].exclusive === 'dokkaebi_boss');
+  assert.equal(boss.length, 3);
+  for (const pos of ['S', 'L', 'WS']) {
+    const cand = athletes.limitBreakCandidates({ position: pos, traitKey: null });
+    for (const k of boss) assert.ok(!cand.includes(k), k);
+  }
+  const t = await boot();
+  try {
+    const keys = (await t.call('GET', '/api/traits')).json.traits.map((x) => x.key);
+    for (const k of boss) assert.ok(!keys.includes(k), k);
+    assert.ok(keys.includes('dok_muk'));
+  } finally { await t.close(); }
+});
