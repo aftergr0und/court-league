@@ -502,6 +502,7 @@
       if (v === 'wisp' && sb) self.wispByT[sb.t] = o;
     });
     if (root.CourtCosmic) root.CourtCosmic.parse(this, events); // (v27) 코스믹 코트·우주 기믹·은빛 혜성·빅뱅 연출 목록
+    if (root.CourtCannon) root.CourtCannon.parse(this, events); // (12/15) 캐논 EX 바주카 컷신
   }
   // 이 시각에 보이는 도깨비 수호신 연출(거대 도깨비는 타격 DK_GIANT_PRE 전부터, 착지 연출은 DK_LAND_MS 동안)
   Replay.prototype.dkAt = function (t) {
@@ -622,6 +623,7 @@
     var D = this.durationMs, P = [], self = this;
     (this.cutscenes || []).forEach(function (c) { P.push({ e: c.t, d: c.len || CS_LEN, c: c }); });
     (this.hitStops || []).forEach(function (h) { if (h.hold > 0) P.push({ e: h.t, d: h.hold, h: h }); });
+    (this.cinePauses || []).forEach(function (q) { if (q.len > 0) P.push({ e: q.t, d: q.len, cp: q }); }); // (12/15) 특수 컷신 정지(캐논 EX 바주카 등)
     P = P.filter(function (p) { return p.e >= 0 && p.e <= D; }).sort(function (a, b) { return a.e - b.e; });
     var E = [0], W = [0], K = [null], pi = 0, w = 0, e = 0;
     function rate(x) { var r = self.rateAt(x); return r > 1 ? 1 : r < TL_MINRATE ? TL_MINRATE : r; }
@@ -638,7 +640,8 @@
   Replay.prototype.presentationMs = function () { return Math.round(this.timeline().total); };
   // 벽시계 w(경기 시작 뒤 ms) → { e: 경기 시각, cs: 멈춘 컷신 {c, u} | null, hs: 멈춘 히트스탑 | null }. 히트스탑 연출(holdNow)이 읽는 hsNow도 맞춰 둬요.
   Replay.prototype.playAt = function (w) {
-    var T = this.timeline(), E = T.E, W = T.W, K = T.K, n = W.length, out = { e: 0, cs: null, hs: null };
+    var T = this.timeline(), E = T.E, W = T.W, K = T.K, n = W.length, out = { e: 0, cs: null, hs: null, cp: null };
+    this.cpNow = null;
     if (w <= 0) { out.e = w; this.hsNow = null; return out; }
     if (w >= W[n - 1]) { out.e = E[n - 1]; this.hsNow = null; return out; }
     var lo = 0, hi = n - 1; while (hi - lo > 1) { var m = (lo + hi) >> 1; if (W[m] <= w) lo = m; else hi = m; }
@@ -646,6 +649,7 @@
     if (K[hi]) { // 멈춤 구간 안
       var p = K[hi], u = w - W[lo]; out.e = E[lo];
       if (p.c) out.cs = { c: p.c, u: u };
+      else if (p.cp) { out.cp = { o: p.cp, u: u }; this.cpNow = out.cp; } // 특수 컷신: 멈춘 동안 경과 u(ms)로 그려요
       else { out.hs = p.h; hn = { u: u, hold: p.h.hold, kind: p.h.kind, t: p.h.t }; }
     } else {
       out.e = E[lo] + (E[hi] - E[lo]) * (w - W[lo]) / Math.max(1e-6, W[hi] - W[lo]);
@@ -1337,6 +1341,7 @@
     }
     var kick = hitKick(st.hits);
     if (kick && kick.amp >= amp) { sx = kick.x; sy = kick.y; }
+    if (root.CourtCannon) { var cnS = root.CourtCannon.shake(this, st); if (cnS) { sx += cnS.x; sy += cnS.y; } } // (12/15) 캐논 EX 바주카 발사·폭발 진동
     // 카메라: 110km/h 이상 스파이크가 상대 코트 바닥에 꽂히는 순간 공 쪽으로 확대합니다.
     var cam = this.replay.cameraAt(st.t), z = cam.z, tx = 0, ty = 0;
     if (z > 1.001) {
@@ -1483,6 +1488,7 @@
     this.drawDokkaebiWorld(st, 'front'); // (v25) 도깨비불 공·방망이 강타·착지
     this.drawPowerRecv(st); // (12/14) 강한 스파이크를 받는 리시버
     if (root.CourtCosmic) root.CourtCosmic.world(this, st, 'front'); // (v27) 별빛 스파이크·은빛 혜성·빅뱅
+    if (root.CourtCannon) root.CourtCannon.world(this, st); // (12/15) 캐논 EX 바주카
     this.drawDokMoves(st); // (12/13) 도깨비 선수 전용 스파이크(오픈·퀵)·서브 연출
     // 스파이크 타격 이펙트(섬광·충격파·속도선)와 상단 중앙 구속 표시
     if (st.spike && st.spike.age >= 0) this.drawSpike(st);
@@ -1555,6 +1561,7 @@
       c.restore();
     }
     if (root.CourtCosmic) root.CourtCosmic.overlay(this, st); // (v27) 코스믹 게이지·우주 기믹 알림
+    if (root.CourtCannon) root.CourtCannon.overlay(this, st); // (12/15) 캐논 EX 바주카
     if (rt && rt.c) this.drawCutscene(rt); // 4스텝 컷신 { c: 컷신, u: 시작 뒤 경과 ms } — 재생 시계를 멈춘 동안 화면(app.js)이 실제 시간으로 넘겨줘요
     if (st.phase === 'end') this.drawHighlights();
   };
@@ -5840,17 +5847,20 @@
     // (12/14 Song) '코스모스'(S+ 세터) 우주인 스킨: 흰 우주복 + 유리 헬멧, 몸 둘레에 흰빛·먹빛이 빠르게 일렁이는 아우라
     var cosS = !!(RP && RP.trait && RP.trait.key === 'cosmos');
     if (cosS && !this._ghosting) this.drawCosAura(x, footY, hipY, headY, s, tA, depleted, f, 'back');
-    var bodyCol = depleted ? '#3A4150' : dokS ? '#1A1418' : cosS ? '#E6EAF2' : team.body, rimCol = depleted ? '#56607A' : dokS ? DK.gold : cosS ? '#8C97AE' : team.rim, skin = '#E9EEF7';
+    var bodyCol = depleted ? '#3A4150' : dokS ? '#1A1418' : cosS ? '#15171D' : team.body, rimCol = depleted ? '#56607A' : dokS ? DK.gold : cosS ? '#2E323C' : team.rim, skin = '#E9EEF7';
     var self = this;
     function leg(fx, fy, far) { // 발 목표: 엉덩이 아래 기준. 공중이면 접어 올림
       var tx = hipX + f * fx * s, ty = Math.min(footY + fy * s, hipY + legLen * 0.99);
       if (P.legLift > 0) ty = lerp(ty, hipY + legLen * 0.55, P.legLift * 0.8);
+      self._mech = cosS && !depleted ? tA : null; // (12/15) 코스모스: 기계식 우주복 다리
       self.limbLeg(hipX, hipY, tx, ty, f, 0, team, bodyCol, rimCol, far, f, 1); // 무릎은 앞으로
+      self._mech = null;
     }
     function arm(hx, hy, far) { // 손 목표: 어깨 기준. 팔꿈치는 아래·뒤로
-      self._armSkin = dokS && !depleted ? (far ? '#8E2A24' : '#D9483B') : cosS && !depleted ? (far ? '#A9B2C4' : '#EEF1F7') : null;
+      self._armSkin = dokS && !depleted ? (far ? '#8E2A24' : '#D9483B') : null;
+      self._mech = cosS && !depleted ? tA : null; self._mechF = f;
       self.limbArm(armX, armY, armX + f * hx * s, armY + hy * s, -f * 0.6, 0.8, far, 1);
-      self._armSkin = null;
+      self._armSkin = null; self._mech = null;
     }
     // 뒤쪽 팔다리 → 몸통 → 머리 → 앞쪽 팔다리
     leg(P.fBx, P.fBy, true);
@@ -5860,27 +5870,10 @@
     c.save();
     c.translate(hipX, hipY); c.rotate(P.lean * f);
     if (hot && !depleted) { c.shadowColor = team.glow; c.shadowBlur = 16; }
-    if (cosS && !depleted) { // 등에 멘 생명 유지 장치(배낭)
-      var bpW = bodyW * 0.55, bpX = -f * bodyW * 0.42 - bpW / 2, bpT = -torsoL + s * 0.02;
-      c.fillStyle = '#C9D0DE'; c.strokeStyle = '#7D88A0'; c.lineWidth = 1.5; rrect(c, bpX, bpT, bpW, torsoL * 0.8, bpW * 0.3); c.fill(); c.stroke();
-      c.fillStyle = team.glow; c.fillRect(bpX + bpW * 0.2, bpT + torsoL * 0.12, bpW * 0.6, s * 0.06);
-    }
+    if (cosS && !depleted) this.drawMechTorso(team, bodyW, torsoL, s, tA, f, hot, 'back');
     c.fillStyle = bodyCol; c.strokeStyle = rimCol; c.lineWidth = hot ? 2.5 : 2;
-    rrect(c, -bodyW / 2, -torsoL - s * 0.05, bodyW, torsoL + s * 0.18, bodyW / 2); c.fill(); c.stroke();
-    if (cosS && !depleted) { // 우주복: 은은한 음영, 어깨 이음선, 가슴 조작판(깜빡이는 불빛), 허리엔 팀 색 띠
-      var cT = -torsoL - s * 0.05, cH = torsoL + s * 0.18;
-      c.save(); rrect(c, -bodyW / 2, cT, bodyW, cH, bodyW / 2); c.clip();
-      var cg = c.createLinearGradient(-bodyW / 2, 0, bodyW / 2, 0); cg.addColorStop(0, '#B8C0D0'); cg.addColorStop(0.35, '#F7F9FC'); cg.addColorStop(1, '#C3CAD8');
-      c.fillStyle = cg; c.fillRect(-bodyW, cT, bodyW * 2, cH);
-      c.strokeStyle = 'rgba(90,100,125,0.55)'; c.lineWidth = 1; c.beginPath(); c.moveTo(-bodyW, cT + s * 0.2); c.quadraticCurveTo(0, cT + s * 0.32, bodyW, cT + s * 0.2); c.stroke();
-      var pw = bodyW * 0.5, ph = torsoL * 0.26, pX = -pw / 2 + f * bodyW * 0.06, pY = -torsoL * 0.72;
-      c.fillStyle = '#1B2340'; rrect(c, pX, pY, pw, ph, 2); c.fill();
-      var bl3 = ['#FF5A6E', '#7CFFB2', '#7FD3FF'];
-      for (var li = 0; li < 3; li++) { var on3 = ((tA / 260 + li * 1.7) | 0) % 3 !== 0; c.fillStyle = on3 ? bl3[li] : '#3A4466'; c.beginPath(); c.arc(pX + pw * (0.22 + li * 0.28), pY + ph * 0.5, Math.max(1, s * 0.028), 0, 6.3); c.fill(); }
-      c.fillStyle = team.glow; c.fillRect(-bodyW, -s * 0.13, bodyW * 2, s * 0.1);
-      c.fillStyle = '#8C97AE'; c.fillRect(-bodyW * 0.1, -s * 0.15, bodyW * 0.2, s * 0.14); // 버클
-      c.restore();
-    }
+    if (cosS && !depleted) { this.drawMechTorso(team, bodyW, torsoL, s, tA, f, hot, 'front'); rrect(c, -bodyW / 2, -torsoL - s * 0.05, bodyW, torsoL + s * 0.18, bodyW / 2); } // 맞았을 때 번쩍임이 쓸 경로
+    else { rrect(c, -bodyW / 2, -torsoL - s * 0.05, bodyW, torsoL + s * 0.18, bodyW / 2); c.fill(); c.stroke(); }
     if (dokS && !depleted) { // 먹빛→진홍 그라데이션 몸통, 금빛 깃(단청 무늬), 가슴의 금빛 구름 문양, 허리엔 팀 색 띠
       var bT = -torsoL - s * 0.05, bH = torsoL + s * 0.18;
       c.save(); rrect(c, -bodyW / 2, bT, bodyW, bH, bodyW / 2); c.clip();
@@ -5904,7 +5897,7 @@
     var hv = p.hv;
     if (hv && hv.hit > 0 && !depleted) { c.shadowBlur = 0; c.globalAlpha = hv.dt < 33 ? 0.95 : 0.4 * hv.hit; c.fillStyle = hv.dt < 33 ? '#FFFFFF' : '#FF6B81'; c.fill(); c.globalAlpha = 1; }
     c.shadowBlur = 0;
-    c.fillStyle = depleted ? '#AAB3C5' : dokS ? DK.gold2 : cosS ? '#1B2340' : team.ink; c.font = '700 ' + Math.max(8, s * 0.3) + 'px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = depleted ? '#AAB3C5' : dokS ? DK.gold2 : cosS ? 'rgba(0,0,0,0)' : team.ink; c.font = '700 ' + Math.max(8, s * 0.3) + 'px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillText(p.pos, 0, -torsoL * 0.48); c.textBaseline = 'alphabetic';
     c.restore();
     var white = hv && hv.hit > 0 && hv.dt < 33 && !depleted;
@@ -6041,27 +6034,91 @@
     }
     c.globalCompositeOperation = 'source-over';
   };
-  // (12/14) 코스모스 우주인 헬멧: 흰 껍데기 + 짙은 우주빛 바이저(금빛 반사) + 유리 돔 광택 + 깜빡이는 안테나
-  Renderer.prototype.drawCosHelmet = function (hx, hy, r, s, t, f, rot) {
-    var c = this.ctx, R = r * 1.32;
-    c.save();
-    var sh = c.createRadialGradient(hx - R * 0.35, hy - R * 0.4, R * 0.1, hx, hy, R); sh.addColorStop(0, '#FFFFFF'); sh.addColorStop(0.7, '#DDE3EE'); sh.addColorStop(1, '#9AA5BC');
-    c.fillStyle = sh; c.strokeStyle = 'rgba(20,26,44,0.75)'; c.lineWidth = 1.5; c.beginPath(); c.arc(hx, hy, R, 0, 6.3); c.fill(); c.stroke();
-    c.fillStyle = '#B5BECF'; c.fillRect(hx - R * 0.7, hy + R * 0.78, R * 1.4, R * 0.22); // 목 고리
-    var vx = hx + f * R * 0.2, vy = hy - R * 0.05, vw = R * 0.72, vh = R * 0.58;
-    var vg = c.createLinearGradient(vx - vw, vy - vh, vx + vw, vy + vh); vg.addColorStop(0, '#2C1F66'); vg.addColorStop(0.5, '#0A0D22'); vg.addColorStop(1, '#3A2A10');
-    c.fillStyle = vg; c.beginPath(); c.ellipse(vx, vy, vw, vh, rot, 0, 6.3); c.fill();
-    c.strokeStyle = '#E8C46A'; c.lineWidth = Math.max(1, r * 0.12); c.beginPath(); c.ellipse(vx, vy, vw, vh, rot, 0, 6.3); c.stroke(); // 금빛 테
-    c.save(); c.beginPath(); c.ellipse(vx, vy, vw, vh, rot, 0, 6.3); c.clip();
-    c.globalCompositeOperation = 'lighter';
-    c.fillStyle = 'rgba(255,214,140,0.35)'; c.beginPath(); c.ellipse(vx - f * vw * 0.35, vy - vh * 0.35, vw * 0.5, vh * 0.16, -0.5 * f, 0, 6.3); c.fill(); // 반사광
-    for (var i = 0; i < 4; i++) { var tw = 0.4 + 0.6 * Math.abs(Math.sin(t / 300 + i * 2.1)); c.fillStyle = 'rgba(255,255,255,' + (0.7 * tw) + ')'; c.beginPath(); c.arc(vx + Math.cos(i * 1.9) * vw * 0.55, vy + Math.sin(i * 2.7) * vh * 0.5, Math.max(0.6, r * 0.06), 0, 6.3); c.fill(); } // 바이저에 비친 별
+  // (12/15 Song) 코스모스 기계식 몸통(로컬 좌표: 엉덩이 기준, 위가 -y): 'back' = 등의 생명 유지 장치, 'front' = 흉갑·리액터 코어·복부 장갑·벨트·호스
+  Renderer.prototype.drawMechTorso = function (team, W, TL, s, t, f, hot, layer) {
+    var c = this.ctx, top = -TL - s * 0.05, bot = s * 0.13, H = bot - top, i;
+    c.save(); c.lineJoin = 'round';
+    if (layer === 'back') {
+      var bx = -f * W * 0.55, bw = W * 0.62, by = top + s * 0.02, bh = TL * 0.86;
+      for (i = 0; i < 2; i++) { var tx = bx - f * bw * (0.32 - i * 0.12) - (i ? 0 : 0), tw = bw * 0.26, tg = c.createLinearGradient(tx - tw, 0, tx + tw, 0); tg.addColorStop(0, '#0A0B0E'); tg.addColorStop(0.45, '#4A5160'); tg.addColorStop(1, '#0A0B0E');
+        c.fillStyle = tg; c.strokeStyle = 'rgba(0,0,0,0.9)'; c.lineWidth = 1; rrect(c, tx - tw / 2 - f * i * tw * 0.3, by - s * 0.05 + i * s * 0.04, tw, bh * 0.95, tw / 2); c.fill(); c.stroke(); } // 산소 탱크 두 개
+      var pg = c.createLinearGradient(bx - bw / 2, 0, bx + bw / 2, 0); pg.addColorStop(0, '#0B0C10'); pg.addColorStop(0.5, '#2E333D'); pg.addColorStop(1, '#0B0C10');
+      c.fillStyle = pg; c.strokeStyle = 'rgba(0,0,0,0.95)'; c.lineWidth = 1.3;
+      c.beginPath(); c.moveTo(bx - bw / 2 + bw * 0.15, by); c.lineTo(bx + bw / 2 - bw * 0.15, by); c.lineTo(bx + bw / 2, by + bw * 0.15); c.lineTo(bx + bw / 2, by + bh - bw * 0.1); c.lineTo(bx + bw / 2 - bw * 0.1, by + bh); c.lineTo(bx - bw / 2 + bw * 0.1, by + bh); c.lineTo(bx - bw / 2, by + bh - bw * 0.1); c.lineTo(bx - bw / 2, by + bw * 0.15); c.closePath(); c.fill(); c.stroke();
+      c.strokeStyle = 'rgba(0,0,0,0.8)'; c.lineWidth = 1; for (i = 0; i < 4; i++) { var vy = by + bh * (0.5 + i * 0.09); c.beginPath(); c.moveTo(bx - bw * 0.3, vy); c.lineTo(bx + bw * 0.3, vy); c.stroke(); } // 환기구
+      c.fillStyle = (t % 1700) < 1400 ? '#E01828' : '#3A0A0E'; c.fillRect(bx - bw * 0.2, by + bh * 0.18, bw * 0.4, s * 0.035);
+      c.strokeStyle = '#5A6272'; c.lineWidth = Math.max(1, s * 0.025); c.beginPath(); c.moveTo(bx - f * bw * 0.25, by); c.lineTo(bx - f * bw * 0.38, by - s * 0.45); c.stroke(); // 안테나
+      c.fillStyle = (t % 900) < 450 ? '#FF2B3A' : '#4A0A10'; c.beginPath(); c.arc(bx - f * bw * 0.38, by - s * 0.45, Math.max(1, s * 0.03), 0, 6.3); c.fill();
+      c.restore(); return;
+    }
+    // 바탕 슈트(속): 짙은 회색 캡슐
+    var sg = c.createLinearGradient(-W / 2, 0, W / 2, 0); sg.addColorStop(0, '#07080A'); sg.addColorStop(0.5, '#1B1E25'); sg.addColorStop(1, '#07080A');
+    c.fillStyle = sg; c.strokeStyle = 'rgba(0,0,0,0.95)'; c.lineWidth = hot ? 2.2 : 1.6; rrect(c, -W / 2, top, W, H, W * 0.32); c.fill(); c.stroke();
+    // 흉갑: 각진 판
+    var cy0 = top + s * 0.06, cy1 = top + H * 0.5, cg = c.createLinearGradient(0, cy0, 0, cy1); cg.addColorStop(0, '#4A5160'); cg.addColorStop(0.5, '#262A33'); cg.addColorStop(1, '#101216');
+    c.fillStyle = cg; c.strokeStyle = 'rgba(0,0,0,0.95)'; c.lineWidth = 1.3;
+    c.beginPath(); c.moveTo(-W * 0.5, cy0 + s * 0.04); c.lineTo(-W * 0.2, cy0); c.lineTo(W * 0.2, cy0); c.lineTo(W * 0.5, cy0 + s * 0.04); c.lineTo(W * 0.56, cy1 - H * 0.12); c.lineTo(W * 0.25, cy1); c.lineTo(-W * 0.25, cy1); c.lineTo(-W * 0.56, cy1 - H * 0.12); c.closePath(); c.fill(); c.stroke();
+    c.strokeStyle = 'rgba(150,160,180,0.5)'; c.lineWidth = 1; c.beginPath(); c.moveTo(-W * 0.2, cy0 + 1); c.lineTo(W * 0.2, cy0 + 1); c.stroke();
+    c.strokeStyle = 'rgba(0,0,0,0.8)'; c.beginPath(); c.moveTo(0, cy0); c.lineTo(0, cy0 + H * 0.1); c.moveTo(-W * 0.42, cy1 - H * 0.16); c.lineTo(-W * 0.2, cy1 - H * 0.04); c.moveTo(W * 0.42, cy1 - H * 0.16); c.lineTo(W * 0.2, cy1 - H * 0.04); c.stroke();
+    // 리액터 코어: 회전 눈금 + 붉은 심장 박동
+    var rx = f * W * 0.06, ry = cy0 + (cy1 - cy0) * 0.55, rr = W * 0.17, beat = (t % 1100) / 1100, pulse = beat < 0.12 ? 1 - beat / 0.12 * 0.5 : beat < 0.24 ? 0.75 - (beat - 0.12) / 0.12 * 0.25 : 0.5;
+    c.fillStyle = '#050506'; c.beginPath(); c.arc(rx, ry, rr * 1.25, 0, 6.3); c.fill(); c.strokeStyle = '#6E7789'; c.lineWidth = Math.max(1, rr * 0.18); c.beginPath(); c.arc(rx, ry, rr * 1.1, 0, 6.3); c.stroke();
+    c.strokeStyle = 'rgba(0,0,0,0.9)'; c.lineWidth = Math.max(1, rr * 0.12); for (i = 0; i < 8; i++) { var an = i * 0.785 + t / 1600; c.beginPath(); c.moveTo(rx + Math.cos(an) * rr * 0.95, ry + Math.sin(an) * rr * 0.95); c.lineTo(rx + Math.cos(an) * rr * 1.25, ry + Math.sin(an) * rr * 1.25); c.stroke(); }
+    c.save(); c.globalCompositeOperation = 'lighter'; glow(c, rx, ry, rr * 2.4, '#FF1E2E', 0.35 * pulse); glow(c, rx, ry, rr * 0.9, '#FF5A5A', 0.8 * pulse); c.restore();
+    c.fillStyle = 'rgba(255,80,80,' + (0.5 + 0.5 * pulse) + ')'; c.beginPath(); c.arc(rx, ry, rr * 0.38, 0, 6.3); c.fill();
+    // 복부: 세 겹 장갑 띠 + 사이 붉은 이음
+    var ab0 = cy1 + s * 0.02, ab1 = bot - s * 0.14, n = 3, bh = (ab1 - ab0) / n;
+    for (i = 0; i < n; i++) { var yy = ab0 + i * bh, ww = W * (0.44 - i * 0.03); c.fillStyle = i % 2 ? '#2B2F38' : '#22262E'; c.strokeStyle = 'rgba(0,0,0,0.9)'; c.lineWidth = 1; rrect(c, -ww, yy + 1, ww * 2, bh - 2, 2); c.fill(); c.stroke();
+      c.strokeStyle = 'rgba(150,160,180,0.35)'; c.beginPath(); c.moveTo(-ww + 2, yy + 2); c.lineTo(ww - 2, yy + 2); c.stroke(); }
+    c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = 'rgba(255,40,55,' + ((t % 3100) < 90 ? 0.2 : 0.7) + ')'; c.lineWidth = 1; for (i = 1; i < n; i++) { c.beginPath(); c.moveTo(-W * 0.3, ab0 + i * bh); c.lineTo(W * 0.3, ab0 + i * bh); c.stroke(); } c.restore();
+    // 벨트: 두꺼운 띠 + 가운데 모듈 + 아주 가는 팀 색 선
+    c.fillStyle = '#121418'; c.strokeStyle = 'rgba(0,0,0,0.95)'; rrect(c, -W * 0.52, bot - s * 0.15, W * 1.04, s * 0.13, 2); c.fill(); c.stroke();
+    c.fillStyle = colorA(team.glow, 0.75); c.fillRect(-W * 0.5, bot - s * 0.035, W, Math.max(1, s * 0.02));
+    c.fillStyle = '#3B414E'; c.strokeStyle = 'rgba(0,0,0,0.9)'; rrect(c, -W * 0.13, bot - s * 0.17, W * 0.26, s * 0.17, 2); c.fill(); c.stroke();
+    c.fillStyle = '#FF2B3A'; c.fillRect(-W * 0.04, bot - s * 0.11, W * 0.08, Math.max(1, s * 0.03));
+    // 목 깃 고리 + 등에서 가슴으로 들어오는 주름 호스
+    c.fillStyle = '#0B0C10'; c.strokeStyle = '#4A5160'; c.lineWidth = 1.2; c.beginPath(); c.ellipse(0, top + s * 0.03, W * 0.38, s * 0.07, 0, 0, 6.3); c.fill(); c.stroke();
+    c.lineCap = 'butt'; for (i = 0; i < 2; i++) { var hx0 = -f * W * 0.5, hy0 = top + s * (0.12 + i * 0.12), hx1 = f * W * (0.05 + i * 0.12), hy1 = cy0 + s * (0.1 + i * 0.08);
+      c.strokeStyle = '#0A0B0E'; c.lineWidth = Math.max(2, s * 0.07); c.beginPath(); c.moveTo(hx0, hy0); c.quadraticCurveTo((hx0 + hx1) / 2, hy0 - s * 0.12, hx1, hy1); c.stroke();
+      c.strokeStyle = '#4A5160'; c.lineWidth = Math.max(1, s * 0.045); c.setLineDash([Math.max(1, s * 0.02), Math.max(1, s * 0.02)]); c.beginPath(); c.moveTo(hx0, hy0); c.quadraticCurveTo((hx0 + hx1) / 2, hy0 - s * 0.12, hx1, hy1); c.stroke(); c.setLineDash([]); }
     c.restore();
-    c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = Math.max(1, r * 0.1); c.beginPath(); c.arc(hx, hy, R * 0.82, Math.PI * 1.15, Math.PI * 1.45); c.stroke(); // 돔 광택
-    var ax = hx - f * R * 0.55, ay = hy - R * 0.82, ax2 = ax - f * R * 0.15, ay2 = ay - R * 0.55; // 안테나
-    c.strokeStyle = '#8C97AE'; c.lineWidth = Math.max(1, r * 0.08); c.beginPath(); c.moveTo(ax, ay); c.lineTo(ax2, ay2); c.stroke();
-    var blink = (t % 1200) < 600; c.fillStyle = blink ? '#FF5A6E' : '#6A2A36'; c.beginPath(); c.arc(ax2, ay2, Math.max(1.2, r * 0.14), 0, 6.3); c.fill();
-    if (blink) { c.globalCompositeOperation = 'lighter'; glow(c, ax2, ay2, r * 0.6, '#FF5A6E', 0.5); }
+  };
+  // (12/15 Song) 코스모스 헬멧: 현대적이고 어두운, 조금 섬뜩한 우주인. 매끈한 검은 껍데기 + 얼굴이 보이지 않는 칠흑 바이저,
+  //   바이저 안쪽 깊은 곳에서 붉은 두 눈빛이 희미하게 깜빡이고, 가끔 화면이 지직거리듯 바이저가 어긋나요. 금 간 자국 하나.
+  Renderer.prototype.drawCosHelmet = function (hx, hy, r, s, t, f, rot) {
+    var c = this.ctx, R = r * 1.16;
+    c.save();
+    var sh = c.createRadialGradient(hx - R * 0.35, hy - R * 0.45, R * 0.1, hx, hy, R); sh.addColorStop(0, '#4A4F5C'); sh.addColorStop(0.45, '#1C1F26'); sh.addColorStop(1, '#050608');
+    c.fillStyle = sh; c.strokeStyle = 'rgba(0,0,0,0.9)'; c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(hx - R, hy + R * 0.2); c.quadraticCurveTo(hx - R, hy - R * 1.05, hx, hy - R * 1.02); c.quadraticCurveTo(hx + R, hy - R * 1.05, hx + R, hy + R * 0.2); c.quadraticCurveTo(hx + R * 0.95, hy + R * 0.95, hx, hy + R * 0.98); c.quadraticCurveTo(hx - R * 0.95, hy + R * 0.95, hx - R, hy + R * 0.2); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#0A0B0E'; c.fillRect(hx - R * 0.66, hy + R * 0.82, R * 1.32, R * 0.22); // 목 고리
+    c.strokeStyle = 'rgba(140,148,165,0.35)'; c.lineWidth = 1; c.beginPath(); c.moveTo(hx - f * R * 0.1, hy - R * 1.0); c.quadraticCurveTo(hx - f * R * 0.7, hy - R * 0.6, hx - f * R * 0.85, hy + R * 0.3); c.stroke(); // 껍데기 이음선
+    // (12/15) 기계식 디테일: 정수리 능선, 옆머리 통신 모듈(돌아가는 다이얼), 턱 환기 그릴, 이음 볼트
+    c.fillStyle = '#2E333D'; c.strokeStyle = 'rgba(0,0,0,0.9)'; c.lineWidth = 1; c.beginPath(); c.moveTo(hx - f * R * 0.5, hy - R * 0.92); c.quadraticCurveTo(hx - f * R * 0.05, hy - R * 1.22, hx + f * R * 0.45, hy - R * 0.98); c.lineTo(hx + f * R * 0.3, hy - R * 0.86); c.quadraticCurveTo(hx - f * R * 0.05, hy - R * 1.05, hx - f * R * 0.42, hy - R * 0.8); c.closePath(); c.fill(); c.stroke();
+    var mx = hx - f * R * 0.72, my = hy + R * 0.02, mr = R * 0.32;
+    c.fillStyle = '#121418'; c.beginPath(); c.arc(mx, my, mr, 0, 6.3); c.fill(); c.strokeStyle = '#6E7789'; c.lineWidth = Math.max(1, mr * 0.2); c.beginPath(); c.arc(mx, my, mr * 0.8, 0, 6.3); c.stroke();
+    c.strokeStyle = '#AEB6C6'; c.lineWidth = Math.max(1, mr * 0.14); c.beginPath(); c.moveTo(mx, my); c.lineTo(mx + Math.cos(t / 700) * mr * 0.6, my + Math.sin(t / 700) * mr * 0.6); c.stroke();
+    c.strokeStyle = 'rgba(0,0,0,0.85)'; c.lineWidth = 1; for (var gi = 0; gi < 4; gi++) { var gy2 = hy + R * (0.48 + gi * 0.1); c.beginPath(); c.moveTo(hx + f * R * 0.05, gy2); c.lineTo(hx + f * R * 0.55, gy2 - R * 0.04); c.stroke(); }
+    c.fillStyle = '#8E97A8'; for (var bi = 0; bi < 3; bi++) { var ba = -2.4 + bi * 0.9; c.beginPath(); c.arc(hx + Math.cos(ba) * R * 0.9 * f, hy + Math.sin(ba) * R * 0.9, Math.max(0.6, R * 0.045), 0, 6.3); c.fill(); }
+    var g = (t % 2700) < 110, gx = g ? (Math.sin(t * 0.9) * R * 0.12) : 0; // 지직(글리치)
+    var vx = hx + f * R * 0.22 + gx, vy = hy - R * 0.08, vw = R * 0.74, vh = R * 0.52;
+    var vg = c.createLinearGradient(vx, vy - vh, vx, vy + vh); vg.addColorStop(0, '#0B0C12'); vg.addColorStop(0.5, '#000000'); vg.addColorStop(1, '#07060A');
+    c.fillStyle = vg; c.beginPath(); c.ellipse(vx, vy, vw, vh, rot, 0, 6.3); c.fill();
+    c.strokeStyle = '#2A2E38'; c.lineWidth = Math.max(1, r * 0.1); c.stroke();
+    c.save(); c.beginPath(); c.ellipse(vx, vy, vw, vh, rot, 0, 6.3); c.clip();
+    // 바이저 안: 깊은 곳의 붉은 두 눈(천천히 숨 쉬듯, 가끔 감았다 떠요)
+    var br = 0.55 + 0.45 * Math.sin(t / 650), blink = (t % 5200) < 140 ? 0.1 : 1, ex = vx + f * vw * 0.18, ey = vy - vh * 0.05;
+    c.globalCompositeOperation = 'lighter';
+    glow(c, ex - f * vw * 0.22, ey, r * 0.55, '#FF1E2E', 0.35 * br * blink); glow(c, ex + f * vw * 0.18, ey, r * 0.55, '#FF1E2E', 0.35 * br * blink);
+    c.fillStyle = 'rgba(255,70,70,' + (0.9 * br * blink) + ')';
+    c.beginPath(); c.ellipse(ex - f * vw * 0.22, ey, r * 0.13, r * 0.045 * blink + 0.3, f * 0.25, 0, 6.3); c.fill();
+    c.beginPath(); c.ellipse(ex + f * vw * 0.18, ey, r * 0.13, r * 0.045 * blink + 0.3, -f * 0.25, 0, 6.3); c.fill();
+    if (g) { c.fillStyle = 'rgba(255,40,60,0.25)'; for (var sl = 0; sl < 4; sl++) c.fillRect(vx - vw, vy - vh + sl * vh * 0.5 + (t % 7), vw * 2, 1.2); } // 지직 줄
+    c.globalCompositeOperation = 'source-over';
+    c.strokeStyle = 'rgba(255,255,255,0.22)'; c.lineWidth = Math.max(1, r * 0.06); c.beginPath(); c.ellipse(vx - f * vw * 0.1, vy - vh * 0.1, vw * 0.85, vh * 0.75, rot, Math.PI * 1.1, Math.PI * 1.45); c.stroke(); // 차가운 반사광
+    c.strokeStyle = 'rgba(200,210,230,0.35)'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(vx + f * vw * 0.55, vy - vh * 0.7); c.lineTo(vx + f * vw * 0.3, vy - vh * 0.2); c.lineTo(vx + f * vw * 0.42, vy + vh * 0.05); c.lineTo(vx + f * vw * 0.15, vy + vh * 0.45); c.stroke(); // 금
+    c.restore();
+    c.fillStyle = (t % 1900) < 1500 ? '#D0101E' : '#3A060A'; c.beginPath(); c.arc(mx, my, Math.max(0.8, R * 0.06), 0, 6.3); c.fill(); // 통신 모듈 붉은 등
     c.restore();
   };
   // (12/14) 코스모스 아우라: 흰빛과 먹빛 물결이 번갈아 빠르게 일렁이며 몸을 감싸요(뒤: 물결 망토, 앞: 빠르게 도는 흰·검 띠와 별 부스러기)
@@ -6209,8 +6266,67 @@
     this.banner({ fade: fd, age: kb.age, dur: KB_MS, team: kb.team, title: 'KILL BLOCK', info: this.th[kb.team].label, col: this.kbCol(kb.team) });
   };
   // 팔다리 공용 그리기(서 있는 몸·슬라이딩 몸이 같이 씀). A = 전체 투명도(잔상용)
+  /* ---- (12/15 Song) 코스모스 기계식 우주복: 둥근 막대 팔다리 대신 장갑판·관절 디스크·유압 피스톤·무거운 부츠·건틀릿 ---- */
+  var MECH = { plate: '#262A33', plate2: '#3B414E', edge: '#6E7789', dark: '#08090C', seam: '#FF2B3A' };
+  function mechSeg(c, x0, y0, x1, y1, w0, w1, far, t, sd) { // 끝으로 갈수록 가늘어지는 각진 장갑판 한 마디
+    var dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L, ch = 0.22;
+    var p = [[x0 + nx * w0 * 0.7, y0 + ny * w0 * 0.7], [x0 + dx * ch + nx * w0, y0 + dy * ch + ny * w0], [x1 - dx * ch + nx * w1, y1 - dy * ch + ny * w1], [x1 + nx * w1 * 0.6, y1 + ny * w1 * 0.6],
+      [x1 - nx * w1 * 0.6, y1 - ny * w1 * 0.6], [x1 - dx * ch - nx * w1, y1 - dy * ch - ny * w1], [x0 + dx * ch - nx * w0, y0 + dy * ch - ny * w0], [x0 - nx * w0 * 0.7, y0 - ny * w0 * 0.7]];
+    var g = c.createLinearGradient(x0 + nx * w0, y0 + ny * w0, x0 - nx * w0, y0 - ny * w0);
+    g.addColorStop(0, far ? '#1A1D24' : MECH.plate2); g.addColorStop(0.45, far ? '#111318' : MECH.plate); g.addColorStop(1, MECH.dark);
+    c.fillStyle = g; c.strokeStyle = 'rgba(0,0,0,0.85)'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(p[0][0], p[0][1]); for (var i = 1; i < p.length; i++) c.lineTo(p[i][0], p[i][1]); c.closePath(); c.fill(); c.stroke();
+    if (far) return;
+    c.strokeStyle = 'rgba(150,160,180,0.55)'; c.lineWidth = 1; c.beginPath(); c.moveTo(p[1][0], p[1][1]); c.lineTo(p[2][0], p[2][1]); c.stroke(); // 모서리 반사
+    var mx = x0 + dx * 0.5, my = y0 + dy * 0.5, mw = (w0 + w1) * 0.5;
+    c.strokeStyle = 'rgba(0,0,0,0.7)'; c.beginPath(); c.moveTo(mx + nx * mw * 0.95, my + ny * mw * 0.95); c.lineTo(mx - nx * mw * 0.95, my - ny * mw * 0.95); c.stroke(); // 판 이음선
+    c.fillStyle = 'rgba(160,170,190,0.6)'; for (var b = -1; b <= 1; b += 2) { c.beginPath(); c.arc(x0 + dx * 0.3 + nx * w0 * 0.55 * b, y0 + dy * 0.3 + ny * w0 * 0.55 * b, Math.max(0.6, w0 * 0.1), 0, 6.3); c.fill(); } // 리벳
+    var on = (t + sd * 337) % 2300 < 2000; c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = on ? 'rgba(255,43,58,0.85)' : 'rgba(255,43,58,0.2)'; c.lineWidth = Math.max(1, mw * 0.14);
+    c.beginPath(); c.moveTo(x0 + dx * 0.58 - nx * mw * 0.35, y0 + dy * 0.58 - ny * mw * 0.35); c.lineTo(x0 + dx * 0.82 - nx * mw * 0.3, y0 + dy * 0.82 - ny * mw * 0.3); c.stroke(); c.restore(); // 붉은 발광선
+  }
+  function mechJoint(c, x, y, r, far, t) { // 관절 디스크: 검은 몸체 + 금속 고리 + 가운데 볼트 + 가는 붉은 고리
+    c.fillStyle = MECH.dark; c.beginPath(); c.arc(x, y, r, 0, 6.3); c.fill();
+    c.strokeStyle = far ? '#2A2E37' : MECH.edge; c.lineWidth = Math.max(1, r * 0.28); c.beginPath(); c.arc(x, y, r * 0.78, 0, 6.3); c.stroke();
+    if (far) return;
+    c.fillStyle = '#9AA3B5'; c.beginPath(); c.arc(x, y, r * 0.24, 0, 6.3); c.fill();
+    c.strokeStyle = 'rgba(255,43,58,0.6)'; c.lineWidth = 1; c.beginPath(); c.arc(x, y, r * 0.5, t / 300, t / 300 + 4); c.stroke();
+  }
+  function mechPiston(c, x0, y0, x1, y1, off, far) { // 관절을 가로지르는 유압 실린더(굵은 통 + 가는 막대)
+    var dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1, nx = -dy / L * off, ny = dx / L * off;
+    c.lineCap = 'butt'; c.strokeStyle = far ? '#15171C' : '#4A5160'; c.lineWidth = Math.max(1.5, Math.abs(off) * 0.55); c.beginPath(); c.moveTo(x0 + nx, y0 + ny); c.lineTo(x0 + dx * 0.55 + nx, y0 + dy * 0.55 + ny); c.stroke();
+    c.strokeStyle = far ? '#2A2E37' : '#AEB6C6'; c.lineWidth = Math.max(1, Math.abs(off) * 0.22); c.beginPath(); c.moveTo(x0 + dx * 0.5 + nx, y0 + dy * 0.5 + ny); c.lineTo(x1 + nx, y1 + ny); c.stroke(); c.lineCap = 'round';
+  }
+  Renderer.prototype.mechLeg = function (ax, ay, j, lw, team, far, fdir, A) {
+    var c = this.ctx, s = this.s, t = this._mech || 0; c.save(); c.globalAlpha = A * (far ? 0.85 : 1); c.lineJoin = 'round';
+    mechSeg(c, ax, ay, j.jx, j.jy, lw * 0.78, lw * 0.6, far, t, 1); // 허벅지
+    mechPiston(c, ax, ay, j.ex, j.ey, -fdir * lw * 0.55, far);
+    mechSeg(c, j.jx, j.jy, j.ex, j.ey, lw * 0.62, lw * 0.5, far, t, 2); // 정강이
+    mechJoint(c, j.jx, j.jy, lw * 0.55, far, t); // 무릎
+    if (!far) { c.fillStyle = MECH.plate2; c.strokeStyle = 'rgba(0,0,0,0.85)'; c.lineWidth = 1; c.beginPath(); c.moveTo(j.jx + fdir * lw * 0.35, j.jy - lw * 0.55); c.lineTo(j.jx + fdir * lw * 0.85, j.jy - lw * 0.05); c.lineTo(j.jx + fdir * lw * 0.4, j.jy + lw * 0.5); c.closePath(); c.fill(); c.stroke(); } // 무릎 보호대
+    // 부츠: 정강이 방향에 맞춘 묵직한 사다리꼴 + 밑창 + 뒤꿈치 붉은 등
+    var sx = j.ex - j.jx, sy = j.ey - j.jy, sl = Math.hypot(sx, sy) || 1, fx = -sy / sl * fdir, fy = sx / sl * fdir; if (sy / sl > 0.5) { fx = fdir; fy = 0; }
+    var ux = sx / sl, uy = sy / sl, bw = lw * 0.62, toe = s * 0.2, heel = s * 0.07, bh = s * 0.12;
+    var P0 = [j.ex - ux * bh - fx * heel * 0.6, j.ey - uy * bh - fy * heel * 0.6], P1 = [j.ex - ux * bh + fx * bw * 0.6, j.ey - uy * bh + fy * bw * 0.6], P2 = [j.ex + fx * toe, j.ey + fy * toe], P3 = [j.ex + ux * s * 0.04 + fx * toe, j.ey + uy * s * 0.04 + fy * toe], P4 = [j.ex + ux * s * 0.04 - fx * heel, j.ey + uy * s * 0.04 - fy * heel];
+    c.fillStyle = far ? '#0E1014' : '#1C1F26'; c.strokeStyle = 'rgba(0,0,0,0.9)'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(P0[0], P0[1]); c.lineTo(P1[0], P1[1]); c.lineTo(P2[0], P2[1]); c.lineTo(P3[0], P3[1]); c.lineTo(P4[0], P4[1]); c.closePath(); c.fill(); c.stroke();
+    if (!far) { c.strokeStyle = '#555D6D'; c.lineWidth = Math.max(1, s * 0.03); c.beginPath(); c.moveTo(P4[0], P4[1]); c.lineTo(P3[0], P3[1]); c.stroke(); c.fillStyle = (t % 1900) < 1500 ? MECH.seam : '#4A0A10'; c.beginPath(); c.arc(P4[0] + fx * s * 0.03 - ux * s * 0.04, P4[1] + fy * s * 0.03 - uy * s * 0.04, Math.max(0.8, s * 0.022), 0, 6.3); c.fill(); }
+    c.restore();
+  };
+  Renderer.prototype.mechArm = function (ax, ay, j, aw, far, A) {
+    var c = this.ctx, s = this.s, t = this._mech || 0, f = this._mechF || 1; c.save(); c.globalAlpha = A * (far ? 0.85 : 1); c.lineJoin = 'round';
+    mechSeg(c, ax, ay, j.jx, j.jy, aw * 0.75, aw * 0.58, far, t, 3); // 위팔
+    mechSeg(c, j.jx, j.jy, j.ex, j.ey, aw * 0.6, aw * 0.85, far, t, 4); // 아래팔(손목 쪽이 두꺼운 건틀릿)
+    mechJoint(c, j.jx, j.jy, aw * 0.55, far, t); // 팔꿈치
+    // 손: 각진 장갑 주먹
+    var hx = j.ex, hy = j.ey, r = Math.max(2, s * 0.085);
+    c.fillStyle = far ? '#111318' : '#2A2E37'; c.strokeStyle = 'rgba(0,0,0,0.9)'; c.lineWidth = 1; c.beginPath(); c.moveTo(hx - r, hy - r * 0.7); c.lineTo(hx + r * 0.7, hy - r); c.lineTo(hx + r, hy + r * 0.6); c.lineTo(hx - r * 0.6, hy + r); c.closePath(); c.fill(); c.stroke();
+    if (!far) { c.strokeStyle = 'rgba(150,160,180,0.5)'; c.beginPath(); c.moveTo(hx - r * 0.4, hy - r * 0.3); c.lineTo(hx + r * 0.5, hy + r * 0.1); c.stroke(); }
+    // 어깨 장갑(견갑): 겹친 두 장
+    if (!far) { for (var k = 0; k < 2; k++) { var R2 = aw * (1.25 - k * 0.3); c.fillStyle = k ? MECH.plate2 : MECH.plate; c.strokeStyle = 'rgba(0,0,0,0.9)'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(ax - f * R2 * 1.1, ay + R2 * 0.3 + k * aw * 0.25); c.quadraticCurveTo(ax - f * R2 * 0.2, ay - R2 * 1.2 + k * aw * 0.3, ax + f * R2 * 1.05, ay - R2 * 0.1 + k * aw * 0.3); c.lineTo(ax + f * R2 * 0.7, ay + R2 * 0.5 + k * aw * 0.25); c.closePath(); c.fill(); c.stroke(); }
+      c.strokeStyle = 'rgba(255,43,58,0.7)'; c.lineWidth = 1; c.beginPath(); c.moveTo(ax - f * aw * 0.7, ay - aw * 0.2); c.lineTo(ax + f * aw * 0.4, ay - aw * 0.55); c.stroke(); }
+    c.restore();
+  };
   Renderer.prototype.limbLeg = function (ax, ay, tx, ty, px, py, team, bodyCol, rimCol, far, fdir, A) {
     var c = this.ctx, s = this.s, L = s * 0.36 * limbK(), j = ik2(ax, ay, tx, ty, L, L, px, py), lw = Math.max(3, s * 0.19);
+    if (this._mech != null) return this.mechLeg(ax, ay, j, lw, team, far, fdir, A);
     c.lineCap = 'round'; c.lineJoin = 'round';
     c.strokeStyle = rimCol; c.lineWidth = lw + 2; c.globalAlpha = A * (far ? 0.55 : 1);
     c.beginPath(); c.moveTo(ax, ay); c.lineTo(j.jx, j.jy); c.lineTo(j.ex, j.ey); c.stroke();
@@ -6225,6 +6341,7 @@
   };
   Renderer.prototype.limbArm = function (ax, ay, tx, ty, px, py, far, A) {
     var c = this.ctx, s = this.s, j = ik2(ax, ay, tx, ty, s * 0.36 * limbK(), s * 0.34 * limbK(), px, py), aw = Math.max(2.5, s * 0.14), skin = '#E9EEF7';
+    if (this._mech != null) { this.mechArm(ax, ay, j, aw, far, A); return j; }
     c.lineCap = 'round'; c.lineJoin = 'round'; c.globalAlpha = A;
     // 어두운 테두리를 먼저 그려 흰 팀 몸통 위에서도 팔이 또렷하게
     c.strokeStyle = 'rgba(8,12,22,0.75)'; c.lineWidth = aw + 2.2;

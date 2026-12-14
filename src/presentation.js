@@ -7,7 +7,7 @@ function load() {
   if (lib) return lib;
   const win = {}; win.window = win;
   const ctx = vm.createContext(Object.assign(win, { Math, console, location: { search: '' } }));
-  for (const f of ['court.js', 'cosmic-fx.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8'), ctx, { filename: f });
+  for (const f of ['court.js', 'cosmic-fx.js', 'cannon-fx.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8'), ctx, { filename: f });
   lib = win.CourtReplay;
   return lib;
 }

@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const V = require('../src/volley'), P = require('../src/presentation');
 const win = {}; win.window = win;
 const ctx = vm.createContext(Object.assign(win, { Math, console, location: { search: '' } }));
-for (const f of ['court.js', 'cosmic-fx.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8'), ctx);
+for (const f of ['court.js', 'cosmic-fx.js', 'cannon-fx.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8'), ctx);
 const R = () => ({ S: { defense: 130, speed: 180, attack: 130, penetration: 0 }, L: { defense: 180, speed: 130, attack: 60, penetration: 0 }, WS: { defense: 130, speed: 130, attack: 180, penetration: 3 } });
 const run = (seed) => V.simulateMatch({ seed, rosters: [R(), R()], traits: [{ S: 'cosmos', WS: 'comet_ex', L: 'event_horizon' }, { S: 'gravity_set' }], cfg: { rules: { gimmicks: 'cosmic' } } });
 
