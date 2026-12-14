@@ -48,8 +48,8 @@ function midStats(position, grade, boost = 0) {
   const g = volley.balance.grades[grade];
   const cap = (v) => Math.min(volley.balance.stats.max, v + boost);
   const main = cap(mid(g.main)), sub = cap(mid(g.sub));
-  if (position === 'S') return { defense: sub, speed: main, attack: sub, penetration: 0 };
-  if (position === 'L') return { defense: main, speed: sub, attack: mid(volley.balance.lowAttack), penetration: 0, agility: main };
+  if (position === 'S') return Object.assign({}, volley.balance.fixedStats.S, { speed: main, toss: sub }); // (12/14) 세터: 스피드·토스
+  if (position === 'L') return Object.assign({ defense: main, speed: sub, agility: main }, volley.balance.fixedStats.L);
   return { defense: sub, speed: sub, attack: main, penetration: boost ? g.pen[1] : Math.floor(mid(g.pen)) };
 }
 
@@ -79,7 +79,7 @@ function build(def, prefix = BOT_PREFIX) {
   }
   const roster = athletes.rosterFromLineup(byPos);
   // overcap(스테이지 최종 보스용): 최대치(200)를 넘겨 방어·스피드·공격·민첩에 그대로 더해요. 엔진은 1.5배까지 받아요.
-  if (def.overcap) for (const pos of athletes.POSITIONS) for (const k of ['defense', 'speed', 'attack', 'agility']) if (roster[pos][k] != null) roster[pos][k] += def.overcap;
+  if (def.overcap) for (const pos of athletes.POSITIONS) for (const k of ['defense', 'speed', 'attack', 'agility', 'toss']) if (roster[pos][k] != null && !(volley.balance.fixedStats[pos] && volley.balance.fixedStats[pos][k] != null)) roster[pos][k] += def.overcap; // (12/14) 고정값 능력치는 빼고, 세터 토스는 더해요
   return {
     id: def.id, botId: prefix + def.id, name: def.name, label: def.label, grade: def.grade, level: def.level,
     desc: def.desc, tactic: def.tactic, roster, traits: athletes.traitsFromLineup(byPos),

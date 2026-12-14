@@ -34,7 +34,8 @@ function makeAthlete({ id, ownerId, name, story, position, potentialStats, level
   if (!POSITIONS.includes(position)) return { error: `포지션은 ${POSITIONS.join('/')} 중 하나여야 해요.` };
   const cleanName = cleanText(name, NAME_MAX);
   if (!cleanName) return { error: '선수 이름을 입력하세요.' };
-  const res = volley.normalizeStats(potentialStats, volley.balance, { withAgility: volley.hasAgility(position) });
+  // (12/14) 세터는 토스도 저장해요(없으면 예전 방어·공격 평균). 세터 방어·공격·리베로 공격·관통은 쓰이지 않는 숨은 값이에요.
+  const res = volley.normalizeStats(Object.assign({}, volley.balance.fixedStats[position] ? Object.fromEntries(Object.entries(volley.balance.fixedStats[position]).filter(([k]) => potentialStats && potentialStats[k] == null)) : {}, potentialStats), volley.balance, { withAgility: volley.hasAgility(position), withToss: volley.hasToss(position) });
   if (res.error) return { error: res.error };
   // 윙스파이커 성격(v11): 비워 두면 선수 ID로 정해져요(styleKeyOf). 윙스파이커가 아니면 무시해요.
   const st = cleanStyle(wsStyle, position);
@@ -72,7 +73,7 @@ const GRADE_CUTS = [[90, 'D'], [112, 'C'], [135, 'B'], [160, 'A']]; // 점수가
 
 // 포지션 점수에 쓰는 능력치: main(가중치 0.6) / sub(가중치 0.4). 관통력은 점수에 넣지 않아요.
 const SCORE_KEYS = {
-  S: { main: ['speed'], sub: ['defense', 'attack'] },
+  S: { main: ['speed'], sub: ['toss'] }, // (12/14) 세터: 방어·공격 대신 토스(예전 세터는 방어·공격 평균이 토스라 점수가 그대로예요)
   L: { main: ['defense', 'agility'], sub: ['speed'] },
   WS: { main: ['attack'], sub: ['defense', 'speed'] },
 };
@@ -83,7 +84,7 @@ function positionScore(position, stats) {
   if (!keys) return 0;
   const val = (k) => {
     const v = stats && stats[k];
-    if (v == null) return k === 'agility' ? volley.balance.stats.agilityDefault : 0;
+    if (v == null) return k === 'agility' ? volley.balance.stats.agilityDefault : k === 'toss' ? volley.legacyToss(stats) : 0;
     return Number(v) || 0;
   };
   return avgOf(keys.main.map(val)) * 0.6 + avgOf(keys.sub.map(val)) * 0.4;
@@ -120,6 +121,8 @@ function currentStats(athlete) {
   if (volley.hasAgility(athlete.position)) {
     out.agility = progression.currentStatValue(p.agility == null ? volley.balance.stats.agilityDefault : p.agility, athlete.level);
   }
+  // (12/14) 세터 전용 토스: 다른 능력치처럼 레벨에 따라 자라요. 토스가 생기기 전 세터는 예전 방어·공격 평균을 잠재값으로 봐요.
+  if (volley.hasToss(athlete.position)) out.toss = progression.currentStatValue(p.toss == null ? volley.legacyToss(p) : p.toss, athlete.level);
   return out;
 }
 
@@ -133,7 +136,7 @@ function effectiveStats(athlete) {
   // (12/13 Song) 강화한 선수(1강 이상)는 상한(200)을 돌파해요: 레벨 능력치 + 특성 보너스 + 레벨 능력치 × 강화%를 모두 더해요.
   //   강화하지 않은 선수는 예전처럼 레벨 능력치 + 특성 보너스를 200에서 잘라요.
   const enh = enhanceOf(athlete), m = enh ? cfgEnh().statPct / 100 * enh : 0;
-  const gain = {}; if (m) for (const k of ['defense', 'speed', 'attack', 'agility']) if (out[k] != null) gain[k] = Math.round(out[k] * m);
+  const gain = {}; if (m) for (const k of ['defense', 'speed', 'attack', 'agility', 'toss']) if (out[k] != null) gain[k] = Math.round(out[k] * m);
   const bonus = statBonusOf(athlete);
   const max = volley.balance.stats.max;
   for (const [k, v] of Object.entries(bonus)) out[k] = enh ? (out[k] == null ? 0 : out[k]) + v : Math.min(max, (out[k] == null ? 0 : out[k]) + v);
@@ -148,7 +151,9 @@ function statBonusOf(athlete) {
     if (!T || !T.statBonus || (T.kind !== 'stat' && !(T.step >= 5))) continue; // 5스텝(도깨비 수호신)은 액티브 + 능력치 상승
     for (const [k, v] of Object.entries(T.statBonus)) {
       if (k === 'agility' && !volley.hasAgility(athlete.position)) continue;
-      if (Number.isFinite(v) && v !== 0) out[k] = (out[k] || 0) + v; // 주 + 추가 특성 보너스 합산
+      // (12/14) 세터는 방어·공격 능력치가 없어져서, 그 보너스는 토스 보너스로 받아요(코스모스·빠른 손·강타/수비 연습 등).
+      const kk = volley.hasToss(athlete.position) && (k === 'defense' || k === 'attack') ? 'toss' : k;
+      if (Number.isFinite(v) && v !== 0) out[kk] = (out[kk] || 0) + v; // 주 + 추가 특성 보너스 합산
     }
   }
   return out;
@@ -366,7 +371,8 @@ function traitsFromLineup(athletesByPos) {
 // 화면(app.js ovrOf)과 같은 공식이에요.
 function ovrOfStats(stats, position) {
   const s = stats || {};
-  const v = [s.defense, s.speed, s.attack];
+  // (12/14) 세터 = 스피드·토스, 리베로 = 방어·스피드·민첩(공격·관통은 없앤 능력치)
+  const v = position === 'S' ? [s.speed, s.toss != null ? s.toss : volley.legacyToss(s)] : position === 'L' ? [s.defense, s.speed] : [s.defense, s.speed, s.attack];
   if (position === 'L') v.push(s.agility != null ? s.agility : volley.balance.stats.agilityDefault);
   return Math.round(v.reduce((x, y) => x + (Number(y) || 0), 0) / v.length);
 }

@@ -13,6 +13,8 @@ module.exports = {
   normalizeRoster: players.normalizeRoster,
   normalizeStats: players.normalizeStats,
   hasAgility: players.hasAgility,
+  hasToss: players.hasToss, // (12/14) 세터 전용 능력치 토스
+  legacyToss: players.legacyToss,
   hpMax: players.hpMax,
   speedMps: players.speedMps,
   ampStat: players.ampStat,

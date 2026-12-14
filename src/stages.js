@@ -17,6 +17,7 @@ const isStageBotId = (id) => typeof id === 'string' && id.startsWith(STAGE_PREFI
 
 // 장(챕터). points: 이 장의 일반 스테이지는 몇 점 내기인지(12/12 Song 요청 '낮은 티어는 5점 내기', 보스는 기본 10점 그대로). 없으면 기본 규칙.
 // reward: 첫 클리어 기본 보상(장 안에서 뒤로 갈수록 최대 +60%, 보스는 ×1.5).
+const DOKKAEBI_UNTIL = Date.UTC(2026, 11, 15, 12, 45, 0); // 도깨비 리그 끝: 12/15 21:45 (한국 시간)
 const CHAPTERS = [
   { id: 'bronze', name: '브론즈', tier: 'bronze', mode: 'branch', points: 5, desc: '한 팀을 이기면 여러 팀이 열려요. 마음에 드는 길로 가세요.', reward: { currency: 500, effort: 40 } },
   { id: 'silver', name: '실버', tier: 'silver', mode: 'branch', points: 5, desc: '갈래 길이 넓어져요. 보스를 열려면 두 팀을 이겨야 해요.', reward: { currency: 1000, effort: 60 } },
@@ -29,9 +30,15 @@ const CHAPTERS = [
   // (v25 12/13 Song 요청) 스페셜 스테이지: 도깨비 리그. 골드 보스를 깨면 열리고, 골드 난이도에서 정복자 난이도까지 10단계를 한 팀씩 올라가요.
   // 마지막 10단계 보스에 S+ 선수 '도깨비'가 나오고, 처음 이기면 그 '도깨비'를 보상으로 받아요(rewardAthlete).
   { id: 'dokkaebi', name: '도깨비 리그', tier: 'dokkaebi', mode: 'linear', special: true,
-    // 운영 기간(12/13 안내: '오늘 새벽부터 일주일 간'). until이 지나면 새 경기를 시작할 수 없어요(진행 중 경기는 끝까지). 늘리려면 이 값만 바꾸면 돼요.
-    from: Date.UTC(2026, 11, 12, 17, 0, 0), until: Date.UTC(2026, 11, 15, 12, 45, 0), // (12/13 Song: 바로 시작, 남은 기간 2일 12시간으로 단축) 12/13 02:00 ~ 12/15 21:45 (한국 시간)
+    // 운영 기간(12/13 안내: '오늘 새벽부터 일주일 간'). until이 지나면 새 경기를 시작할 수 없어요(진행 중 경기는 끝까지). 늘리려면 DOKKAEBI_UNTIL만 바꾸면 돼요(코스믹 리그도 따라 움직여요).
+    from: Date.UTC(2026, 11, 12, 17, 0, 0), until: DOKKAEBI_UNTIL, // (12/13 Song: 바로 시작, 남은 기간 2일 12시간으로 단축) 12/13 02:00 ~ 12/15 21:45 (한국 시간)
     desc: '달 없는 밤에만 열리는 도깨비들의 리그. 10단계를 모두 이기면 S+ 선수 \'도깨비\'가 내 팀에 와요.', reward: { currency: 4000, effort: 150 } },
+  // (v27 12/14 Song 요청) 스페셜 스테이지: 코스믹 리그. 플래티넘 보스(마에스트로)를 깨면 열리고, 다이아 난이도에서 시작해 9단계 중간 보스 '혜성EX'(정복자급),
+  // 10단계 '코스모스'(가장 강한 팀)까지 한 팀씩 올라가요. 모든 경기에 우주 기믹(태양풍·감마선 폭발·블랙홀·유성우)이 일어나요(gimmicks).
+  // 운영 기간: 도깨비 리그가 끝나고 2시간 뒤에 열려요(DOKKAEBI_UNTIL + 2시간). 기간은 7일.
+  { id: 'cosmic', name: '코스믹 리그', tier: 'cosmic', mode: 'linear', special: true, gimmicks: 'cosmic',
+    from: DOKKAEBI_UNTIL + 2 * 3600000, until: DOKKAEBI_UNTIL + 2 * 3600000 + 7 * 86400000,
+    desc: '별과 별 사이에 열린 코트. 태양풍·감마선·블랙홀이 경기를 뒤흔들어요. 10단계를 모두 이기면 S+ 세터 \'코스모스\'가 내 팀에 와요.', reward: { currency: 5000, effort: 170 } },
 ];
 
 // 도깨비 리그 최종 보상 선수(S+, 5스텝 '도깨비 수호신'). 보스 팀의 윙스파이커와 같은 능력치예요.
@@ -40,6 +47,15 @@ const DOKKAEBI_REWARD = {
   story: '달 없는 밤, 도깨비 리그를 끝까지 이겨 낸 감독에게만 나타나는 수호신. 공을 도깨비불로 바꾸고, 거대한 도깨비 방망이를 휘둘러요.',
   potentialStats: { defense: 168, speed: 172, attack: 200, penetration: 3 },
 };
+
+// 코스믹 리그 최종 보상 선수(S+, 5스텝 '코스믹 코트' 세터). 보스 팀의 세터와 같은 능력치예요.
+const COSMOS_REWARD = {
+  legendId: 'cosmos', grade: 'S+', position: 'S', name: '코스모스', level: 30, traitKey: 'cosmos',
+  story: '별이 태어나고 사라지는 것을 지켜본 세터. 그가 공을 올릴 때마다 코트에 은하가 피어나고, 마지막 순간엔 새로운 우주가 태어나요.',
+  potentialStats: { defense: 176, speed: 200, attack: 176, penetration: 0 },
+};
+// 9단계 중간 보스 '혜성EX'(상점 S급 혜성EX와 같은 능력치)
+const COMET_EX_STATS = { defense: 134, speed: 164, attack: 196, penetration: 3 };
 
 // 스테이지 전용 팀(랭크 상대에는 없음). boost·extras는 마스터 이상 팀을 기존 팀보다 강하게 만드는 값이에요.
 const NEW_DEFS = [
@@ -146,6 +162,48 @@ const NEW_DEFS = [
     memberGrades: { WS: 'S+' }, memberStats: { WS: DOKKAEBI_REWARD.potentialStats },
     members: { S: ['도깨비 대왕', 'dok_ttukttak'], L: ['감투 쓴 수문장', 'dok_gamtu'], WS: ['도깨비', 'dokkaebi'] },
     extras: { S: 'dok_king_hand', L: 'dok_king_hat', WS: 'dok_king_club' } }, // 이전 설정(calm_hand·dok_muk·clutch, 상한 안)은 현재 S급 최선 조합에 약 50%까지 졌어요
+  // 코스믹 리그(v27): 우주 테마 팀 10개. 모든 경기에 우주 기믹. 1~3 다이아 → 4~6 다이아 상위·마스터 → 7~8 마스터 → 9 혜성EX(정복자급) → 10 코스모스
+  { id: 'cs_orbit', name: '궤도 관제단', theme: 'cosmic', themeName: '우주', tagline: '지구 궤도를 도는 관제 위성. 펄서처럼 정확한 박자로 토스가 올라와요.',
+    grade: 'S', level: 26, tactic: 'balanced',
+    members: { S: ['관제 위성', 'cos_pulsar'], L: ['방열판 리베로', 'cos_nebula'], WS: ['궤도 포격수', 's2_slugger'] } },
+  { id: 'cs_voyager', name: '보이저 탐사대', theme: 'cosmic', themeName: '우주', tagline: '태양풍도 블랙홀도 익숙한 탐사대. 우주 기믹이 일어나면 오히려 강해져요.',
+    grade: 'S', level: 30, tactic: 'balanced', boost: 4,
+    members: { S: ['탐사선 1호', 'cos_voyager'], L: ['탐사선 2호', 'cos_voyager'], WS: ['골든 레코드', 'comet_spike'] },
+    extras: { WS: 'cos_voyager' } },
+  { id: 'cs_flare', name: '태양 플레어단', theme: 'cosmic', themeName: '우주', tagline: '태양 표면에서 솟구치는 불꽃. 스파이크 한 방 한 방이 뜨거워요.',
+    grade: 'S', level: 30, tactic: 'attack',
+    members: { S: ['홍염 세터', 'aurora_set'], L: ['흑점 리베로', 'safehands'], WS: ['플레어 스파이커', 'cos_flare'] },
+    extras: { WS: 'blaster' } },
+  { id: 'cs_nebula', name: '성운 요람', theme: 'cosmic', themeName: '우주', tagline: '별이 태어나는 가스 구름. 성운 장막과 사건의 지평선이 공을 삼켜요.',
+    grade: 'S', level: 30, tactic: 'defense', boost: 4,
+    members: { S: ['원시별 세터', 'cos_pulsar'], L: ['지평선의 문지기', 'event_horizon'], WS: ['성간풍 윙', 'cos_flare'] },
+    extras: { L: 'cos_nebula' } },
+  { id: 'cs_pulsar', name: '펄서 등대', theme: 'cosmic', themeName: '우주', tagline: '우주의 등대. 휘어진 토스가 블로커를 비껴가 빈자리에 꽂혀요.',
+    grade: 'S', level: 30, tactic: 'trick', boost: 6,
+    members: { S: ['등대지기', 'gravity_set'], L: ['자기장 리베로', 'cos_nebula'], WS: ['전파 스파이커', 'cos_flare'] },
+    extras: { S: 'cos_pulsar', WS: 'clutch' } },
+  { id: 'cs_ring', name: '토성 고리 수비대', theme: 'cosmic', themeName: '우주', tagline: '얼음 조각이 도는 거대한 고리. 겹겹이 받아 내다 혜성처럼 반격해요.',
+    grade: 'S', level: 30, tactic: 'defense', boost: 4,
+    members: { S: ['고리의 수호자', 'wall'], L: ['카시니 간극', 'event_horizon'], WS: ['타이탄', 'comet_spike'] },
+    extras: { S: 'cos_pulsar', WS: 'cos_flare' } },
+  { id: 'cs_supernova', name: '초신성 폭격대', theme: 'cosmic', themeName: '우주', tagline: '별의 마지막 폭발. 중력으로 휘어진 토스에 초신성 같은 강타가 실려요.',
+    grade: 'S', level: 30, tactic: 'attack', boost: 12,
+    members: { S: ['중력 조타수', 'gravity_set'], L: ['잔해 구름', 'iron_wall_dig'], WS: ['초신성', 'cannon'] },
+    extras: { S: 'cos_pulsar', L: 'cos_nebula', WS: 'cos_flare' } },
+  { id: 'cs_galaxy', name: '은하 함대', theme: 'cosmic', themeName: '우주', tagline: '은하를 가로지르는 함대. 기믹이 터지면 일제 사격이 시작돼요.',
+    grade: 'S', level: 30, tactic: 'balanced', boost: 12,
+    members: { S: ['기함 세터', 'aurora_set'], L: ['방어 위성', 'event_horizon'], WS: ['주포', 'comet_spike'] },
+    extras: { S: 'cos_voyager', L: 'cos_nebula', WS: 'clutch' } },
+  { id: 'cs_comet', name: '혜성EX', theme: 'cosmic', themeName: '우주', tagline: '코스믹 리그의 중간 보스. 네 번째 스파이크마다 은빛 혜성이 블로킹을 뚫고 떨어져요.',
+    grade: 'S', level: 30, tactic: 'attack', boost: 40,
+    memberStats: { WS: COMET_EX_STATS },
+    members: { S: ['꼬리별 세터', 'gravity_set'], L: ['오르트 구름', 'event_horizon'], WS: ['혜성EX', 'comet_ex'] },
+    extras: { S: 'cos_pulsar', L: 'cos_nebula', WS: 'cos_flare' } },
+  { id: 'cs_boss', name: '코스모스', theme: 'cosmic', themeName: '우주', tagline: '코스믹 리그의 주인. 코스믹 코트를 펼치는 S+ 세터 코스모스가 직접 나와요.',
+    grade: 'S', level: 30, tactic: 'defense', boost: 6, overcap: 100, // 능력치는 엔진 상한(증폭 300)에 닿아 있어서 세기는 보스 전용 추가 특성·전술로 맞춰요(도깨비 보스와 같은 방식)
+    memberGrades: { S: 'S+' }, memberStats: { S: COSMOS_REWARD.potentialStats },
+    members: { S: ['코스모스', 'cosmos'], L: ['사건의 지평선', 'event_horizon'], WS: ['빅뱅', 'comet_spike'] },
+    extras: { S: 'cos_king_core', L: 'cos_king_void', WS: 'cos_king_nova' } },
   // 정복자 로테이션 팀(v26): 새 특성(카운터 토스·역습 디그·환영 페이크·생명 착취, 3스텝 패시브 6종)을 섞은 개성 팀.
   // 정복자 칸(관문·도전·왕좌)에 들어가면 그 칸의 강화(boost)를 받아요. 여기 boost는 단독으로 쓸 때의 기본값이에요.
   // 조합은 정복자 팀끼리 돌려 본 승률(기존 팀 38~58%)에 맞췄어요. 칸 강화는 능력치 상한에 닿아 있어서 세기는 특성 조합이 정해요.
@@ -279,6 +337,17 @@ const PATH = [
   { id: 'dk_eoduk', chapter: 'dokkaebi' },
   { id: 'dk_royal', chapter: 'dokkaebi', gate: true },
   { id: 'dk_boss', chapter: 'dokkaebi', boss: true, rewardAthlete: DOKKAEBI_REWARD },
+  // 코스믹 리그(스페셜): 플래티넘 보스(마에스트로 오케스트라)를 깨면 1단계가 열리고, 한 팀씩 차례로(일렬).
+  { id: 'cs_orbit', chapter: 'cosmic', from: ['maestro'] },
+  { id: 'cs_voyager', chapter: 'cosmic' },
+  { id: 'cs_nebula', chapter: 'cosmic' },
+  { id: 'cs_flare', chapter: 'cosmic' },
+  { id: 'cs_pulsar', chapter: 'cosmic' },
+  { id: 'cs_supernova', chapter: 'cosmic' },
+  { id: 'cs_ring', chapter: 'cosmic' },
+  { id: 'cs_galaxy', chapter: 'cosmic' },
+  { id: 'cs_comet', chapter: 'cosmic', gate: true },
+  { id: 'cs_boss', chapter: 'cosmic', boss: true, rewardAthlete: COSMOS_REWARD },
 ];
 
 // 다시 도전(이미 깬 스테이지) 보상: 첫 클리어 재화의 이 비율, 노력은 고정. 지면 노력만 조금.
@@ -322,6 +391,7 @@ const slotBoostOf = (p) => (newById.has(p.id) ? newById.get(p.id).boost || 0 : 0
       reward: { currency: round50(ch.reward.currency * mul), effort: Math.round(ch.reward.effort * mul / 5) * 5 },
       team: Object.assign(team, { theme: def.theme, themeName: def.themeName, tagline: def.tagline, boost: def.boost || 0 }),
       daily: !!ch.daily, slotBoost: slotBoostOf(p), // daily: 매일 초기화·라인업 교체(정복자)
+      gimmicks: ch.gimmicks || null, // v27 코스믹 리그: 우주 기믹
     };
     st.replayReward = { currency: 0, effort: Math.max(REPLAY.effortWin, Math.round(st.reward.effort * REPLAY.effortRate / 5) * 5) };
     STAGES.push(st);
@@ -414,7 +484,14 @@ function periodState(stage, t) {
 }
 
 // 엔진 규칙 덮어쓰기(simulateMatch의 cfg). 짧은 경기가 아니면 null
-const rulesOf = (stage) => (stage && stage.points ? { setPoints: stage.points } : null);
+// v27: 코스믹 리그는 우주 기믹 규칙(gimmicks)을 함께 넘겨요(m.sim.rules에 저장돼 다시 계산할 때도 같아요).
+function rulesOf(stage) {
+  if (!stage || (!stage.points && !stage.gimmicks)) return null;
+  const r = {};
+  if (stage.points) r.setPoints = stage.points;
+  if (stage.gimmicks) r.gimmicks = stage.gimmicks;
+  return r;
+}
 
 // 화면용 팀 요약
 function teamView(t) {
@@ -447,4 +524,4 @@ function view(cleared, t) {
   });
 }
 
-module.exports = { dayOf, nextResetAt, stageFor, conqDefIdOf, CONQ_POOL, CONQ_BOSSES, periodState, DOKKAEBI_REWARD, rewardView, rulesOf, STAGE_PREFIX, isStageBotId, CHAPTERS, NEW_DEFS, STAGES, REPLAY, getStage, teamOfStageBot, statusOf, isUnlocked, unlockedBy, view };
+module.exports = { dayOf, nextResetAt, stageFor, conqDefIdOf, CONQ_POOL, CONQ_BOSSES, periodState, DOKKAEBI_REWARD, COSMOS_REWARD, DOKKAEBI_UNTIL, rewardView, rulesOf, STAGE_PREFIX, isStageBotId, CHAPTERS, NEW_DEFS, STAGES, REPLAY, getStage, teamOfStageBot, statusOf, isUnlocked, unlockedBy, view };

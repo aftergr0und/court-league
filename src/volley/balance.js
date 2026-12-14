@@ -7,7 +7,7 @@
 // 공은 중력만 받는 포물선으로 움직이고, 공의 속도는 { vx, vy } 2차원 벡터로 다룹니다.
 
 module.exports = {
-  version: 26,// 26: 개성 특성 — 4스텝 환영 페이크·카운터 토스·역습 디그·생명 착취, 3스텝 패시브 템포 체인저·승부사 토스·도발·랠리 러너·무회전 서브·광전사 / 25: 도깨비 리그 — 5스텝 특성 도깨비 수호신(도깨비불·도깨비 방망이), 도깨비 테마 특성 7종(exclusive), S+ 등급 / 24: 전 특성 단독 승률 재조정(헌터에 상대 리시브 감점·리시브 무시 추가; 클러치·지구력·순발력·퀵 콤비 EX·점프 서브 EX·정밀 토스 EX·절대 방어·오로라 토스·제로 템포·스나이퍼·1~2스텝 일부 상향, 점프 서브·디그 장인 소폭 하향. docs/v15-balance.md v24) / 23: 한계 돌파(추가 특성) / 22: 3스텝 강한 특성 5종을 4스텝으로 승격(캐논 EX·철벽 블록·헌터 토스·철벽 디그·헌터 EX, 수치 재조정)하고, 비슷한 특성은 같은 이름 줄기+접미사(헌터/헌터 EX 등)로 계열(family) 표기 / 21: 세터의 세 번째 터치 넘기기(free_return)는 공격력과 무관하게 안전한 깊이로 넘겨 범실(주로 아웃)을 줄임 / 20: 3스텝 특성 개편(캐논·철벽·서브 마스터·강철 체력·스나이퍼가 액티브로, 새 액티브 6종·패시브 6종 추가) / 19: 새 4스텝 특성 3종(오로라 토스·타이달 디그·코메트 스파이크, 지속형 액티브) / 17: 스파이크 데미지는 구속이 결정(공격력 항 축소·구속 지수 2.0), 공격력별 구속 편차 확대, 네트 2.9m·타점 상향 / 16: 능력치 차이 증폭(amp, pivot 100) / 3: 스파이크 구속 데미지, 리베로 회복 3배, 관통 후 회복(6단계) / 4: 공격력 전반 상향(경기 템포), 스파이크 구속 배율 데미지 / 5: 코트 18m→24m 확장 / 6: 세터 페인트, 기세, 팀 전술, MVP, 역전의 흐름 / 7: 서브 3종, 속공, 높은 토스·타점 / 8: 블로킹, 작전 타임, 선수 특성 / 9: 슬라이딩 리시브 상향, 더 높은 토스·타점 / 10: 관통력 너프(약한 공은 버팀, 극적인 세이브), 서브 구속 / 11: 윙스파이커 성격, 4터치 방지 / 12: 스파이크 서브 확률 소폭 하향·성능 강화 / 13: 특성 전체 버프, 새 특성 6종 / 14: 스나이퍼 리워크(체력 최저 선수 리시브 무시) / 15: 선수 등급·특성 스텝 개편(스텝 1·2 능력치 특성, 3·4스텝 액티브: 헌터·스카이 스파이크·제로 템포·절대 방어, 패시브 최후의 저항)
+  version: 27,// 27: 코스믹 리그 — 5스텝 코스믹 코트(게이지 3단계·빅뱅), 4스텝 코메트 스파이크 EX·그래비티 토스·이벤트 호라이즌, 코스믹 전용 3스텝 4종, 우주 기믹(태양풍·감마선 폭발·블랙홀·유성우) / 26: 개성 특성 — 4스텝 환영 페이크·카운터 토스·역습 디그·생명 착취, 3스텝 패시브 템포 체인저·승부사 토스·도발·랠리 러너·무회전 서브·광전사 / 25: 도깨비 리그 — 5스텝 특성 도깨비 수호신(도깨비불·도깨비 방망이), 도깨비 테마 특성 7종(exclusive), S+ 등급 / 24: 전 특성 단독 승률 재조정(헌터에 상대 리시브 감점·리시브 무시 추가; 클러치·지구력·순발력·퀵 콤비 EX·점프 서브 EX·정밀 토스 EX·절대 방어·오로라 토스·제로 템포·스나이퍼·1~2스텝 일부 상향, 점프 서브·디그 장인 소폭 하향. docs/v15-balance.md v24) / 23: 한계 돌파(추가 특성) / 22: 3스텝 강한 특성 5종을 4스텝으로 승격(캐논 EX·철벽 블록·헌터 토스·철벽 디그·헌터 EX, 수치 재조정)하고, 비슷한 특성은 같은 이름 줄기+접미사(헌터/헌터 EX 등)로 계열(family) 표기 / 21: 세터의 세 번째 터치 넘기기(free_return)는 공격력과 무관하게 안전한 깊이로 넘겨 범실(주로 아웃)을 줄임 / 20: 3스텝 특성 개편(캐논·철벽·서브 마스터·강철 체력·스나이퍼가 액티브로, 새 액티브 6종·패시브 6종 추가) / 19: 새 4스텝 특성 3종(오로라 토스·타이달 디그·코메트 스파이크, 지속형 액티브) / 17: 스파이크 데미지는 구속이 결정(공격력 항 축소·구속 지수 2.0), 공격력별 구속 편차 확대, 네트 2.9m·타점 상향 / 16: 능력치 차이 증폭(amp, pivot 100) / 3: 스파이크 구속 데미지, 리베로 회복 3배, 관통 후 회복(6단계) / 4: 공격력 전반 상향(경기 템포), 스파이크 구속 배율 데미지 / 5: 코트 18m→24m 확장 / 6: 세터 페인트, 기세, 팀 전술, MVP, 역전의 흐름 / 7: 서브 3종, 속공, 높은 토스·타점 / 8: 블로킹, 작전 타임, 선수 특성 / 9: 슬라이딩 리시브 상향, 더 높은 토스·타점 / 10: 관통력 너프(약한 공은 버팀, 극적인 세이브), 서브 구속 / 11: 윙스파이커 성격, 4터치 방지 / 12: 스파이크 서브 확률 소폭 하향·성능 강화 / 13: 특성 전체 버프, 새 특성 6종 / 14: 스나이퍼 리워크(체력 최저 선수 리시브 무시) / 15: 선수 등급·특성 스텝 개편(스텝 1·2 능력치 특성, 3·4스텝 액티브: 헌터·스카이 스파이크·제로 템포·절대 방어, 패시브 최후의 저항)
 
   // 코트 확장 패치(v5): 18m(네트 9m) → 24m(네트 12m). 수비 범위가 넓어져 더 많이 뛰고 슬라이딩도 잦아요.
   // 깊은 곳을 노릴 수 있어 공도 빨라지므로 이동 속도·리시브 구속 기준·스파이크 기준 구속을 함께 올려 템포·승률을 예전과 비슷하게 맞췄어요.
@@ -31,13 +31,13 @@ module.exports = {
   },
 
   // 능력치 (1~100, 관통력은 0~4단계)
-  stats: { min: 0, max: 200, overMax: 300, penetrationMax: 4, agilityDefault: 100 }, // overMax: 경기 엔진이 받는 최댓값(강화로 200을 넘긴 선수) // 능력치 범위는 여기서만 바꿉니다(athletes.js도 이 값을 그대로 씁니다)
+  stats: { min: 0, max: 200, overMax: 300, penetrationMax: 4, agilityDefault: 100, tossDefault: 100 }, // overMax: 경기 엔진이 받는 최댓값(강화로 200을 넘긴 선수) // 능력치 범위는 여기서만 바꿉니다(athletes.js도 이 값을 그대로 씁니다)
   // HP_MAX = 36 + 0.3 × 방어력 (체력 하향 패치: 예전 45 + 0.375 × 방어력의 80%. 방어 0 → 36, 100 → 66, 200 → 96)
   hp: { base: 36, perDefense: 0.3 },
   // 능력치 차이 증폭(v16): 엔진 계산식에 쓰는 능력치 = pivot + k × (능력치 − pivot) (0~max로 제한).
   // pivot(100) 근처 성능은 v15와 같고, 높으면 더 좋고 낮으면 더 나빠져요(이동속도·체력·구속·데미지·서브 확률·블로킹·리시브 반응/감점 모두 이 값을 써요).
   // 값이 [a, b]면 a는 기준 아래, b는 기준 위 기울기예요(높은 쪽을 더 가파르게 해서 A·S급 차이가 크게 느껴지게 함).
-  amp: { pivot: 100, max: 300, speed: [1.4, 2.0], defense: [1.4, 2.9], attack: [1.4, 2.9], agility: [1.4, 2.9] },
+  amp: { pivot: 100, max: 300, speed: [1.4, 2.0], defense: [1.4, 2.9], attack: [1.4, 2.9], agility: [1.4, 2.9], toss: [1.4, 2.9] },
   speed: { baseMps: 7.0, minMul: 0.5, maxMul: 1.5 }, // (코트 확장 패치: 5.5 → 7.0) // 스피드 0~200 → 이동속도 50~150%(v16: 70~130%에서 확대, 100에서 100%는 그대로)
 
   // DAMAGE = 14 + 0.2 × 공격력 × 공격 종류 보정
@@ -175,6 +175,13 @@ module.exports = {
   //   speedPenaltyMul: 빠른 공일수록 리시브 성공·정확도가 떨어지는 폭의 배율(민첩할수록 빠른 스파이크도 잘 받음)
   agility: { reactMul: [1.15, 0.85], speedPenaltyMul: [1.25, 0.75] },
 
+  // (12/14 능력치 개편, Song) 세터 전용 능력치 '토스'(0~200, 기본 100). 세터의 방어력·공격력·관통력, 리베로의 공격력·관통력은 없앴어요.
+  //   값은 [토스 0일 때, 200일 때](증폭한 값 기준, 200 넘으면 그 비율로 더 커져요).
+  //   sigmaMul: 토스 위치 오차 배율 / save: 불안정한 공을 완벽한 토스로 살릴 확률 / oppPenalty: 우리 팀 스파이크를 받는 상대 리시브 성공 감점
+  toss: { sigmaMul: [1.9, 0.55], save: [0, 0.35], oppPenalty: [-0.12, 0.08] },
+  // 없앤 능력치는 엔진 안에서 포지션마다 이 고정값을 써요(체력·받는 데미지·블로킹·서브·페인트 계산용). 화면에는 나오지 않아요.
+  fixedStats: { S: { defense: 115, attack: 115, penetration: 0 }, L: { attack: 60, penetration: 0 } },
+
   // 리베로 슬라이딩 리시브(가끔): 공이 너무 멀어 걸어서는 닿지 못할 때 몸을 던져 받습니다.
   //   ① 상대 공격(스파이크 등)을 아무도 받지 못하는 경우, ② 팀원의 리시브 실패로 튄 공을 살리는 경우.
   //   height: 슬라이딩으로 받는 높이(m, 일반 리시브 0.8m보다 낮음) — 공이 더 내려올 때까지 시간을 법니다.
@@ -216,7 +223,7 @@ module.exports = {
   //   reach: 네트 위로 손이 닿는 높이(m), [스피드 0, 200] / chance: 손에 닿을 확률, [방어 0, 200]
   //   quickMul·strongMul: 속공·강타일 때 확률 배율 / stuff: 닿았을 때 킬 블록 확률, [방어 0, 200] / outChance: 블록 아웃 확률
   //   softSpeed·softVy: 유효 블록으로 떠오른 공의 속도 / softDmgMul: 유효 블록 뒤 데미지 배율 / stuffSpeed: 킬 블록 공 속도
-  block: { maxDist: 1.8, readyMs: 150, reach: [0.6, 1.0], chance: [0.2, 0.42], quickMul: 0.6, strongMul: 0.8, stuff: [0.22, 0.42], outChance: 0.15, softSpeed: 2.4, softVy: 3.2, softDmgMul: 0.4, stuffSpeed: 4 },
+  block: { maxDist: 1.8, readyMs: 150, reach: [0.6, 1.0], chance: [0.15, 0.32], quickMul: 0.6, strongMul: 0.8, stuff: [0.07, 0.15], outChance: 0.28, outVx: 10, outVy: 3.6, outSave: { chance: [0.3, 0.65], reach: [1.6, 3.2], maxDepth: 4 }, softSpeed: 2.4, softVy: 3.2, softDmgMul: 0.4, stuffSpeed: 4 }, // (12/14 블로킹 개편, Song: 킬 블록이 너무 잦아 지루함) 블로킹 시도 0.2~0.42 → 0.15~0.32, 킬 블록 0.22~0.42 → 0.07~0.15, 블록 아웃 0.15 → 0.28, 블록 아웃 공이 더 빨리 떨어짐(vx 9→10, vy 5→3.6), outSave: 블록 아웃 공을 리베로가 쫓아가 살리기(민첩성 [0, 200]에 따른 확률·닿는 거리, 엔드라인 뒤 maxDepth m까지)
 
   // 선수 특성(v15 개편): 선수마다 특성 0~1개(athlete.traitKey에 저장, null이면 특성 없음). pos: 이 특성이 나올 수 있는 포지션
   //   step: 특성 스텝 1~4 / kind: 'stat'(능력치 상승) | 'passive'(조건부·상시 효과) | 'active'(쿨타임마다 감독 AI가 발동)
@@ -225,15 +232,15 @@ module.exports = {
   //   목표 단독 승률(같은 팀에 특성 하나만 더했을 때): 1스텝 51~53% · 2스텝 54~56% · 3스텝 57~61% · 4스텝 63~68%
   traits: {
     // ── 1스텝: 간단한 능력치 상승 ──
-    s1_power: { step: 1, kind: 'stat', family: 'power', label: '강타 연습', desc: '공격력 +10', pos: ['S', 'WS'], statBonus: { attack: 10 } },
-    s1_guard: { step: 1, kind: 'stat', family: 'guard', label: '수비 연습', desc: '방어력 +10', pos: ['S', 'L', 'WS'], statBonus: { defense: 10 } },
+    s1_power: { step: 1, kind: 'stat', family: 'power', label: '강타 연습', desc: '공격력 +10 (세터는 토스 +10)', pos: ['S', 'WS'], statBonus: { attack: 10 } },
+    s1_guard: { step: 1, kind: 'stat', family: 'guard', label: '수비 연습', desc: '방어력 +10 (세터는 토스 +10)', pos: ['S', 'L', 'WS'], statBonus: { defense: 10 } },
     s1_dash: { step: 1, kind: 'stat', family: 'speed', label: '발놀림', desc: '스피드 +40', pos: ['S', 'L', 'WS'], statBonus: { speed: 40 } },
     s1_agile: { step: 1, kind: 'stat', family: 'agile', label: '유연성', desc: '민첩성 +10', pos: ['L'], statBonus: { agility: 10 } },
     // ── 2스텝: 여러 능력치 또는 큰 폭 상승 ──
     s2_slugger: { step: 2, kind: 'stat', family: 'power', label: '강타 연습 EX', desc: '공격력 +15', pos: ['WS'], statBonus: { attack: 15 } },
     s2_allround: { step: 2, kind: 'stat', family: 'allround', label: '공수 겸장', desc: '공격력 +13, 방어력 +16', pos: ['WS'], statBonus: { attack: 13, defense: 16 } },
-    s2_core: { step: 2, kind: 'stat', family: 'guard', label: '수비 연습 EX', desc: '방어력 +19', pos: ['S', 'L'], statBonus: { defense: 19 } },
-    s2_tempo: { step: 2, kind: 'stat', family: 'speed', label: '빠른 손', desc: '스피드 +60, 공격력 +14, 방어력 +6', pos: ['S'], statBonus: { speed: 60, attack: 14, defense: 6 } },
+    s2_core: { step: 2, kind: 'stat', family: 'guard', label: '수비 연습 EX', desc: '방어력 +19 (세터는 토스 +19)', pos: ['S', 'L'], statBonus: { defense: 19 } },
+    s2_tempo: { step: 2, kind: 'stat', family: 'speed', label: '빠른 손', desc: '스피드 +34, 토스 +26', pos: ['S'], statBonus: { speed: 34, toss: 26 } }, // (12/14 능력치 개편: 세터 방어·공격이 없어져 스피드 +60·공격 +14·방어 +6 → 스피드 +34·토스 +26)
     s2_acrobat: { step: 2, kind: 'stat', family: 'agile', label: '유연성 EX', desc: '민첩성 +11, 방어력 +6', pos: ['L'], statBonus: { agility: 11, defense: 6 } },
     s2_runner: { step: 2, kind: 'stat', family: 'speed', label: '발놀림 EX', desc: '스피드 +50', pos: ['L', 'WS'], statBonus: { speed: 50 } },
     // ── 3스텝: 매우 큰 상승 또는 특수 능력(기존 15종 + 새 2종) ──
@@ -268,18 +275,18 @@ module.exports = {
     storm_runner: { step: 3, kind: 'passive', family: 'quick', addedIn: 20, theme: 'storm', label: '퀵 어택', desc: '퀵 어택. 속공 확률 ×3, 속공을 받는 상대 리시브 성공 -10%, 스파이크 구속 +8%', pos: ['WS'], quickAtkMul: 3, quickOppPenalty: 0.1, spikeSpeedMul: 1.08 },
     // ── 4스텝: 경기 흐름을 뒤집는 액티브(S급 전용) ──
     sky_spike: { step: 4, kind: 'active', family: 'spike', label: '스카이 스파이크', desc: '평소보다 2배 높이 날아올라 내리꽂는 스파이크. 구속 ×1.1(높이 때문에 실제로는 훨씬 빠름), 데미지 ×1.8, 블로킹 거의 불가, 리시브 성공 -25% (쿨타임 100초)', pos: ['WS'], firstMs: 30000, cdMs: 100000, jumpMul: 2, speedMul: 1.1, dmgMul: 1.8, blockMul: 0.2, oppReceivePenalty: 0.25 }, // (v15 측정: 75초/-45%/×1.35 → 단독 승률 72%라 낮춤. speedMul은 수평+수직을 합친 실제 발사 구속의 상한)
-    zero_tempo: { step: 4, kind: 'active', family: 'quick', label: '제로 템포', desc: '상대가 자리 잡기 전에 번개처럼 올리는 토스. 다음 공격이 무조건 속공이 되고 블로킹 불가, 상대 리시브 성공 -35% (쿨타임 54초)', pos: ['S'], firstMs: 15000, cdMs: 54000, blockMul: 0, oppReceivePenalty: 0.35 },
-    absolute_guard: { step: 4, kind: 'active', family: 'wall', label: '절대 방어', desc: '상대의 강타·스파이크 서브가 날아올 때 몸을 던져 데미지 없이 완벽하게 받아 내요. 관통력도 무시해요 (쿨타임 35초)', pos: ['L'], firstMs: 15000, cdMs: 35000 }, // (v15 측정: 60초 → 45초)
+    zero_tempo: { step: 4, kind: 'active', family: 'quick', label: '제로 템포', desc: '상대가 자리 잡기 전에 번개처럼 올리는 토스. 다음 공격이 무조건 속공이 되고 블로킹 불가, 상대 리시브 성공 -45% (쿨타임 40초)', pos: ['S'], firstMs: 15000, cdMs: 40000, blockMul: 0, oppReceivePenalty: 0.45 }, // (12/14 메타 패치: 54초/-35% → 40초/-45%)
+    absolute_guard: { step: 4, kind: 'active', family: 'wall', label: '절대 방어', desc: '상대의 강타·스파이크 서브가 날아올 때 몸을 던져 데미지 없이 완벽하게 받아 내요. 관통력도 무시해요 (쿨타임 28초)', pos: ['L'], firstMs: 15000, cdMs: 28000 }, // (v15 측정: 60초 → 45초) (12/14 메타 패치: 35초 → 28초)
     // v22: 3스텝에서 승격한 4스텝 5종(키는 그대로라 기존 선수가 유지). 단독 승률 63~68%에 맞춰 수치를 다시 잡았어요.
-    wall: { step: 4, kind: 'active', family: 'wall', label: '철벽 블록', desc: '철벽 계열. 상대 스파이크를 막을 수 있는 순간 발동해 9초 동안 블로킹 확률 ×2.1, 킬 블록 확률 +12%p (쿨타임 35초)', pos: ['S'], firstMs: 10000, cdMs: 35000, durationMs: 9000, blockWin: true, wBlockMul: 2.1, wStuffAdd: 0.12 }, // (v22: 3→4스텝 승격 40초/8초/×1.8/+8%p → 35초/9초/×2.1/+12%p. v20 패시브 → 액티브)
-    cannon: { step: 4, kind: 'active', family: 'cannon', label: '캐논 EX', desc: '캐논 계열 상위형. 발동하면 다음 스파이크 3번이 캐논 샷(구속 ×1.9, 데미지 ×1.9) (쿨타임 22초)', pos: ['WS'], firstMs: 12000, cdMs: 22000, charges: 3, fx: { speed: 1.9, dmg: 1.9 } }, // (v22: 3→4스텝 승격 35초/2발/×1.6/×1.25 → 22초/3발/×1.9/×1.9. v20 패시브 → 액티브)
-    hunt_set: { step: 4, kind: 'active', family: 'hunt', addedIn: 20, theme: 'hunt', label: '헌터 토스', desc: '헌터 계열 토스형. 10초 동안 모든 토스가 상대 중 체력이 가장 낮은 선수를 겨냥하고, 우리 팀 스파이크를 받는 상대 리시브 성공 -50% (쿨타임 28초)', pos: ['S'], firstMs: 10000, cdMs: 28000, durationMs: 10000, setWin: true, wAim: 'low', wOppPenalty: 0.5 }, // (v22: 3→4스텝 승격 40초/8초/-30% → 28초/10초/-50%)
-    iron_wall_dig: { step: 4, kind: 'active', family: 'wall', addedIn: 20, theme: 'fortress', label: '철벽 디그', desc: '철벽 계열 수비형. 스파이크·서브를 받는 순간 발동해 10초 동안 리시브 성공 +35%, 완벽한 리시브 +45%, 반응 -35%, 슬라이딩 +40%p (쿨타임 28초)', pos: ['L'], firstMs: 12000, cdMs: 28000, durationMs: 10000, recvWin: true, buffReceiveBonus: 0.35, buffPerfectBonus: 0.45, buffReactMul: 0.65, buffSlideBonus: 0.4 }, // (v22: 3→4스텝 승격 40초/8초/+22%/+28%/-20%/+25%p → 28초/10초/+35%/+45%/-35%/+40%p)
-    hunt_exec: { step: 4, kind: 'active', family: 'hunt', addedIn: 20, theme: 'hunt', label: '헌터 EX', desc: '헌터 계열 상위형. 상대 중 체력이 70% 이하인 선수가 있으면 발동해 다음 스파이크 2번을 그 선수에게 강타로 꽂아요(데미지 ×2.2, 그 선수가 받으면 40% 확률로 리시브 무시). 체력이 30% 이하인 선수가 있으면 쿨타임과 상관없이(8초 간격) 발동 (쿨타임 26초)', pos: ['WS'], firstMs: 10000, cdMs: 26000, charges: 2, trigLowHp: 0.7, execHp: 0.3, execGapMs: 8000, fx: { aim: 'low', strong: true, dmg: 2.2, speed: 1.15, ignore: 0.4 } }, // (v22: 3→4스텝 승격 35초/1발 → 26초/2발)
+    wall: { step: 4, kind: 'active', family: 'wall', label: '철벽 블록', desc: '철벽 계열. 상대 스파이크를 막을 수 있는 순간 발동해 9초 동안 블로킹 확률 ×2.3, 킬 블록 확률 +20%p (쿨타임 38초)', pos: ['S'], firstMs: 10000, cdMs: 38000, durationMs: 9000, blockWin: true, wBlockMul: 2.3, wStuffAdd: 0.2 }, // (v22: 3→4스텝 승격 40초/8초/×1.8/+8%p → 35초/9초/×2.1/+12%p. v20 패시브 → 액티브) (12/14 메타 패치: 35초/9초/×2.1/+12%p → 45초/7초/×1.6/+6%p) (12/14 블로킹 개편으로 기본 킬 블록이 줄어 블로킹 전문 특성 보정: 45초/7초/×1.6/+6%p → 38초/9초/×2.3/+20%p)
+    cannon: { step: 4, kind: 'active', family: 'cannon', label: '캐논 EX', desc: '캐논 계열 상위형. 발동하면 다음 스파이크 3번이 캐논 샷(구속 ×1.9, 데미지 ×1.85) (쿨타임 16초)', pos: ['WS'], firstMs: 12000, cdMs: 16000, charges: 3, fx: { speed: 1.9, dmg: 1.85 } }, // (v22: 3→4스텝 승격 35초/2발/×1.6/×1.25 → 22초/3발/×1.9/×1.9. v20 패시브 → 액티브) (12/14 메타 패치: 22초/×1.9 → 16초/×2.1) (12/14 능력치 개편 후 재조정: ×2.1 → ×1.85)
+    hunt_set: { step: 4, kind: 'active', family: 'hunt', addedIn: 20, theme: 'hunt', label: '헌터 토스', desc: '헌터 계열 토스형. 11초 동안 모든 토스가 상대 중 체력이 가장 낮은 선수를 겨냥하고, 우리 팀 스파이크를 받는 상대 리시브 성공 -42% (쿨타임 26초)', pos: ['S'], firstMs: 10000, cdMs: 26000, durationMs: 11000, setWin: true, wAim: 'low', wOppPenalty: 0.42 }, // (v22: 3→4스텝 승격 40초/8초/-30% → 28초/10초/-50%) (12/14 메타 패치: 28초/10초 → 26초/11초) (12/14 능력치 개편 후 재조정: -50% → -42%)
+    iron_wall_dig: { step: 4, kind: 'active', family: 'wall', addedIn: 20, theme: 'fortress', label: '철벽 디그', desc: '철벽 계열 수비형. 스파이크·서브를 받는 순간 발동해 10초 동안 리시브 성공 +35%, 완벽한 리시브 +45%, 반응 -35%, 슬라이딩 +40%p (쿨타임 26초)', pos: ['L'], firstMs: 12000, cdMs: 26000, durationMs: 10000, recvWin: true, buffReceiveBonus: 0.35, buffPerfectBonus: 0.45, buffReactMul: 0.65, buffSlideBonus: 0.4 }, // (v22: 3→4스텝 승격 40초/8초/+22%/+28%/-20%/+25%p → 28초/10초/+35%/+45%/-35%/+40%p) (12/14 메타 패치: 28초 → 26초)
+    hunt_exec: { step: 4, kind: 'active', family: 'hunt', addedIn: 20, theme: 'hunt', label: '헌터 EX', desc: '헌터 계열 상위형. 상대 중 체력이 80% 이하인 선수가 있으면 발동해 다음 스파이크 2번을 그 선수에게 강타로 꽂아요(데미지 ×2.3, 블로킹이 어려워지고, 그 선수가 받으면 50% 확률로 리시브 무시). 체력이 30% 이하인 선수가 있으면 쿨타임과 상관없이(8초 간격) 발동 (쿨타임 20초)', pos: ['WS'], firstMs: 10000, cdMs: 20000, charges: 2, trigLowHp: 0.8, execHp: 0.3, execGapMs: 8000, fx: { aim: 'low', strong: true, dmg: 2.3, speed: 1.2, ignore: 0.5, block: 0.5 } }, // (v22: 3→4스텝 승격 35초/1발 → 26초/2발) (12/14 메타 패치: 26초/70%/×2.2/40% → 20초/80%/×2.5/50%, 블로킹 ×0.5) (12/14 능력치 개편 후 재조정: ×2.5 → ×2.3)
     // v19 새 4스텝 3종(지속형 액티브: 발동하면 durationMs 동안 효과 구간, 쿨타임은 발동 시각부터). 단독 승률 63~68%에 맞춰요.
-    aurora_set: { step: 4, kind: 'active', family: 'toss', addedIn: 19, label: '오로라 토스', desc: '12초 동안 모든 토스가 빠르고 정확하게 올라가고, 속공·페인트가 크게 늘며 상대 리시브 성공 -34% (쿨타임 43초)', pos: ['S'], firstMs: 15000, cdMs: 43000, durationMs: 12000, auroraSigmaMul: 0.4, auroraQuickMul: 2.5, auroraDumpMul: 3, auroraOppPenalty: 0.34 },
-    tidal_dig: { step: 4, kind: 'active', family: 'tide', addedIn: 19, label: '타이달 디그', desc: '8초 동안 스파이크·서브가 날아오면 반응이 2배 빨라지고 리시브가 절대 실패하지 않으며 완벽한 리시브가 크게 늘어요 (쿨타임 50초)', pos: ['L'], firstMs: 15000, cdMs: 50000, durationMs: 8000, digReactMul: 0.5, digPerfectBonus: 0.3, digSlideBonus: 0.4, digReachMul: 1.4 },
-    comet_spike: { step: 4, kind: 'active', family: 'spike', addedIn: 19, label: '코메트 스파이크', desc: '10초 동안 스파이크가 전부 강타가 되고 구속 ×1.25, 데미지 ×1.9, 상대 리시브 성공 -15%, 블로킹이 어려워져요 (쿨타임 45초)', pos: ['WS'], firstMs: 20000, cdMs: 45000, durationMs: 10000, cometSpeedMul: 1.25, cometDmgMul: 1.9, cometBlockMul: 0.5, cometOppPenalty: 0.15 },
+    aurora_set: { step: 4, kind: 'active', family: 'toss', addedIn: 19, label: '오로라 토스', desc: '12초 동안 모든 토스가 빠르고 정확하게 올라가고, 속공·페인트가 크게 늘며 상대 리시브 성공 -40% (쿨타임 34초)', pos: ['S'], firstMs: 15000, cdMs: 34000, durationMs: 12000, auroraSigmaMul: 0.4, auroraQuickMul: 2.5, auroraDumpMul: 3, auroraOppPenalty: 0.4 }, // (12/14 메타 패치: 43초/-34% → 34초/-40%)
+    tidal_dig: { step: 4, kind: 'active', family: 'tide', addedIn: 19, label: '타이달 디그', desc: '10초 동안 스파이크·서브가 날아오면 반응이 2배 빨라지고 리시브가 절대 실패하지 않으며 완벽한 리시브가 크게 늘어요 (쿨타임 40초)', pos: ['L'], firstMs: 15000, cdMs: 40000, durationMs: 10000, digReactMul: 0.5, digPerfectBonus: 0.3, digSlideBonus: 0.4, digReachMul: 1.4 }, // (12/14 메타 패치: 50초/8초 → 40초/10초)
+    comet_spike: { step: 4, kind: 'active', family: 'spike', addedIn: 19, label: '코메트 스파이크', desc: '10초 동안 스파이크가 전부 강타가 되고 구속 ×1.2, 데미지 ×1.5, 상대 리시브 성공 -15%, 블로킹이 어려워져요 (쿨타임 55초)', pos: ['WS'], firstMs: 20000, cdMs: 55000, durationMs: 10000, cometSpeedMul: 1.2, cometDmgMul: 1.5, cometBlockMul: 0.5, cometOppPenalty: 0.15 }, // (12/14 메타 패치: 45초/×1.25/×1.9 → 55초/×1.2/×1.5)
 
     // ── v26 개성 특성(12/13 Song 요청): 능력치보다 "플레이 방식"을 바꾸는 특성. addedIn 26(기존 선수 해시 대체 제외) ──
     // 3스텝 패시브 6종(포지션당 2)
@@ -290,10 +297,10 @@ module.exports = {
     knuckle: { step: 3, kind: 'passive', family: 'knuckle', addedIn: 26, label: '무회전 서브', desc: '서브는 언제나 흔들리는 무회전 서브(점프 서브 발동 때 제외). 상대 반응이 0.15초 늦고 흔들림 감점 ×2.5', pos: ['WS'], floatOnly: true, floatMul: 2.5, floatReactAdd: 150 },
     berserker: { step: 3, kind: 'passive', family: 'berserk', addedIn: 26, label: '광전사', desc: '스파이크를 때릴 때마다 자기 체력 6%를 태워요. 체력이 낮을수록 스파이크가 강해져요(체력 85% 이하에서 최대: 구속 ×1.35, 데미지 ×1.8, 강타 확률 +70%p). 받는 데미지 +10%', pos: ['WS'], berserkFull: 0.85, berserkSpeed: 1.35, berserkDmg: 1.8, berserkStrong: 0.7, berserkCost: 0.06, damageTakenMul: 1.1 },
     // 4스텝 액티브 4종
-    phantom_feint: { step: 4, kind: 'active', family: 'feint', addedIn: 26, label: '환영 페이크', desc: '발동하면 다음 공격 2번은 강타 자세로 뛰어올라 상대를 뒤로 물린 뒤 네트 앞 빈자리에 살짝 떨어뜨려요(블로킹 불가, 공이 빠르게 뚝 떨어져요, 상대 반응 0.34초 늦음, 리시브 성공 -28%) (쿨타임 36초)', pos: ['WS'], firstMs: 10000, cdMs: 36000, charges: 2, fx: { feint: true, block: 0, opp: 0.28, reactAdd: 340 } },
-    counter_set: { step: 4, kind: 'active', family: 'counter', addedIn: 26, label: '카운터 토스', desc: '상대의 강타·스킬 공격을 우리 팀이 받아 낸 순간 발동해 번개 속공으로 되받아쳐요. 받아 낸 공 데미지의 1.5배를 그대로 싣고 블로킹 불가, 상대 리시브 성공 -25% (쿨타임 24초)', pos: ['S'], firstMs: 10000, cdMs: 24000, counterMul: 1.5, counterOpp: 0.25, counterSpeed: 1.15 },
-    riposte_dig: { step: 4, kind: 'active', family: 'riposte', addedIn: 26, label: '역습 디그', desc: '스파이크를 받는 순간 발동해 10초 동안, 받아 낸 스파이크를 토스 없이 그대로 상대 빈자리로 되받아쳐요(받은 공 데미지의 1.3배, 상대 반응 0.6초 늦음, 리시브 성공 -50%) (쿨타임 34초)', pos: ['L'], firstMs: 12000, cdMs: 34000, durationMs: 10000, recvWin: true, ripMul: 1.3, ripOpp: 0.5, ripReactAdd: 600 },
-    life_drain: { step: 4, kind: 'active', family: 'drain', addedIn: 26, label: '생명 착취', desc: '12초 동안 스파이크가 전부 강타(구속 ×1.3·데미지 ×1.5, 상대 리시브 성공 -10%), 상대에게 준 데미지의 80%만큼 우리 팀 전원의 체력을 회복하고, 맞은 상대는 3초 동안 체력 회복이 멈춰요 (쿨타임 32초)', pos: ['WS'], firstMs: 12000, cdMs: 32000, durationMs: 12000, fx: { strong: true, dmg: 1.5, speed: 1.3, opp: 0.1, drain: 0.8, drainLockMs: 3000 } },
+    phantom_feint: { step: 4, kind: 'active', family: 'feint', addedIn: 26, label: '환영 페이크', desc: '발동하면 다음 공격 2번은 강타 자세로 뛰어올라 상대를 뒤로 물린 뒤 네트 앞 빈자리에 살짝 떨어뜨려요(블로킹 불가, 공이 빠르게 뚝 떨어져요, 상대 반응 0.34초 늦음, 리시브 성공 -32%) (쿨타임 30초)', pos: ['WS'], firstMs: 10000, cdMs: 30000, charges: 2, fx: { feint: true, block: 0, opp: 0.32, reactAdd: 340 } }, // (12/14 메타 패치: 36초/-28% → 30초/-32%)
+    counter_set: { step: 4, kind: 'active', family: 'counter', addedIn: 26, label: '카운터 토스', desc: '상대의 강타·스킬 공격을 우리 팀이 받아 낸 순간 발동해 번개 속공으로 되받아쳐요. 받아 낸 공 데미지의 1.3배를 그대로 싣고 블로킹 불가, 상대 리시브 성공 -20% (쿨타임 28초)', pos: ['S'], firstMs: 10000, cdMs: 28000, counterMul: 1.3, counterOpp: 0.2, counterSpeed: 1.15 }, // (12/14 메타 패치: 24초/1.5배/-25% → 32초/1.1배/-15%) (12/14 능력치 개편 후 재조정: 32초/1.1배/-15% → 28초/1.3배/-20%)
+    riposte_dig: { step: 4, kind: 'active', family: 'riposte', addedIn: 26, label: '역습 디그', desc: '스파이크를 받는 순간 발동해 11초 동안 받는 데미지 -15%, 리시브 성공 +12%가 되고, 받아 낸 스파이크를 토스 없이 그대로 상대 빈자리로 되받아쳐요(받은 공 데미지의 1.3배, 상대 반응 0.6초 늦음, 리시브 성공 -55%) (쿨타임 30초)', pos: ['L'], firstMs: 12000, cdMs: 30000, durationMs: 11000, recvWin: true, ripMul: 1.3, ripOpp: 0.55, ripReactAdd: 600, buffReceiveBonus: 0.12, buffDamageTakenMul: 0.85 }, // (12/14 메타 패치: 34초/10초/-50% → 30초/11초/-55%, 받는 데미지 -15%·리시브 +12% 추가)
+    life_drain: { step: 4, kind: 'active', family: 'drain', addedIn: 26, label: '생명 착취', desc: '14초 동안 스파이크가 전부 강타(구속 ×1.35·데미지 ×1.8, 상대 리시브 성공 -15%), 상대에게 준 데미지의 80%만큼 우리 팀 전원의 체력을 회복하고, 맞은 상대는 3초 동안 체력 회복이 멈춰요 (쿨타임 28초)', pos: ['WS'], firstMs: 12000, cdMs: 28000, durationMs: 14000, fx: { strong: true, dmg: 1.8, speed: 1.35, opp: 0.15, drain: 0.8, drainLockMs: 3000 } }, // (12/14 메타 패치: 32초/12초/×1.3·×1.5/-10% → 28초/14초/×1.35·×2.1/-15%) (12/14 능력치 개편 후 재조정: ×2.1 → ×1.8)
 
     // ── v25 도깨비 리그(12/13 Song 요청): 도깨비 테마 특성. exclusive: 'dokkaebi' = 상점·한계 돌파 뽑기에는 나오지 않고 도깨비 리그 팀만 써요.
     //    새 엔진 코드 없이 기존 효과 필드(패시브 값, fx·setWin·recvWin 액티브)로 만들었어요.
@@ -301,19 +308,57 @@ module.exports = {
     dok_ssireum: { step: 3, kind: 'passive', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi', addedIn: 25, label: '도깨비 씨름', desc: '밤새 씨름하던 힘. 받는 데미지 -15%, 리시브 성공 +4%', pos: ['L'], damageTakenMul: 0.85, receiveAll: 0.04 },
     dok_muk: { step: 3, kind: 'passive', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi', addedIn: 25, label: '메밀묵 한 사발', desc: '도깨비가 좋아하는 메밀묵. 최대 체력 +30%, 상시 체력 회복 ×1.8', pos: ['L'], hpMul: 1.3, regenMul: 1.8 },
     // (12/13 Song, 잠수함) 도깨비 리그 10단계 보스 전용 추가 특성: 능력치는 엔진 상한(증폭 300)에 이미 닿아 있어서 특성으로 더 세게 만들어요.
-    dok_king_hand: { step: 3, kind: 'passive', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi_boss', addedIn: 25, label: '도깨비 대왕의 손', desc: '토스 오차 ×0.35, 불안정한 공을 90% 확률로 완벽한 토스로 살리고, 우리 팀 스파이크를 받는 상대 리시브 성공 -16%, 받는 데미지 -50%', pos: ['S'], perfectTossSave: 0.9, tossSigmaMul: 0.35, teamOppReceivePenalty: 0.16, damageTakenMul: 0.5 },
-    dok_king_hat: { step: 3, kind: 'passive', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi_boss', addedIn: 25, label: '금빛 감투', desc: '받는 데미지 -65%, 반응 속도 +25%', pos: ['L'], damageTakenMul: 0.35, reactMul: 0.75 },
+    dok_king_hand: { step: 3, kind: 'passive', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi_boss', addedIn: 25, label: '도깨비 대왕의 손', desc: '토스 오차 ×0.35, 불안정한 공을 90% 확률로 완벽한 토스로 살리고, 우리 팀 스파이크를 받는 상대 리시브 성공 -21%, 받는 데미지 -50%', pos: ['S'], perfectTossSave: 0.9, tossSigmaMul: 0.35, teamOppReceivePenalty: 0.21, damageTakenMul: 0.5 }, // (12/14 메타 패치: 보스 난이도 유지: -16% → -23%) (12/14 능력치·블로킹 개편 뒤 보스 난이도 유지: -23% → -21%)
+    dok_king_hat: { step: 3, kind: 'passive', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi_boss', addedIn: 25, label: '금빛 감투', desc: '받는 데미지 -65%, 반응 속도 +30%, 리시브 성공 +7%', pos: ['L'], damageTakenMul: 0.35, reactMul: 0.7, receiveAll: 0.07 }, // (12/14 메타 패치: 보스 난이도 유지: 반응 +25% → +30%, 리시브 +15% 추가) (12/14 능력치·블로킹 개편 뒤 보스 난이도 유지: 리시브 +15% → +7%)
     dok_king_club: { step: 3, kind: 'passive', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi_boss', addedIn: 25, label: '대왕의 방망이', desc: '스파이크 데미지 ×2, 받는 데미지 -50%', pos: ['WS'], spikeDmgMul: 2.0, damageTakenMul: 0.5 },
     dok_lure: { step: 3, kind: 'active', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi', addedIn: 25, label: '홀림불', desc: '발동하면 다음 스파이크 2번이 상대 중 체력이 가장 낮은 선수를 홀려요(데미지 ×1.6, 상대 리시브 성공 -15%, 그 선수가 받으면 45% 확률로 리시브 무시) (쿨타임 28초)', pos: ['WS'], firstMs: 10000, cdMs: 28000, charges: 2, fx: { aim: 'low', dmg: 1.6, speed: 1.1, opp: 0.15, ignore: 0.45 } },
-    dok_gamtu: { step: 4, kind: 'active', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi', addedIn: 25, label: '도깨비 감투', desc: '쓰면 모습이 사라지는 감투. 공을 받는 순간 12초 동안 받는 데미지 -60%, 리시브 성공 +38%, 완벽한 리시브 +35%, 반응 -40% (쿨타임 28초)', pos: ['L'], firstMs: 12000, cdMs: 28000, durationMs: 12000, recvWin: true, buffDamageTakenMul: 0.4, buffReceiveBonus: 0.38, buffPerfectBonus: 0.35, buffReactMul: 0.6 },
+    dok_gamtu: { step: 4, kind: 'active', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi', addedIn: 25, label: '도깨비 감투', desc: '쓰면 모습이 사라지는 감투. 공을 받는 순간 9초 동안 받는 데미지 -40%, 리시브 성공 +30%, 완벽한 리시브 +28%, 반응 -30% (쿨타임 30초)', pos: ['L'], firstMs: 12000, cdMs: 30000, durationMs: 9000, recvWin: true, buffDamageTakenMul: 0.6, buffReceiveBonus: 0.3, buffPerfectBonus: 0.28, buffReactMul: 0.7 }, // (12/14 메타 패치: 28초/12초/-60%/+38%/+35%/-40% → 30초/9초/-40%/+30%/+28%/-30%)
     dok_ttukttak: { step: 4, kind: 'active', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi', addedIn: 25, label: '뚝딱 토스', desc: '"금 나와라 뚝딱!" 10초 동안 속공 확률 ×3, 속공 토스가 20% 빨라지고 속공은 구속 ×1.35, 데미지 ×1.4, 블로킹이 어려워지며, 우리 팀 스파이크를 받는 상대 리시브 성공 -20%(속공은 -35%) (쿨타임 32초)', pos: ['S'], firstMs: 10000, cdMs: 32000, durationMs: 10000, setWin: true, wQuickMul: 3, wQuickFlightMul: 0.8, wQuickOpp: 0.15, wQuickSpeed: 1.35, wQuickDmg: 1.4, wQuickBlock: 0.35, wOppPenalty: 0.2 },
-    dok_onefoot: { step: 4, kind: 'active', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi', addedIn: 25, label: '외다리 강타', desc: '외다리 도깨비의 무거운 한 방. 10초 동안 스파이크가 전부 강타(구속 ×1.3, 데미지 ×1.75, 상대 리시브 성공 -15%, 블로킹이 어려워져요) (쿨타임 42초)', pos: ['WS'], firstMs: 15000, cdMs: 42000, durationMs: 10000, fx: { strong: true, speed: 1.3, dmg: 1.75, opp: 0.15, block: 0.5 } },
+    dok_onefoot: { step: 4, kind: 'active', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi', addedIn: 25, label: '외다리 강타', desc: '외다리 도깨비의 무거운 한 방. 10초 동안 스파이크가 전부 강타(구속 ×1.3, 데미지 ×1.75, 상대 리시브 성공 -15%, 블로킹이 어려워져요) (쿨타임 38초)', pos: ['WS'], firstMs: 15000, cdMs: 38000, durationMs: 10000, fx: { strong: true, speed: 1.3, dmg: 1.75, opp: 0.15, block: 0.5 } }, // (12/14 메타 패치: 42초 → 38초)
 
     // ── 5스텝(v25, 유일): 도깨비 수호신. S+ 선수 '도깨비'만 가져요(도깨비 리그 마지막 보상). 능력치 상승(statBonus) + 액티브.
     //   발동하면 두 스파이크 중 하나(wispChance 30% 도깨비불, 70% 도깨비 방망이 · 12/13 Song):
     //   · 도깨비불: 공이 도깨비불로 변해 천천히(wisp.flightMs) 떨어지고, 상대는 알아채지 못해 리시브·블로킹 없이 그대로 득점
     //   · 도깨비 방망이: 뒤에 나타난 거대한 도깨비가 내리치는 강타. 관통력 3, 구속·데미지 배율, 블로킹이 거의 불가
     dokkaebi: { step: 5, kind: 'active', family: 'dokkaebi', theme: 'dokkaebi', exclusive: 'dokkaebi', addedIn: 25, label: '도깨비 수호신', desc: '능력치 상승(공격력 +15, 방어력 +15, 스피드 +30). 발동하면 두 스파이크 중 하나가 나가요(도깨비불 20%, 도깨비 방망이 80%). 도깨비불: 공이 도깨비불로 변해 천천히 떨어지고, 상대는 알아채지 못한 채 그대로 바닥에 닿아요. 도깨비 방망이: 뒤에 나타난 거대한 도깨비가 관통력 3의 강타(구속 ×1.3·최저 150km/h, 데미지 ×2.2, 블로킹 거의 불가)를 내리쳐요 (쿨타임 45초)', pos: ['WS'], statBonus: { attack: 15, defense: 15, speed: 30 }, firstMs: 12000, cdMs: 45000, wispChance: 0.2, wisp: { flightMs: 2300, depth: [2.5, 10] }, club: { penetration: 3, minKmh: 150, speedMul: 1.3, dmgMul: 2.2, blockMul: 0.15, oppReceivePenalty: 0.2 } },
+
+    // ── v27 코스믹 리그(12/14 Song 요청): 우주 테마 4스텝 3종(포지션당 하나, 상점 S급으로도 나와요) ──
+    comet_ex: { step: 4, kind: 'active', family: 'spike', theme: 'cosmic', addedIn: 27, label: '코메트 EX', desc: '코메트 스파이크EX: 코메트 스파이크 강화형. 10초 동안 스파이크가 전부 강타(구속 ×1.25, 데미지 ×1.9, 상대 리시브 성공 -15%, 블로킹이 어려워져요). 이 상태로 때린 스파이크 4번째마다 은빛 혜성이 떨어져요: 블로킹을 완전히 무시하고 구속 ×1.5, 데미지 ×2.6, 관통력 3, 상대 리시브 성공 -30% (쿨타임 40초)', pos: ['WS'], firstMs: 16000, cdMs: 40000, durationMs: 10000, cometSpeedMul: 1.25, cometDmgMul: 1.9, cometBlockMul: 0.5, cometOppPenalty: 0.15, exEvery: 4, exSpeedMul: 1.5, exDmgMul: 2.6, exOppPenalty: 0.3, exPenetration: 3 },
+    gravity_set: { step: 4, kind: 'active', family: 'gravity', theme: 'cosmic', addedIn: 27, label: '그래비티 토스', desc: '중력 렌즈처럼 휘어 올라가는 토스. 10초 동안 우리 팀 스파이크는 블로킹을 받지 않고, 구속 ×1.1, 상대 리시브 성공 -14% (쿨타임 38초)', pos: ['S'], firstMs: 12000, cdMs: 38000, durationMs: 10000, setWin: true, wAllBlock: 0, wAllSpeed: 1.1, wOppPenalty: 0.14 },
+    event_horizon: { step: 4, kind: 'active', family: 'gravity', theme: 'cosmic', addedIn: 27, label: '이벤트 호라이즌', desc: '공을 받는 순간 몸 주위에 사건의 지평선이 열려요. 10초 동안 날아오는 공이 느려지고(빠른 공 감점 -60%), 받는 데미지 -50%, 리시브 성공 +22%, 완벽한 리시브 +30% (쿨타임 32초)', pos: ['L'], firstMs: 12000, cdMs: 32000, durationMs: 10000, recvWin: true, buffDamageTakenMul: 0.5, buffReceiveBonus: 0.22, buffPerfectBonus: 0.3, buffSpeedNormMul: 0.4 },
+    // 코스믹 리그 팀 전용 3스텝 패시브(exclusive 'cosmic': 상점·한계 돌파 뽑기에는 안 나와요)
+    cos_pulsar: { step: 3, kind: 'passive', family: 'cosmic', theme: 'cosmic', exclusive: 'cosmic', addedIn: 27, label: '펄서 토스', desc: '펄서처럼 일정한 박자의 토스. 토스 오차 ×0.6, 불안정한 공을 40% 확률로 완벽한 토스로 살리고, 우리 팀 스파이크를 받는 상대 리시브 성공 -7%', pos: ['S'], tossSigmaMul: 0.6, perfectTossSave: 0.4, teamOppReceivePenalty: 0.07 },
+    cos_nebula: { step: 3, kind: 'passive', family: 'cosmic', theme: 'cosmic', exclusive: 'cosmic', addedIn: 27, label: '성운 장막', desc: '몸을 감싼 성운 가스가 충격을 흩어요. 받는 데미지 -20%, 반응 시간 -15%', pos: ['L'], damageTakenMul: 0.8, reactMul: 0.85 },
+    cos_flare: { step: 3, kind: 'passive', family: 'cosmic', theme: 'cosmic', exclusive: 'cosmic', addedIn: 27, label: '태양 플레어', desc: '태양 표면이 폭발하듯 타오르는 스파이크. 스파이크 구속 +12%, 스파이크 데미지 ×1.35', pos: ['WS'], spikeSpeedMul: 1.12, spikeDmgMul: 1.35 },
+    cos_voyager: { step: 3, kind: 'passive', family: 'cosmic', theme: 'cosmic', exclusive: 'cosmic', addedIn: 27, label: '우주 유영', desc: '우주에 익숙한 몸. 태양풍·감마선·블랙홀 같은 우주 기믹의 나쁜 효과를 받지 않고, 기믹이 일어나는 동안 리시브 성공 +10%, 공격 데미지 ×1.2', pos: ['S', 'L', 'WS'], envImmune: true, envRecv: 0.1, envDmg: 1.2 },
+
+    // 코스믹 리그 10단계 보스 전용 추가 특성(exclusive 'cosmic_boss': 도감·상점·뽑기에 안 나와요). 능력치가 엔진 상한에 닿아 있어서 특성으로 세기를 맞춰요.
+    cos_king_core: { step: 3, kind: 'passive', family: 'cosmic', theme: 'cosmic', exclusive: 'cosmic_boss', addedIn: 27, label: '우주의 핵', desc: '토스 오차 ×0.35, 불안정한 공을 90% 확률로 완벽한 토스로 살리고, 우리 팀 스파이크를 받는 상대 리시브 성공 -20%, 받는 데미지 -50%', pos: ['S'], perfectTossSave: 0.9, tossSigmaMul: 0.35, teamOppReceivePenalty: 0.2, damageTakenMul: 0.5 }, // (12/14 능력치·블로킹 개편 뒤 보스 난이도 유지: -24% → -20%)
+    cos_king_void: { step: 3, kind: 'passive', family: 'cosmic', theme: 'cosmic', exclusive: 'cosmic_boss', addedIn: 27, label: '끝없는 공허', desc: '받는 데미지 -65%, 반응 속도 +25%, 리시브 성공 +10%', pos: ['L'], damageTakenMul: 0.35, reactMul: 0.75, receiveAll: 0.1 }, // (12/14 능력치·블로킹 개편 뒤 보스 난이도 유지: 리시브 +20% → +10%)
+    cos_king_nova: { step: 3, kind: 'passive', family: 'cosmic', theme: 'cosmic', exclusive: 'cosmic_boss', addedIn: 27, label: '빅뱅의 불꽃', desc: '스파이크 데미지 ×2, 블로킹당할 확률 -40%, 받는 데미지 -50%', pos: ['WS'], spikeDmgMul: 2.0, spikeBlockMul: 0.6, damageTakenMul: 0.5 },
+
+    // ── 5스텝(v27): 코스믹 코트. S+ 세터 '코스모스'만 가져요(코스믹 리그 마지막 보상). 능력치 상승 + 게이지형 패시브(cosmic 설정).
+    cosmos: { step: 5, kind: 'passive', family: 'cosmic', theme: 'cosmic', exclusive: 'cosmic', addedIn: 27, label: '코스믹 코트', desc: '능력치 상승(스피드 +20, 공격력 +15, 방어력 +15). 우리 팀이 상대 체력을 깎을 때마다 우주 게이지가 차요. 다 찰 때마다 1단계(가벼운 강화) → 2단계(좋은 강화, 별빛 스파이크) → 3단계(매우 강한 강화, 우주 스파이크)로 올라가 팀 전체의 공격 데미지·받는 데미지·리시브·이동·스파이크 구속이 좋아져요. 3단계로 경기를 이기면 마지막 공이 떠올라 빅뱅을 일으켜요', pos: ['S'], statBonus: { speed: 20, attack: 15, defense: 15 } },
+  },
+
+  // v27 코스믹 리그(cosmic.js): 코스믹 코트 게이지·단계 효과와 우주 기믹
+  //   gauge: 단계별 누적 게이지(상대 체력을 깎은 양). levels[i]: (i+1)단계 효과(dmgMul 공격 데미지, takenMul 받는 데미지, recvBonus 리시브 성공, moveMul 이동 속도, spikeSpeedMul 스파이크 구속)
+  //   envChance: 기믹이 없을 때 랠리마다 새 기믹이 일어날 확률, envGapMs: 기믹이 끝난 뒤 다음 기믹까지 최소 간격
+  cosmic: {
+    gauge: [260, 620, 1000],
+    levels: [
+      { dmgMul: 1.08, takenMul: 0.93, recvBonus: 0.03, moveMul: 1.03, spikeSpeedMul: 1.02 },
+      { dmgMul: 1.2, takenMul: 0.84, recvBonus: 0.07, moveMul: 1.07, spikeSpeedMul: 1.06 },
+      { dmgMul: 1.4, takenMul: 0.7, recvBonus: 0.12, moveMul: 1.12, spikeSpeedMul: 1.12 },
+    ],
+    bigBangMs: 4600,
+    envChance: 0.2, envGapMs: 6000,
+    env: {
+      solar_wind: { label: '태양풍', weight: 1, ms: 16000, favorDmg: 1.12, favorSpeed: 1.1, againstSpeed: 0.92, againstSigma: 1.35, log: '태양풍이 {T} 쪽에서 불어옵니다! 바람을 등진 팀의 공격이 거세지고, 맞바람을 맞는 팀은 공이 흔들려요.' },
+      gamma_burst: { label: '감마선 폭발', weight: 1, ms: 8000, hpLoss: 0.25, floor: 0.08, hitDelayMs: 700, recvPenalty: 0.08, log: '감마선 폭발! 하늘에서 쏟아진 감마선이 {T} 코트를 덮칩니다.' },
+      black_hole: { label: '블랙홀', weight: 1, ms: 14000, recvPenalty: 0.14, reactAdd: 140, log: '{T} 코트 위에 블랙홀이 열렸습니다! 공이 휘어지며 빨려 들어가요.' },
+      meteor_shower: { label: '유성우', weight: 1, ms: 14000, dmgMul: 1.3, speedMul: 1.08, log: '유성우가 쏟아집니다! 모든 공격이 유성처럼 무거워져요.' },
+    },
   },
 
   // 선수 등급(v15): 등급마다 시장(상점) 생성 규칙. 능력치는 잠재능력치(0~200, Lv30에서 100%) 기준이에요.

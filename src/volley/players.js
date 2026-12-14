@@ -20,6 +20,9 @@ function normalizeStats(raw, cfg = bal, opts = {}) {
   const max = opts.max != null ? opts.max : cfg.stats.max; // 경기 엔진은 상한을 넘긴 값(강화)을 overMax까지 받아요
   if (!raw || typeof raw !== 'object') return { error: '능력치가 필요해요.' };
   const out = {};
+  // (12/14 능력치 개편) 세터의 방어·공격·관통, 리베로의 공격·관통은 없앤 능력치라 포지션 고정값(balance.fixedStats)으로 채워요(입력값은 무시).
+  const fixed = opts.pos && cfg.fixedStats ? cfg.fixedStats[opts.pos] || null : null;
+  raw = fixed ? Object.assign({}, raw, fixed) : raw;
   for (const k of ['defense', 'speed', 'attack']) {
     const v = Number(raw[k]);
     if (!Number.isFinite(v)) return { error: `${k} 능력치가 숫자가 아니에요.` };
@@ -33,11 +36,23 @@ function normalizeStats(raw, cfg = bal, opts = {}) {
     if (!Number.isFinite(a)) return { error: '민첩성이 숫자가 아니에요.' };
     out.agility = clampInt(a, min, max);
   }
+  if (opts.withToss) {
+    const t = Number(raw.toss == null || raw.toss === '' ? legacyToss(raw, cfg) : raw.toss);
+    if (!Number.isFinite(t)) return { error: '토스가 숫자가 아니에요.' };
+    out.toss = clampInt(t, min, max);
+  }
   return { stats: out };
 }
 
 // 민첩성을 쓰는 포지션(리베로)
 function hasAgility(pos) { return pos === 'L'; }
+// (12/14) 토스를 쓰는 포지션(세터)
+function hasToss(pos) { return pos === 'S'; }
+// 토스 값이 없는 예전 세터: 예전 방어력·공격력의 평균을 토스로 봐요(둘 다 없으면 기본값). 예전 등급 점수와 똑같이 맞춰져요.
+function legacyToss(p, cfg = bal) {
+  const d = Number(p && p.defense), a = Number(p && p.attack);
+  return Number.isFinite(d) && Number.isFinite(a) ? Math.round((d + a) / 2) : cfg.stats.tossDefault;
+}
 
 // 능력치 범위는 0~200(balance.js). 예전 1~100 때의 기본 로스터를 그대로 두 배 한 값이라
 // 마이그레이션으로 옮겨진 기존 선수와 성능이 같습니다.
@@ -55,7 +70,9 @@ function normalizeRoster(raw, cfg = bal) {
   const roster = {};
   for (const pos of Object.keys(cfg.roles)) {
     // (12/13 수정) 강화로 200을 넘긴 능력치가 경기에서 200으로 잘리던 문제: 엔진은 stats.overMax(300)까지 그대로 받아요.
-    const r = normalizeStats(raw[pos], cfg, { withAgility: hasAgility(pos), max: cfg.stats.overMax || cfg.stats.max });
+    // (12/14) 토스가 없는 예전 세터 로스터는 예전 방어·공격 평균으로 채운 다음 고정값을 적용해요(legacyToss가 원래 값을 먼저 읽도록 순서 유의).
+    const src = raw[pos] && hasToss(pos) && (raw[pos].toss == null || raw[pos].toss === '') ? Object.assign({}, raw[pos], { toss: legacyToss(raw[pos], cfg) }) : raw[pos];
+    const r = normalizeStats(src, cfg, { withAgility: hasAgility(pos), withToss: hasToss(pos), pos, max: cfg.stats.overMax || cfg.stats.max });
     if (r.error) return { error: `${pos}: ${r.error}` };
     roster[pos] = r.stats;
   }
@@ -73,7 +90,7 @@ function ampStat(key, v, cfg = bal) {
 }
 function effStats(stats, cfg = bal) {
   const out = Object.assign({}, stats);
-  for (const k of ['defense', 'speed', 'attack', 'agility']) if (stats[k] != null) out[k] = ampStat(k, stats[k], cfg);
+  for (const k of ['defense', 'speed', 'attack', 'agility', 'toss']) if (stats[k] != null) out[k] = ampStat(k, stats[k], cfg);
   return out;
 }
 
@@ -104,4 +121,4 @@ function createPlayerState(stats, pos, team, x, cfg = bal) {
   };
 }
 
-module.exports = { POSITIONS, hasAgility, normalizeStats, normalizeRoster, defaultRoster, hpMax, speedMps, ampStat, effStats, createPlayerState };
+module.exports = { POSITIONS, hasAgility, hasToss, legacyToss, normalizeStats, normalizeRoster, defaultRoster, hpMax, speedMps, ampStat, effStats, createPlayerState };

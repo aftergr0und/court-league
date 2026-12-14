@@ -25,6 +25,7 @@
   var MEGA_IMPACT_MS = 1100;
   // SUPER DIG: 95km/h 이상 스파이크를 PERFECT로 받아낸 순간(연출만, 판정과 무관)
   var DIG_KMH = 95, DIG_MS = 1400, DIG_PRE = 320;
+  var RECV_KMH = 85, RECV_MS = 950; // (12/14) 강한 스파이크 리시브 연출
   var MEGA_SHAKE_MS = 420;
   // 새 스파이크 모션(긴 팔다리·온몸 동작) + 킬 블록 히트스탑: 기본으로 켜져 있어요(주소 뒤에 ?fx=old 를 붙이면 예전 버전)
   var FX_V3 = !(typeof location !== 'undefined' && /[?&]fx=old/.test(location.search));
@@ -52,11 +53,14 @@
   var FX_DEF = { iron: { k: 'win', dur: 10000 }, sniper: { k: 'win', dur: 10000 }, poacher: { k: 'win', dur: 12000 }, quick_combo: { k: 'win', dur: 8000 },
     wall: { k: 'win', dur: 9000 }, iron_wall_dig: { k: 'win', dur: 10000 }, hunt_set: { k: 'win', dur: 10000 },
     server: { k: 'one', len: 900 }, jump_serve_ace: { k: 'one', len: 1100 }, hunter: { k: 'one', len: 900 }, hunt_exec: { k: 'one', len: 1100 }, cannon: { k: 'shots' },
-    aurora_set: { k: 'win', dur: 12000 }, tidal_dig: { k: 'win', dur: 8000 }, comet_spike: { k: 'win', dur: 10000 },
+    aurora_set: { k: 'win', dur: 12000 }, tidal_dig: { k: 'win', dur: 8000 }, comet_spike: { k: 'win', dur: 10000 }, comet_ex: { k: 'win', dur: 10000 }, gravity_set: { k: 'win', dur: 10000 }, event_horizon: { k: 'win', dur: 10000 }, // (v27) 우주 4스텝
+   
     dok_gamtu: { k: 'win', dur: 12000 }, dok_ttukttak: { k: 'win', dur: 10000 }, dok_onefoot: { k: 'win', dur: 10000 }, dok_lure: { k: 'shots' },
     phantom_feint: { k: 'shots' }, counter_set: { k: 'one', len: 1400 }, riposte_dig: { k: 'win', dur: 10000 }, life_drain: { k: 'win', dur: 12000 } }; // (v26) 개성 특성 // (12/13) 도깨비 리그 특성 // (v24) 오로라·타이달·코메트도 지속 구간 필드 연출
   var EX_LV = { jump_serve_ace: 1, hunt_exec: 1, hunt_set: 1, cannon: 1, wall: 1, iron_wall_dig: 1 }; // 기본형보다 한 단계 위(같은 모티프 + 겹겹이 더)
-  var SKILL_EN = { phantom_feint: 'PHANTOM FEINT', counter_set: 'COUNTER TOSS', riposte_dig: 'RIPOSTE DIG', life_drain: 'LIFE DRAIN', dok_gamtu: 'GOBLIN HAT', dok_ttukttak: 'TTUKTTAK TOSS', dok_onefoot: 'ONE-LEG SMASH', dok_lure: 'WILL-O-WISP', dokkaebi: 'DOKKAEBI', sky_spike: 'SKY SPIKE', hunter: 'HUNTER', zero_tempo: 'ZERO TEMPO', absolute_guard: 'ABSOLUTE GUARD', aurora_set: 'AURORA SET', tidal_dig: 'TIDAL DIG', comet_spike: 'COMET SPIKE', last_stand: 'LAST STAND', cannon: 'CANNON EX', wall: 'IRON WALL', server: 'SERVE MASTER', iron: 'IRON BODY', sniper: 'SNIPER', quick_combo: 'QUICK COMBO', hunt_set: 'HUNTER TOSS', iron_wall_dig: 'IRON DIG', poacher: 'POACHER', jump_serve_ace: 'JUMP SERVE ACE', hunt_exec: 'HUNTER EX' };
+  var SKILL_EN = { phantom_feint: 'PHANTOM FEINT', counter_set: 'COUNTER TOSS', riposte_dig: 'RIPOSTE DIG', life_drain: 'LIFE DRAIN', dok_gamtu: 'GOBLIN HAT', dok_ttukttak: 'TTUKTTAK TOSS', dok_onefoot: 'ONE-LEG SMASH', dok_lure: 'WILL-O-WISP', dokkaebi: 'DOKKAEBI', sky_spike: 'SKY SPIKE', hunter: 'HUNTER', zero_tempo: 'ZERO TEMPO', absolute_guard: 'ABSOLUTE GUARD', aurora_set: 'AURORA SET', tidal_dig: 'TIDAL DIG', comet_spike: 'COMET SPIKE', last_stand: 'LAST STAND', cannon: 'CANNON EX', wall: 'IRON WALL', server: 'SERVE MASTER', iron: 'IRON BODY', sniper: 'SNIPER', quick_combo: 'QUICK COMBO', hunt_set: 'HUNTER TOSS', iron_wall_dig: 'IRON DIG', poacher: 'POACHER', jump_serve_ace: 'JUMP SERVE ACE', hunt_exec: 'HUNTER EX', comet_ex: 'COMET SPIKE EX', gravity_set: 'GRAVITY TOSS', event_horizon: 'EVENT HORIZON', cosmos: 'COSMIC COURT' };
+  // (v27) 우주 4스텝 컷신은 비슷한 기본형 연출(실루엣·포즈·문양)을 빌려 쓰고 색만 우주 팔레트로 그려요
+  var CS_ALIAS = { comet_ex: 'comet_spike', gravity_set: 'aurora_set', event_horizon: 'tidal_dig' };
 
   // (v25) 5스텝 도깨비 수호신: 발동마다 전용 컷신(DK_CS_LEN ms, 재생 시계를 그만큼 멈춰요) + 코트 위 도깨비불·거대 도깨비 연출
   var DK_CS_LEN = 2700, DK_GIANT_PRE = 1000, DK_LAND_MS = 2000;
@@ -223,7 +227,7 @@
     });
     // (v25) 스킬 스파이크·서브가 코트 바닥에 꽂히는 순간의 '지면 폭발' 목록(스킬별 연출·효과음용). 판정과 무관, 기록에서 계산만.
     //   key: sky | comet | cannon | hunt | sniper | jserve | blaster. 착탄 위치(x)는 공 궤적의 실제 바닥 도달점이에요.
-    var BOOM_KEY = { sky_spike: 'sky', comet_spike: 'comet', cannon: 'cannon', hunt_exec: 'hunt', hunter: 'hunt', hunt_set: 'hunt', sniper: 'sniper', jump_serve_ace: 'jserve', server: 'jserve' };
+    var BOOM_KEY = { sky_spike: 'sky', comet_spike: 'comet', comet_ex: 'silver', cannon: 'cannon', hunt_exec: 'hunt', hunter: 'hunt', hunt_set: 'hunt', sniper: 'sniper', jump_serve_ace: 'jserve', server: 'jserve' };
     this.booms = [];
     this.balls.forEach(function (b) {
       if ((b.kind !== 'spike' && b.kind !== 'serve') || b.end !== 'ground') return;
@@ -321,6 +325,16 @@
       self.superDigs.push({ t: e.t, p: e.p, team: self.players[e.p].team, x: self.playerX(e.p, e.t), dig: true, save: true, stage: e.stage });
     });
     this.superDigs.sort(function (a, b) { return a.t - b.t; });
+    // (12/14 Song) 강한 스파이크를 받는 리시버 연출: RECV_KMH 이상 스파이크를 받는 순간(등급 무관, 잘 받을수록 화려하게)
+    this.powerRecvs = [];
+    var lsp = null;
+    this.touches.forEach(function (e) {
+      if (e.action === 'spike') { lsp = e; return; }
+      if (e.action === 'receive' && lsp && e.t - lsp.t < 1500 && lsp.kmh >= RECV_KMH && self.players[e.p] && self.players[lsp.p]) {
+        self.powerRecvs.push({ t: e.t, p: e.p, team: self.players[e.p].team, kmh: lsp.kmh, grade: e.grade || 'good', dir: self.players[lsp.p].team === 0 ? 1 : -1, seed: Math.round(e.t % 997) });
+      }
+      lsp = null;
+    });
     // 킬 블록·강타 순간(히트스탑 연출용)
     this.killBlocks = []; this.hardHits = [];
     this.touches.forEach(function (e) {
@@ -328,13 +342,13 @@
       if (e.action === 'spike' && e.kmh >= HIT_STOP_KMH) self.hardHits.push({ t: e.t, kmh: e.kmh });
     });
     // (12/13) 180km/h 이상 스파이크를 치는 순간: 히트스탑 + 공간 왜곡 연출
-    this.smashHits = this.touches.filter(function (e) { return e.action === 'spike' && e.kmh >= SLAM_KMH && self.players[e.p]; }).map(function (e) { return { t: e.t, kmh: e.kmh, p: e.p, team: self.players[e.p].team }; });
+    this.smashHits = this.touches.filter(function (e) { return e.action === 'spike' && e.kmh >= SLAM_KMH && self.players[e.p]; }).map(function (e) { return { t: e.t, kmh: e.kmh, p: e.p, team: self.players[e.p].team, ex: !!e.cometEx }; });
     // 히트스탑 목록(재생 시각순): 강한 스파이크 타격, 초강력 스파이크 착지, 킬 블록, SUPER DIG·SAVE
     this.hitStops = [];
     // (v19) 스매시 히트스탑 제거: 강한 스파이크 타격(hardHits)과 초강력 스파이크 착지(megaImpacts)는 더 이상 화면을 멈추지 않아요.
     //   킬 블록과 SUPER DIG·SAVE는 그대로예요.
     // (12/13 Song) 킬 블록·SUPER DIG·SAVE 히트스탑은 없앴어요. 깔끔하게 180km/h 이상 강타만 멈춰요.
-    this.smashHits.forEach(function (h) { self.hitStops.push({ t: h.t + 12, hold: SMASH_HOLD, kind: 'smash' }); }); // 공이 라켓을 막 떠난 순간(12ms 뒤)에 멈춰요
+    this.smashHits.forEach(function (h) { if (h.ex) return; /* (12/14) 코메트 EX는 전용 컷신(슬로우·확대)이 멈춤을 대신해요 */ self.hitStops.push({ t: h.t + 12, hold: SMASH_HOLD, kind: 'smash' }); }); // 공이 라켓을 막 떠난 순간(12ms 뒤)에 멈춰요
     this.hitStops.sort(function (a, b) { return a.t - b.t; });
     // 배너는 한 번에 하나: KILL BLOCK·SUPER DIG 배너가 떠 있는 동안 생긴 상황 배너는 그 배너가 빠진 뒤에 이어서 띄워요
     this.cues.forEach(function (q) {
@@ -457,7 +471,7 @@
     });
     // (v24) 4스텝 스킬이 실제로 먹히는 순간(스파이크·토스·리시브·블록) 임팩트 목록
     this.impacts = [];
-    var IMP_ACT = { comet_spike: 'spike', cannon: 'spike', hunt_set: 'spike', aurora_set: 'set', tidal_dig: 'receive', dok_onefoot: 'spike', dok_lure: 'spike', phantom_feint: 'spike', counter_set: 'spike', riposte_dig: 'free', life_drain: 'spike' };
+    var IMP_ACT = { comet_spike: 'spike', comet_ex: 'spike', gravity_set: 'spike', event_horizon: 'receive', cannon: 'spike', hunt_set: 'spike', aurora_set: 'set', tidal_dig: 'receive', dok_onefoot: 'spike', dok_lure: 'spike', phantom_feint: 'spike', counter_set: 'spike', riposte_dig: 'free', life_drain: 'spike' };
     this.touches.forEach(function (e, idx) {
       var P = self.players[e.p]; if (!P) return; var key = null, q, fi;
       if (e.skill && IMP_ACT[e.skill] === e.action) key = e.skill;
@@ -487,6 +501,7 @@
       self.dokkaebi.push(o);
       if (v === 'wisp' && sb) self.wispByT[sb.t] = o;
     });
+    if (root.CourtCosmic) root.CourtCosmic.parse(this, events); // (v27) 코스믹 코트·우주 기믹·은빛 혜성·빅뱅 연출 목록
   }
   // 이 시각에 보이는 도깨비 수호신 연출(거대 도깨비는 타격 DK_GIANT_PRE 전부터, 착지 연출은 DK_LAND_MS 동안)
   Replay.prototype.dkAt = function (t) {
@@ -810,6 +825,7 @@
     return { x: n.x0 - a.x, y: n.y0 - a.y, t: n.t, next: n };
   };
   Replay.prototype.ballAt = function (t) {
+    if (this.ballHide != null && t >= this.ballHide) return { vis: false }; // (v27) 빅뱅: 마지막 공은 cosmic-fx.js가 띄워 올려요
     var balls = this.balls, i = lastIdx(balls, t), next = balls[i + 1], r, self = this;
     // 서브 직전 공 올리기
     if (next && next.kind === 'serve' && t >= next.t + HOLD_FROM && this.serveTypeAt(next.t)) { // 서브 종류가 기록된 경기: 공을 쥐고 서 있다가 → 토스
@@ -1342,6 +1358,7 @@
     // 최후의 저항: 선수 뒤에 깔리는 붉은 오라
     if (st.sk && st.sk.ls) this.drawLastStand(st);
     this.drawDokkaebiWorld(st, 'back'); // (v25) 거대한 도깨비·도깨비불의 밤
+    if (root.CourtCosmic) root.CourtCosmic.world(this, st, 'back'); // (v27) 우주 코트(오로라·별·성운)·우주 기믹
     this.drawDokPassives(st); // (12/13) 도깨비 패시브 표식
     // 선수
     Object.keys(st.players).forEach(function (id) {
@@ -1421,6 +1438,8 @@
     }
 
     this.drawDokkaebiWorld(st, 'front'); // (v25) 도깨비불 공·방망이 강타·착지
+    this.drawPowerRecv(st); // (12/14) 강한 스파이크를 받는 리시버
+    if (root.CourtCosmic) root.CourtCosmic.world(this, st, 'front'); // (v27) 별빛 스파이크·은빛 혜성·빅뱅
     this.drawDokMoves(st); // (12/13) 도깨비 선수 전용 스파이크(오픈·퀵)·서브 연출
     // 스파이크 타격 이펙트(섬광·충격파·속도선)와 상단 중앙 구속 표시
     if (st.spike && st.spike.age >= 0) this.drawSpike(st);
@@ -1492,6 +1511,7 @@
       if (st.setFx) this.drawSetFx(st.setFx);
       c.restore();
     }
+    if (root.CourtCosmic) root.CourtCosmic.overlay(this, st); // (v27) 코스믹 게이지·우주 기믹 알림
     if (rt && rt.c) this.drawCutscene(rt); // 4스텝 컷신 { c: 컷신, u: 시작 뒤 경과 ms } — 재생 시계를 멈춘 동안 화면(app.js)이 실제 시간으로 넘겨줘요
     if (st.phase === 'end') this.drawHighlights();
   };
@@ -1508,6 +1528,9 @@
     aurora_set: { main: '#4DFFC3', hi: '#E6FFF7', acc: '#3FB8FF' },
     tidal_dig: { main: '#3D8BFF', hi: '#DDF1FF', acc: '#38E0FF' },
     comet_spike: { main: '#FF8A3D', hi: '#FFF0D6', acc: '#FF3D5A' },
+    // (v27) 우주: 은빛 혜성, 중력 렌즈(보라·시안), 사건의 지평선(보라·강착원반 주황), 코스믹 코트
+    comet_ex: { main: '#D6E4FF', hi: '#FFFFFF', acc: '#8FA8FF' }, gravity_set: { main: '#9B6BFF', hi: '#F1E8FF', acc: '#4DD2FF' },
+    event_horizon: { main: '#7A4DFF', hi: '#EDE6FF', acc: '#FF9A3D' }, cosmos: { main: '#7FB2FF', hi: '#FFFFFF', acc: '#FF7AE0' },
     hunter: { main: '#FF4D5E', hi: '#FFE3E6', acc: '#FF9AA5' },
     last_stand: { main: '#FF6A3D', hi: '#FFE0C2', acc: '#FFB347' },
     // v20 3스텝 액티브(가는 이름표 색)
@@ -1544,6 +1567,43 @@
     x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
     return (GLOW_SPR[col] = cv);
   }
+  // (12/14 Song) 강한 스파이크 리시브: 팔에 꽂히는 충격 섬광 + 밀려나는 충격파 + 뒤로 뻗는 속도선 + 튀는 불꽃 + 발밑 스키드 먼지
+  var RECV_COL = { perfect: ['#7FE8FF', '#FFFFFF', '#FFD36B'], good: ['#8FB4FF', '#FFFFFF', '#CFE3FF'], bad: ['#FF8A5C', '#FFE0C2', '#FF5A3D'] };
+  Renderer.prototype.drawPowerRecv = function (st) {
+    var L = this.replay.powerRecvs; if (!L || !L.length) return;
+    var c = this.ctx, s = this.s, t = st.t, i;
+    for (var k = 0; k < L.length; k++) {
+      var D = L[k], age = t - D.t; if (age < -120 || age > RECV_MS) continue;
+      var pl = st.players[D.p]; if (!pl) continue;
+      var P = clamp((D.kmh - RECV_KMH) / 60, 0, 1), big = 0.75 + 0.6 * P, col = RECV_COL[D.grade] || RECV_COL.good, dir = D.dir;
+      var b = this.replay.ballAt(D.t); var cx = b && b.vis ? this.X(b.x) : this.X(pl.x), cy = b && b.vis ? this.Y(b.y) : this.ground - s * 0.9;
+      var fx = this.X(pl.x), fy = this.ground;
+      c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
+      if (age < 0) { var pa = (age + 120) / 120; glow(c, cx, cy, s * 0.9 * big * pa, col[0], 0.5 * pa); c.restore(); continue; }
+      var f = age / RECV_MS, fo = 1 - f;
+      // 1) 충격 섬광(처음 200ms)
+      if (age < 220) { var k0 = age / 220; glow(c, cx, cy, s * (1.4 + 2.6 * easeOut(k0)) * big, col[0], 0.8 * (1 - k0)); glow(c, cx, cy, s * 0.9 * big, col[1], 1 - k0); spark4(c, cx, cy, s * 2.2 * big * (1 - k0 * 0.7), col[1], 1 - k0);
+        taper(c, cx, cy, cx - dir * s * 6 * big, cy, s * 0.22, 0.4, col[1], 0.8 * (1 - k0)); taper(c, cx, cy, cx, cy - s * 3.5 * big, s * 0.16, 0.4, col[0], 0.6 * (1 - k0)); }
+      // 2) 충격파: 공이 온 방향으로 밀리는 반달 고리 3겹
+      for (i = 0; i < 3; i++) { var rk = easeOut((age - i * 55) / 520); if (rk <= 0 || rk >= 1) continue;
+        var rr = s * (0.5 + 3.4 * big * rk); c.globalAlpha = (1 - rk) * 0.9; c.strokeStyle = i === 1 ? col[0] : col[1]; c.lineWidth = (3.2 - i * 0.8) * (1 - rk * 0.5);
+        c.beginPath(); c.ellipse(cx + dir * rr * 0.35, cy, rr * 0.55, rr, 0, dir > 0 ? -1.4 : 1.74, dir > 0 ? 1.4 : 4.54); c.stroke(); }
+      // 3) 뒤로 밀리는 속도선(받은 사람 뒤쪽으로)
+      if (age < 520) { var sk = 1 - age / 520;
+        for (i = 0; i < 9; i++) { var oy = (rnd(D.seed + i * 7) - 0.5) * s * 2.6, ln = s * (2 + 3.5 * rnd(D.seed + i * 13)) * big, x0 = cx + dir * s * (0.4 + 0.8 * easeOut(age / 300)); taper(c, x0, cy + oy, x0 + dir * ln, cy + oy * 1.15, s * 0.1, 0.4, i % 3 ? col[1] : col[0], 0.75 * sk); } }
+      // 4) 튀는 불꽃(중력, 공이 튀어 오르는 쪽)
+      var tt = age / 1000;
+      for (i = 0; i < 16; i++) { var a = -1.57 - dir * (0.2 + 1.2 * rnd(D.seed + i * 3)), v = s * (5 + 9 * rnd(D.seed + i * 5)) * big, px = cx + Math.cos(a) * v * tt, py = cy + Math.sin(a) * v * tt + 0.5 * s * 26 * tt * tt;
+        var pa2 = fo * fo; if (pa2 < 0.03) continue; glow(c, px, py, s * 0.16 * big, i % 4 ? col[0] : col[2], pa2); if (i % 3 === 0) spark4(c, px, py, s * 0.35 * pa2, col[1], pa2); }
+      // 5) 몸을 감싸는 기운 + 발밑 스키드 먼지
+      glow(c, fx, fy - s * 1.0, s * 1.6 * big, col[0], 0.35 * fo * fo);
+      c.save(); c.translate(fx + dir * s * 0.4 * easeOut(age / 400), fy); c.scale(1, 0.2); for (i = 0; i < 2; i++) { var dk = easeOut((age - i * 80) / 700); if (dk > 0 && dk < 1) gRing(c, 0, 0, s * (0.6 + 2.6 * big * dk), s * (0.6 + 2.6 * big * dk), col[i ? 2 : 0], (1 - dk) * 0.8, 3); } c.restore();
+      for (i = 0; i < 6; i++) { var dx = fx + dir * s * (0.2 + 1.6 * easeOut(age / 500)) * (0.5 + rnd(D.seed + i)), dy = fy - s * 0.15 - s * 0.6 * rnd(D.seed + i * 9) * easeOut(age / 400); glow(c, dx, dy, s * (0.25 + 0.35 * f), '#DCE6FF', 0.25 * fo); }
+      // 6) 아주 강한 공(130km/h+)이면 리시버 위로 짧은 빛기둥
+      if (P > 0.7 && age < 600) { var pk = age / 600; taper(c, fx, fy, fx, fy - s * 7 * easeOut(age / 150), s * 0.9 * (1 - pk), s * 0.1, col[0], 0.55 * (1 - pk)); }
+      c.restore();
+    }
+  };
   function glow(c, x, y, r, col, a) {
     if (a <= 0.01 || r <= 0.5) return;
     var g = glowSprite(col); if (!g) return;
@@ -2277,9 +2337,10 @@
 
   Renderer.prototype.drawCutscene = function (cs) {
     if (cs.c.key === 'dokkaebi') { this.drawDokkaebiCutscene(cs); return; }
-    var c = this.ctx, w = this.w, h = this.h, u = cs.u, k = cs.c, dir = k.team === 0 ? 1 : -1, pal = SK_PAL[k.key] || SK_PAL.hunter, key = k.key;
+    if (cs.c.key === 'cosmos') { if (root.CourtCosmic) root.CourtCosmic.cutscene(this, cs); return; } // (v27) 코스믹 코트 단계 상승
+    var c = this.ctx, w = this.w, h = this.h, u = cs.u, k = cs.c, dir = k.team === 0 ? 1 : -1, pal = SK_PAL[k.key] || SK_PAL.hunter, key = CS_ALIAS[k.key] || k.key;
     var env = smooth(u / 260) * (1 - smooth((u - 1320) / 380)); if (env <= 0.002) return;
-    var en = SKILL_EN[key] || '', ko = k.label || '', i, a, g;
+    var en = SKILL_EN[k.key] || SKILL_EN[key] || '', ko = k.label || '', i, a, g;
     var pk = u - CS_PEAK, fd = smooth((u - CS_FADE) / 450), fa = 1 - fd; // 피크 이후 시간, 페이드 진행
     var peakE = smooth((u - 440) / 120) * (1 - smooth((u - 1180) / 320)); // 피크 강도(색보정·후광)
     // ⓪ 타격 박자 화면 흔들림: 이미 그려진 코트를 몇 px 밀어 다시 찍어요(캐논은 3번 끊어서)
@@ -2656,6 +2717,7 @@
   };
   // (12/13) 히트스탑 임팩트 프레임: 멈추는 순간 타점에서 하얀 섬광 + 사방으로 뻗는 집중선, 화면 가장자리가 살짝 어두워져요. 멈춤이 풀리며 사라져요
   Renderer.prototype.drawHoldFrame = function (st) {
+    if (this.replay.cineQuiet && this.replay.cineQuiet(st.t)) return; // (12/14) 코메트 EX 컷신 중
     var hh = this.holdNow(st); if (!hh) return;
     var c = this.ctx, s = this.s, u = hh.u, a = u < hh.hold ? 1 - 0.35 * (u / hh.hold) : Math.max(0, 0.65 * (1 - (u - hh.hold) / 140)); if (a <= 0.01) return;
     var b = this.replay.ballAt(st.t), x = b && b.vis !== false && isFinite(b.x) ? this.X(b.x) : this.w / 2, y = b && isFinite(b.y) ? this.Y(b.y) - s * 0.2 : this.h / 2, i;
@@ -2673,6 +2735,7 @@
     c.restore();
   };
   Renderer.prototype.drawSmashWarp = function (st) {
+    if (this.replay.cineQuiet && this.replay.cineQuiet(st.t)) return; // (12/14) 코메트 EX 컷신 중
     var L = this.replay.smashHits; if (!L || !L.length) return;
     var c = this.ctx, s = this.s, dpr = this.dpr, cv = this.canvas, i, j;
     for (i = 0; i < L.length; i++) {
@@ -3890,7 +3953,7 @@
     if (age < 800) { var k = easeOut(age / 520); gRing(c, g.x, g.gy, s * (0.3 + 1.4 * k), s * (0.3 + 1.4 * k) * 0.17, pal.hi, (1 - age / 800) * 0.9, 2.4); gRing(c, g.x, g.gy, s * (0.2 + 1.0 * k), s * (0.2 + 1.0 * k) * 0.17, pal.main, (1 - age / 800) * 0.7, 1.4); }
   }
   /* ===== (v24) 4스텝 필드 연출 강화: 공통 오라(마법진·도는 반짝임·빛기둥) + 오로라/타이달/코메트 지속 연출 + 스킬이 먹히는 순간의 임팩트 ===== */
-  var GLYPH_N = { phantom_feint: 3, counter_set: 6, riposte_dig: 5, life_drain: 7, dok_gamtu: 6, dok_ttukttak: 5, dok_onefoot: 4, dok_lure: 3, sky_spike: 5, zero_tempo: 12, absolute_guard: 6, aurora_set: 3, tidal_dig: 6, comet_spike: 5, cannon: 4, wall: 4, hunt_set: 8, iron_wall_dig: 6, hunt_exec: 8 };
+  var GLYPH_N = { comet_ex: 7, gravity_set: 9, event_horizon: 10, phantom_feint: 3, counter_set: 6, riposte_dig: 5, life_drain: 7, dok_gamtu: 6, dok_ttukttak: 5, dok_onefoot: 4, dok_lure: 3, sky_spike: 5, zero_tempo: 12, absolute_guard: 6, aurora_set: 3, tidal_dig: 6, comet_spike: 5, cannon: 4, wall: 4, hunt_set: 8, iron_wall_dig: 6, hunt_exec: 8 };
   // 한 선수에게 두르는 오라: 바닥 마법진 + 도는 반짝임 4개 + 솟는 입자 + 발동 순간(age < 900) 빛기둥과 튀는 불꽃. fa = 0~1 세기
   function auraBurst(c, s, t, x, gy, cy, feet, pal, fa, n, age, dir) {
     var i;
@@ -3988,7 +4051,9 @@
       c.strokeStyle = pal.acc; c.lineWidth = 1.4; c.globalAlpha = (1 - k); c.beginPath(); for (i = 0; i < 12; i++) ray(c, hx, hy, i * 0.5236 + rnd(i) * 0.3, s * 0.3, s * (0.7 + 1.3 * easeOut(age / 400) * (0.5 + 0.5 * rnd(i + 3)))); c.stroke();
     }
   }
-  var FX_FN = { phantom_feint: fxFeint, counter_set: fxCounter, riposte_dig: fxRiposte, life_drain: fxDrain, hunter: fxHunter, hunt_exec: fxHunter, sniper: fxSniper, poacher: fxPoacher, iron: fxIron, server: fxServe, jump_serve_ace: fxServe, quick_combo: fxQuick, cannon: fxCannon, wall: fxWall, iron_wall_dig: fxDome, hunt_set: fxHuntSet, aurora_set: fxAurora, tidal_dig: fxTidal, comet_spike: fxComet, dok_gamtu: fxDokGamtu, dok_ttukttak: fxDokTtuk, dok_onefoot: fxDokOnefoot, dok_lure: fxDokLure };
+  var FX_FN = { phantom_feint: fxFeint, counter_set: fxCounter, riposte_dig: fxRiposte, life_drain: fxDrain, hunter: fxHunter, hunt_exec: fxHunter, sniper: fxSniper, poacher: fxPoacher, iron: fxIron, server: fxServe, jump_serve_ace: fxServe, quick_combo: fxQuick, cannon: fxCannon, wall: fxWall, iron_wall_dig: fxDome, hunt_set: fxHuntSet, aurora_set: fxAurora, tidal_dig: fxTidal, comet_spike: fxComet, dok_gamtu: fxDokGamtu, dok_ttukttak: fxDokTtuk, dok_onefoot: fxDokOnefoot, dok_lure: fxDokLure,
+    comet_ex: extFx('fxSilver', fxComet), gravity_set: extFx('fxGravity', fxAurora), event_horizon: extFx('fxHorizon', fxTidal) }; // (v27) 우주 4스텝은 cosmic-fx.js(CourtCosmic)가 그려요
+  function extFx(name, fb) { return function (g) { var X = root.CourtCosmic; if (X && X[name]) X[name](g); else fb(g); }; }
   Renderer.prototype.drawInfield = function (st, fx) {
     var f = fx.f, p = st.players[f.p], fn = FX_FN[f.key]; if (!p || !fn) return;
     var g = this._fg || (this._fg = {}), s = this.s, c = this.ctx, age = fx.age;
@@ -4111,9 +4176,11 @@
     for (i = 0; i < 20; i++) { var an = -Math.PI * (0.05 + 0.9 * rnd(i + 3)), sp = s * (2 + 5 * rnd(i + 9)), qx = g.bx + Math.cos(an) * sp * tt, qy = g.by + Math.sin(an) * sp * tt + s * 9 * tt * tt, vx = Math.cos(an) * sp, vy = Math.sin(an) * sp + s * 18 * tt; taper(c, qx, qy, qx - vx * 0.03, qy - vy * 0.03, 2.8, 0.4, i % 3 ? pal.acc : '#FFFFFF', (1 - k)); }
     for (i = 0; i < 2; i++) { var rk = easeOut((age - i * 100) / 560); if (rk > 0 && rk < 1) gRing(c, x, gy, s * (0.3 + 1.6 * rk), s * (0.3 + 1.6 * rk) * 0.16, i ? pal.acc : pal.hi, (1 - rk) * 0.9, 3 - i); }
   }
-  var IMP_FN = { phantom_feint: impFeint, counter_set: impCounter, riposte_dig: impRiposte, life_drain: impDrain, drain_flow: impDrainFlow, comet_spike: impComet, cannon: impCannon, hunt_set: impHuntSet, aurora_set: impAurora, tidal_dig: impTidal, wall: impWall, iron_wall_dig: impIron, dok_onefoot: impDokOnefoot, dok_lure: impDokLure };
+  var IMP_FN = { phantom_feint: impFeint, counter_set: impCounter, riposte_dig: impRiposte, life_drain: impDrain, drain_flow: impDrainFlow, comet_spike: impComet, cannon: impCannon, hunt_set: impHuntSet, aurora_set: impAurora, tidal_dig: impTidal, wall: impWall, iron_wall_dig: impIron, dok_onefoot: impDokOnefoot, dok_lure: impDokLure,
+    comet_ex: extFx('impSilver', impComet), gravity_set: extFx('impGravity', impHuntSet), event_horizon: extFx('impHorizon', impTidal) };
   Renderer.prototype.drawSkillImpact = function (st, im) {
     var f = im.i, fn = IMP_FN[f.key]; if (!fn) return;
+    if (this.replay.cineQuiet && this.replay.cineQuiet(st.t)) return; // (12/14) 코메트 EX 컷신(확대) 중에는 컷신이 그려요
     var g = this._ig || (this._ig = {}), s = this.s, c = this.ctx, p = st.players[f.p], b = this.replay.ballAt(f.t + 2);
     g.c = c; g.s = s; g.R = this; g.st = st; g.f = f; g.t = st.t; g.age = im.age; g.pal = SK_PAL[f.key] || SK_PAL.hunter; g.dir = f.team === 0 ? 1 : -1;
     if (b && b.vis && isFinite(b.x)) { g.bx = this.X(b.x); g.by = this.Y(b.y) - s * 0.2; } else if (p) { g.bx = this.X(p.x) + g.dir * s * 0.45; g.by = this.ground - p.jump * s - s * 1.6; } else return;
@@ -4928,8 +4995,8 @@
       for (i = 0; i < 6; i++) { var sdn = i % 2 ? 1 : -1, x = lx, y = ly + 1; c.beginPath(); c.moveTo(x, y); for (var j = 0; j < 4; j++) { x += sdn * s * (0.35 + 0.55 * rnd(sd + i * 4 + j)) * g.big * ck; c.lineTo(x, y); y += (rnd(sd + i * 7 + j) - 0.3) * s * 0.18 * ck; c.lineTo(x, y); } c.stroke(); }
     }
   }
-  var BM_FN = { sky: bmSky, comet: bmComet, cannon: bmCannon, hunt: bmHunt, sniper: bmSniper, jserve: bmJserve, blaster: bmBlaster };
-  var BM_SIZE = { sky: 1.0, comet: 1.2, cannon: 1.05, hunt: 0.95, sniper: 0.95, jserve: 1.0, blaster: 1.3 };
+  var BM_FN = { sky: bmSky, comet: bmComet, cannon: bmCannon, hunt: bmHunt, sniper: bmSniper, jserve: bmJserve, blaster: bmBlaster, silver: extFx('bmSilver', bmComet) };
+  var BM_SIZE = { sky: 1.0, comet: 1.2, cannon: 1.05, hunt: 0.95, sniper: 0.95, jserve: 1.0, blaster: 1.3, silver: 1.25 };
   Renderer.prototype.drawBoom = function (st, bm) {
     var b = bm.b, fn = BM_FN[b.key]; if (!fn || bm.age >= BOOM_LIFE || bm.age < -BOOM_LEAD) return;
     if (bm.age < 0 && b.key !== 'hunt' && b.key !== 'sniper') return;
@@ -5035,6 +5102,7 @@
   Renderer.prototype.drawContacts = function (st) {
     var c = this.ctx, s = this.s, k = st.sk;
     if (k && k.imp) return;
+    if (this.replay.cineQuiet && this.replay.cineQuiet(st.t)) return;
     for (var i = 0; i < st.hits.length; i++) {
       var h = st.hits[i], q = h.c, p = q.power, floor = q.kind === 'floor', size;
       var hard = q.kind === 'spike' || (q.kind === 'serve' && q.type === 'spike'), FM = hard ? FLASH_SP_MS : FLASH_MS;
@@ -6044,5 +6112,7 @@
     var n = parseInt(m[1], 16), k = 0.72;
     return 'rgb(' + Math.round((n >> 16) * k) + ',' + Math.round(((n >> 8) & 255) * k) + ',' + Math.round((n & 255) * k) + ')';
   };
-  root.CourtReplay = { Replay: Replay, Renderer: Renderer, teamTheme: teamTheme, relabel: relabel, TEAM_THEMES: TEAM_THEMES, setFx: function (v) { FX_V3 = !!v; } /* 미리보기 비교용 */ };
+  root.CourtReplay = { Replay: Replay, Renderer: Renderer, teamTheme: teamTheme, relabel: relabel, TEAM_THEMES: TEAM_THEMES, setFx: function (v) { FX_V3 = !!v; } /* 미리보기 비교용 */,
+    // (v27) 연출 확장(cosmic-fx.js)이 같은 그리기 도구를 써요
+    _fx: { glow: glow, taper: taper, spark4: spark4, gRing: gRing, ray: ray, bolt: bolt, rnd: rnd, smooth: smooth, easeOut: easeOut, clamp: clamp, colorA: colorA, font: font, spaced: spaced, tagText: tagText, lastIdx: lastIdx, SK_PAL: SK_PAL, G: G } };
 })(window);

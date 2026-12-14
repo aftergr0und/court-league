@@ -38,13 +38,13 @@ test('마이그레이션: roster가 있던 선수는 능력치를 두 배로 한
   assert.equal(aS.position, 'S');
   assert.equal(aS.ownerId, 'p_a');
   assert.equal(aS.level, require('../src/progression').MAX_LEVEL, '최고 레벨로 변환됨');
-  assert.deepEqual(aS.potentialStats, { defense: 160, speed: 180, attack: 80, penetration: 0 }, '능력치가 두 배로 변환됨');
+  assert.deepEqual(aS.potentialStats, { defense: 160, speed: 180, attack: 80, penetration: 0, toss: 120 }, '능력치가 두 배로 변환됨(세터 토스는 방어·공격 평균, 12/14)');
   const aWS = athletesById.get(a.lineup.WS);
   assert.equal(aWS.potentialStats.penetration, 3, '관통력은 두 배로 바뀌지 않음');
 
   const b = out.players.find((p) => p.id === 'p_b');
   const bS = athletesById.get(b.lineup.S);
-  assert.deepEqual(bS.potentialStats, volley.defaultRoster().S, 'roster가 없던 선수는 기본 로스터로 채워짐');
+  assert.deepEqual(bS.potentialStats, Object.assign({}, volley.defaultRoster().S, { toss: volley.legacyToss(volley.defaultRoster().S) }), 'roster가 없던 선수는 기본 로스터로 채워짐(세터 토스는 방어·공격 평균, 12/14)');
 
   // 레벨 50이라 현재 능력치 = 잠재능력치
   const athletesLib = require('../src/athletes');

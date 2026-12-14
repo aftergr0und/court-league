@@ -541,7 +541,9 @@
         '<summary>' + tierIcon(ch.tier, ch.name) + '<strong>' + esc(ch.name) + '</strong><span class="chip">' + esc(STAGE_MODE[ch.mode] || '') + '</span>' + (ch.daily ? '<span class="chip stg-daily-chip">매일 초기화</span>' : '') +
         '<span class="muted stg-cnt">' + ch.cleared + '/' + ch.total + (ch.cleared === ch.total ? ' ✓' : '') + '</span></summary>' + inner + '</details>';
     }).join('');
-    root.innerHTML = head + specialCh.map(function (ch) { return dkLeagueHtml(ch, p); }).join('') + body;
+    var perRank = { on: 0, soon: 1, closed: 2 }; // (v27) 열려 있는 스페셜 리그를 맨 위에
+    specialCh = specialCh.slice().sort(function (a, b) { return perRank[dkPeriod(a, p).st] - perRank[dkPeriod(b, p).st]; });
+    root.innerHTML = head + specialCh.map(function (ch) { return ch.id === 'cosmic' ? csLeagueHtml(ch, p) : dkLeagueHtml(ch, p); }).join('') + body;
     dkTick();
   }
 
@@ -567,9 +569,9 @@
   function dkTick() { // 남은 기간 표시를 1분마다 갱신(스테이지 화면에 있을 때만)
     if (dkTimer) clearInterval(dkTimer);
     dkTimer = setInterval(function () {
-      var el = $('#dk-period'), cq = $('#conq-reset'), p = state.stages;
-      if ((!el && !cq) || !p) { clearInterval(dkTimer); dkTimer = null; return; }
-      var ch = p.chapters.filter(function (c) { return c.special; })[0]; if (ch && el) el.textContent = dkPeriod(ch, p).text;
+      var els = document.querySelectorAll('[data-period]'), cq = $('#conq-reset'), p = state.stages;
+      if ((!els.length && !cq) || !p) { clearInterval(dkTimer); dkTimer = null; return; }
+      Array.prototype.forEach.call(els, function (el) { var ch = p.chapters.filter(function (c) { return c.id === el.dataset.period; })[0]; if (ch) { var pr = dkPeriod(ch, p); el.textContent = pr.text; if (el.dataset.st && el.dataset.st !== pr.st) loadStages(); } }); // (v27) 스페셜 리그마다, 열리거나 닫히는 순간 다시 불러와요
       var cc = p.chapters.filter(function (c) { return c.daily; })[0];
       if (cq && cc) { cq.textContent = conqLeft(cc, p); if (cc.resetAt && Date.now() + (p.now ? p.now - Date.now() : 0) >= cc.resetAt) loadStages(); }
     }, 30000);
@@ -617,10 +619,61 @@
     var lockMsg = !ch.unlocked ? '<p class="dk-lockmsg">🔒 골드 보스 <b>성채 방패단</b>을 이기면 1단계가 열려요.</p>' : '';
     return '<section class="dk-league' + (per.st !== 'on' ? ' off' : '') + '" id="dk-league">' +
       '<div class="dk-mist" aria-hidden="true"></div>' +
-      '<header class="dk-hero"><p class="dk-kick"><span class="dk-badge">SPECIAL STAGE</span><span id="dk-period" class="dk-period">' + esc(per.text) + '</span></p>' +
+      '<header class="dk-hero"><p class="dk-kick"><span class="dk-badge">SPECIAL STAGE</span><span id="dk-period" class="dk-period" data-period="' + esc(ch.id) + '" data-st="' + per.st + '">' + esc(per.text) + '</span></p>' +
       '<h2 class="dk-title">도깨비 리그</h2><p class="dk-sub">' + esc(ch.desc) + '</p>' +
       '<div class="dk-prog"><ol class="dk-ladder">' + lad + '</ol><span class="dk-cnt"><b>' + ch.cleared + '</b>/' + ch.total + '</span></div></header>' +
       dkRewardHtml(R, got) + lockMsg +
+      '<details class="dk-list"' + (ch.unlocked ? ' open' : '') + '><summary>10단계 상대 보기</summary><div class="dk-grid">' + cards + '</div></details>' +
+      '</section>';
+  }
+  /* ---------- (v27) 스페셜 스테이지: 코스믹 리그(우주 테마) ---------- */
+  function csPlanetSvg() { // 코스모스 문장: 고리 행성 + 궤도 + 별
+    return '<svg viewBox="0 0 96 96"><defs><radialGradient id="csp" cx=".36" cy=".32" r=".75"><stop offset="0" stop-color="#FFE7C2"/><stop offset=".45" stop-color="#B07CFF"/><stop offset="1" stop-color="#1A0A44"/></radialGradient>' +
+      '<linearGradient id="csr" x1="0" x2="1"><stop offset="0" stop-color="#7FE8FF" stop-opacity="0"/><stop offset=".5" stop-color="#7FE8FF"/><stop offset="1" stop-color="#FF6BD6" stop-opacity=".2"/></linearGradient></defs>' +
+      '<ellipse cx="48" cy="48" rx="44" ry="16" transform="rotate(-20 48 48)" fill="none" stroke="#5B8CFF" stroke-opacity=".35" stroke-dasharray="2 4"/>' +
+      '<circle cx="48" cy="48" r="20" fill="url(#csp)"/>' +
+      '<path d="M8 60 A42 13 -20 0 0 88 34" fill="none" stroke="url(#csr)" stroke-width="3"/>' +
+      '<path d="M78 14 L79.6 18.4 L84 20 L79.6 21.6 L78 26 L76.4 21.6 L72 20 L76.4 18.4 Z" fill="#fff"/><circle cx="16" cy="22" r="1.6" fill="#FFD36B"/><circle cx="84" cy="74" r="1.2" fill="#7FE8FF"/><circle cx="22" cy="80" r="1" fill="#fff"/></svg>';
+  }
+  function csRewardHtml(R, got) {
+    if (!R) return '';
+    var st = R.stats || {}, bon = R.statBonus || {};
+    var bars = [['attack', '공격'], ['speed', '스피드'], ['defense', '방어']].map(function (r) {
+      var v = st[r[0]] || 0;
+      return '<span class="dkr-l">' + r[1] + '</span><span class="dkr-bar"><i style="width:' + Math.min(100, v / 2) + '%"></i></span><b class="dkr-v">' + v + (bon[r[0]] ? '<small>+' + bon[r[0]] + '</small>' : '') + '</b>';
+    }).join('');
+    var tr = R.trait || {};
+    return '<div class="dk-reward cs-reward' + (got ? ' got' : '') + '">' +
+      '<div class="dkr-art cs-art" aria-hidden="true">' + csPlanetSvg() + '<span class="dkr-sp">S+</span></div>' +
+      '<div class="dkr-body"><p class="dkr-kicker">' + (got ? '획득 완료' : '최종 보상') + ' · S+ 등급 세터</p>' +
+      '<h3 class="dkr-name">' + esc(R.name) + ' <span class="dkr-pos">' + esc(R.position) + ' · Lv ' + R.level + '</span></h3>' +
+      '<div class="dkr-stats">' + bars + '</div>' +
+      '<p class="dkr-trait"><span class="step s5" title="5스텝">' + stepMark(5, false, 'cosmos') + '</span><b>' + esc(tr.label || '코스믹 코트') + '</b></p>' +
+      '<ol class="cs-levels"><li><b>1단계</b> 상대 체력을 깎을수록 게이지가 차요. 가볍게 강해지고 코트에 오로라와 별이 떠다녀요</li><li><b>2단계</b> 크게 강해지고 성운·은하가 펼쳐져요. 스파이크에서 별이 흩날려요</li><li><b>3단계</b> 아주 크게 강해지고 우주가 열려요. 3단계로 이기면 마지막 공이 <b>빅뱅</b>을 일으켜요</li></ol>' +
+      '</div></div>';
+  }
+  function csLeagueHtml(ch, p) {
+    var per = dkPeriod(ch, p), list = ch.stages, last = list[list.length - 1], R = last && last.rewardAthlete;
+    var got = last && last.status === 'cleared';
+    var curIdx = -1; list.forEach(function (s, i) { if (curIdx < 0 && s.status === 'open') curIdx = i; });
+    var lad = list.map(function (s, i) {
+      var cls = s.status === 'cleared' ? 'ok' : s.status === 'open' ? 'now' : '';
+      return '<li class="' + cls + (s.boss ? ' boss' : i === 8 ? ' mid' : '') + '" title="' + (i + 1) + '단계 · ' + esc(s.team.name) + '"><span>' + (s.boss ? '✦' : i === 8 ? '☄' : i + 1) + '</span></li>';
+    }).join('');
+    var DIFF = ['다이아', '다이아', '다이아', '다이아', '마스터', '마스터', '마스터', '마스터', '정복자', '보스'];
+    var cards = list.map(function (s, i) {
+      var html = stageCard(s, per.st === 'on' ? p : Object.assign({}, p, { active: p.active || { stage: '' } })); // 기간 밖이면 도전 버튼이 막혀요
+      return html.replace('<article class="stg-card', '<article data-diff="' + DIFF[i] + '" class="dk-card cs-card' + (i === curIdx ? ' cur' : '') + (i === 8 ? ' mid' : '') + ' stg-card').replace('<span class="stg-no">' + s.no + '</span>', '<span class="dk-no">' + (i + 1) + '단계</span><span class="dk-diff">' + DIFF[i] + '</span>');
+    }).join('');
+    var lockMsg = !ch.unlocked ? '<p class="dk-lockmsg">🔒 플래티넘 보스 <b>마에스트로 오케스트라</b>를 이기면 1단계가 열려요.</p>' : '';
+    var gim = '<ul class="cs-gim"><li><i class="sw"></i><b>태양풍</b> 한쪽 팀 공격이 강해지고 맞바람 팀은 범실이 늘어요</li><li><i class="gb"></i><b>감마선 폭발</b> 한쪽 코트 선수 체력이 한꺼번에 깎여요</li>' +
+      '<li><i class="bh"></i><b>블랙홀</b> 한쪽 코트의 리시브가 흔들려요</li><li><i class="ms"></i><b>유성우</b> 양 팀 모든 공격이 강해져요</li></ul>';
+    return '<section class="dk-league cs-league' + (per.st !== 'on' ? ' off' : '') + '" id="cs-league">' +
+      '<div class="cs-stars" aria-hidden="true"></div><div class="cs-aurora" aria-hidden="true"></div>' +
+      '<header class="dk-hero"><p class="dk-kick"><span class="dk-badge">SPECIAL STAGE</span><span class="dk-period" data-period="' + esc(ch.id) + '" data-st="' + per.st + '">' + esc(per.text) + '</span></p>' +
+      '<h2 class="dk-title">코스믹 리그</h2><p class="dk-sub">' + esc(ch.desc) + '</p>' +
+      '<div class="dk-prog"><ol class="dk-ladder">' + lad + '</ol><span class="dk-cnt"><b>' + ch.cleared + '</b>/' + ch.total + '</span></div></header>' +
+      csRewardHtml(R, got) + '<details class="cs-gim-box"><summary>우주 기믹 · 경기 중 일정 확률로 일어나요</summary>' + gim + '</details>' + lockMsg +
       '<details class="dk-list"' + (ch.unlocked ? ' open' : '') + '><summary>10단계 상대 보기</summary><div class="dk-grid">' + cards + '</div></details>' +
       '</section>';
   }
@@ -629,6 +682,8 @@
     var st = sm.stage; if (!st) return '';
     if (!sm.won) return '<p class="stg-res muted">스테이지 ' + st.no + ' · ' + esc(st.name) + ' 도전 실패. 선수단을 다듬고 다시 도전해 보세요.</p>';
     if (!st.firstClear) return '<p class="stg-res">스테이지 ' + st.no + ' · ' + esc(st.name) + ' 다시 클리어!</p>';
+    if (st.chapter === 'cosmic' && st.rewardAthlete) return '<div class="stg-res first cs-res"><strong>🌌 코스믹 리그 정복!</strong> S+ 세터 <b>' + esc(st.rewardAthlete.name) + '</b>(Lv ' + st.rewardAthlete.level + ')이(가) 내 팀에 합류했어요! <a class="btn small" href="#team">선수단 보기</a></div>';
+    if (st.chapter === 'cosmic' && st.firstClear) return '<div class="stg-res first cs-res"><strong>' + (st.step === 9 ? '☄️ 혜성EX 격파!' : '✨ 코스믹 리그 ' + st.step + '단계 돌파!') + '</strong> ' + esc(st.name) + (st.unlocked && st.unlocked.length ? '<div class="muted">다음: ' + st.unlocked.map(function (u) { return esc(u.name); }).join(', ') + '</div>' : '') + '</div>';
     if (st.rewardAthlete) return '<div class="stg-res first dk-res"><strong>👹 도깨비 리그 정복!</strong> S+ 선수 <b>' + esc(st.rewardAthlete.name) + '</b>(Lv ' + st.rewardAthlete.level + ')이(가) 내 팀에 합류했어요! <a class="btn small" href="#team">선수단 보기</a></div>';
     if (st.special && st.firstClear) return '<div class="stg-res first dk-res"><strong>🔥 도깨비 리그 ' + st.step + '단계 돌파!</strong> ' + esc(st.name) + (st.unlocked && st.unlocked.length ? '<div class="muted">다음: ' + st.unlocked.map(function (u) { return esc(u.name); }).join(', ') + '</div>' : '') + '</div>';
     return '<div class="stg-res first"><strong>' + (st.final ? '👑 모든 스테이지 정복!' : st.boss ? '🏆 ' + esc(st.chapterName) + ' 보스 격파!' : '🎉 첫 클리어!') + '</strong> 스테이지 ' + st.no + ' · ' + esc(st.name) +
@@ -802,10 +857,10 @@
         p.h2h.map(function (o) { return '<tr><td>' + esc(o.name) + '</td><td>' + (o.w + o.l) + '</td><td>' + o.w + '</td><td>' + o.l + '</td></tr>'; }).join('') + '</tbody></table></div></section>' : '';
     var POS = { S: '세터', L: '리베로', WS: '윙스파이커' };
     var roster = p.roster
-      ? '<section class="card"><h2>선수단 능력치 (3인)</h2><div class="tbl"><table class="stat-tbl"><thead><tr><th>선수</th><th>체력</th><th>방어</th><th>스피드</th><th>공격</th><th>관통</th><th>민첩</th></tr></thead><tbody>' +
+      ? '<section class="card"><h2>선수단 능력치 (3인)</h2><div class="tbl"><table class="stat-tbl"><thead><tr><th>선수</th><th>체력</th><th>방어</th><th>스피드</th><th>공격</th><th>관통</th><th>민첩</th><th>토스</th></tr></thead><tbody>' +
         ['S', 'L', 'WS'].filter(function (k) { return p.roster[k]; }).map(function (k) {
           var r = p.roster[k];
-          return '<tr><td title="' + POS[k] + '"><b>' + k + '</b>' + (r.name ?'<div class="rs-who">' + (r.grade ? gradeBadge(r.grade) + ' ' : '') + esc(r.name) + enhLv(r.enhance) + (r.level ? ' <small>Lv ' + r.level + '</small>' : '') + (r.trait ? ' <small>' + stepBadge(r.trait) + esc(r.trait.label) + '</small>' : '') + (r.extraTrait ? ' ' + lbExtraHtml(r.extraTrait) : '') + '</div>' : '') + '</td><td>' + r.hpMax + '</td><td>' + r.defense + '</td><td>' + r.speed + '</td><td>' + r.attack + '</td><td>' + r.penetration + '</td><td>' + (r.agility != null ? r.agility : '-') + '</td></tr>';
+          return '<tr><td title="' + POS[k] + '"><b>' + k + '</b>' + (r.name ?'<div class="rs-who">' + (r.grade ? gradeBadge(r.grade) + ' ' : '') + esc(r.name) + enhLv(r.enhance) + (r.level ? ' <small>Lv ' + r.level + '</small>' : '') + (r.trait ? ' <small>' + stepBadge(r.trait) + esc(r.trait.label) + '</small>' : '') + (r.extraTrait ? ' ' + lbExtraHtml(r.extraTrait) : '') + '</div>' : '') + '</td><td>' + r.hpMax + '</td>' + ['defense', 'speed', 'attack', 'penetration', 'agility', 'toss'].map(function (sk) { var has = statKeysOf(k).indexOf(sk) >= 0, rv = statFill(k, r)[sk]; return '<td>' + (has && rv != null ? rv : '-') + '</td>'; }).join('') + '</tr>';
         }).join('') + '</tbody></table></div><p class="muted" style="font-size:.8rem">지금 출전 선수단의 현재 능력치예요. 상점 영입·훈련·경기 경험치로 바뀌어요. 특성 보너스도 포함돼요.</p></section>'
       : '';
     return head + roster + chart + matches + h2h;
@@ -819,9 +874,19 @@
     '<path d="M16 6.5 C9.5 6.5 6.5 11.5 6.5 16.5 C6.5 23 10.5 27.5 16 27.5 C21.5 27.5 25.5 23 25.5 16.5 C25.5 11.5 22.5 6.5 16 6.5 Z" fill="#121214" stroke="#E8B44E" stroke-width="1.4"/>' +
     '<path d="M9.5 13.5 L14.5 15.6 L10 17.4 Z M22.5 13.5 L17.5 15.6 L22 17.4 Z" fill="#FFCF5A"/>' +
     '<path d="M10.5 21.5 Q16 25.5 21.5 21.5 Q16 23.8 10.5 21.5 Z" fill="#C8361F"/><path d="M12.6 22 L13.6 25 L14.6 22.6 Z M19.4 22 L18.4 25 L17.4 22.6 Z" fill="#F4EEDC"/>';
-  function stepMark(step, inline) { return step === 5 ? '<svg class="dk-face' + (inline ? ' in' : '') + '" viewBox="0 0 32 32" aria-label="5스텝">' + DK_FACE + '</svg>' : (STEP_CH[step] || step || ''); }
+  function stepMark(step, inline, key) { // (v27) 5스텝 표시는 특성마다: 코스믹 코트는 고리 행성, 나머지(도깨비 수호신)는 도깨비 얼굴
+    if (step === 5 && key === 'cosmos') return '<svg class="dk-face cs-face' + (inline ? ' in' : '') + '" viewBox="0 0 32 32" aria-label="5스텝">' + CS_FACE + '</svg>';
+    return step === 5 ? '<svg class="dk-face' + (inline ? ' in' : '') + '" viewBox="0 0 32 32" aria-label="5스텝">' + DK_FACE + '</svg>' : (STEP_CH[step] || step || ''); }
+  var CS_FACE = '<defs><radialGradient id="csfg" cx=".38" cy=".35" r=".7"><stop offset="0" stop-color="#FFE7C2"/><stop offset=".55" stop-color="#A06BFF"/><stop offset="1" stop-color="#2A1060"/></radialGradient></defs>' +
+    '<circle cx="16" cy="16" r="7.5" fill="url(#csfg)"/><ellipse cx="16" cy="16" rx="13" ry="4" transform="rotate(-22 16 16)" fill="none" stroke="#7FE8FF" stroke-width="1.6"/>' +
+    '<path d="M25 4 L25.8 6.2 L28 7 L25.8 7.8 L25 10 L24.2 7.8 L22 7 L24.2 6.2 Z" fill="#FFFFFF"/><circle cx="6" cy="25" r="1" fill="#FFD36B"/>';
   var KIND_LABEL = { stat: '능력치', passive: '패시브', active: '액티브' };
   function gradeBadge(g) { g = GRADE_ORD[g] != null ? g : 'D'; return '<span class="grade g-' + (g === 'S+' ? 'SP' : g) + '" title="' + g + '급">' + g + '</span>'; }
+  // (12/14 능력치 개편) 포지션별 능력치: 세터 스피드·토스, 리베로 방어·스피드·민첩, 윙스파이커 방어·스피드·공격·관통
+  var STAT_NM = { defense: '방어', speed: '스피드', attack: '공격', penetration: '관통', agility: '민첩', toss: '토스' };
+  function statKeysOf(pos) { return pos === 'S' ? ['speed', 'toss'] : pos === 'L' ? ['defense', 'speed', 'agility'] : ['defense', 'speed', 'attack', 'penetration']; }
+  // 토스가 없는 예전 세터 값: 예전 방어·공격 평균(서버 legacyToss와 같아요). 리베로 민첩 기본 100.
+  function statFill(pos, st) { var o = {}; Object.keys(st || {}).forEach(function (k) { o[k] = st[k]; }); if (pos === 'S' && o.toss == null) o.toss = o.defense != null && o.attack != null ? Math.round((Number(o.defense) + Number(o.attack)) / 2) : 100; if (pos === 'L' && o.agility == null) o.agility = 100; return o; }
   // 보너스(특성 능력치 보너스)를 더한 값. 상한 200(관통은 4)
   function withBonus(pot, bon) {
     var o = {};
@@ -830,23 +895,23 @@
   }
   // 현재 능력치(보너스 포함)와 잠재 능력치(레벨 최고)를 두 줄로. 특성 보너스는 다른 색의 +N으로 보여 줘요.
   function statCompare(cur, pot, bonus) {
-    var ag = cur.agility != null, bon = bonus || {};
+    var ag = cur.agility != null, bon = bonus || {}, pos0 = cur.toss != null ? 'S' : ag ? 'L' : 'WS', KS = statKeysOf(pos0); // (12/14) 포지션 능력치만
+    cur = statFill(pos0, cur); pot = statFill(pos0, pot);
     function cell(k, s, withB) {
       var v = s[k]; if (k === 'agility' && v == null) v = 100;
       var d = Number(bon[k]) || 0, shown = withB ? v : Math.max(0, v - d);
       return '<td>' + shown + (d > 0 ? '<em class="bn">+' + d + '</em>' : '') + (k === 'penetration' ? '단계' : '') + '</td>';
     }
     function row(label, s, cls, withB) {
-      return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + label + '</td>' + ['defense', 'speed', 'attack', 'penetration'].concat(ag ? ['agility'] : []).map(function (k) { return cell(k, s, withB); }).join('') + '</tr>';
+      return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + label + '</td>' + KS.map(function (k) { return cell(k, s, withB); }).join('') + '</tr>';
     }
-    return '<table class="mk-tbl"><thead><tr><th></th><th>방어</th><th>스피드</th><th>공격</th><th>관통</th>' + (ag ? '<th>민첩</th>' : '') + '</tr></thead><tbody>' +
+    return '<table class="mk-tbl"><thead><tr><th></th>' + KS.map(function (k) { return '<th>' + STAT_NM[k] + '</th>'; }).join('') + '</tr></thead><tbody>' +
       row('현재', cur, '', false) + row('잠재', withBonus(pot, bon), 'pot', false) + '</tbody></table>';
   }
   // 막대 능력치: 채운 막대 = 현재(기본 + 특성 보너스는 다른 색), 옅은 막대 = 잠재(Lv30). 숫자는 '현재 / 잠재'
   function statBars(a) {
-    var cur = a.currentStats || {}, bon = a.statBonus || {}, base = a.baseStats || {}, pot = a.potentialStats || null;
-    var rows = [['defense', '방어'], ['speed', '스피드'], ['attack', '공격']];
-    if (a.position === 'L') rows.push(['agility', '민첩']);
+    var cur = a.currentStats || {}, bon = a.statBonus || {}, base = a.baseStats || {}, pot = a.potentialStats ? statFill(a.position, a.potentialStats) : null;
+    var rows = statKeysOf(a.position).filter(function (k) { return k !== 'penetration'; }).map(function (k) { return [k, STAT_NM[k]]; }); // (12/14) 포지션 능력치만
     function clamp(x) { return Math.max(0, Math.min(100, x / 2)); }
     var h = rows.map(function (r) {
       var k = r[0], c = cur[k] != null ? Number(cur[k]) : 100, d = Number(bon[k]) || 0, b = base[k] != null ? Number(base[k]) : c - d;
@@ -857,6 +922,7 @@
         '<i class="b" style="width:' + pb + '%"></i><i class="d" style="width:' + pd + '%"></i>' + (pe ? '<i class="e" style="width:' + pe + '%"></i>' : '') + '</span>' +
         '<span class="sb-v"><b' + (e > 0 ? ' class="en"' : d > 0 ? ' class="bn"' : '') + '>' + (b + d + e) + '</b>' + (pv != null ? '<s>/ ' + pv + '</s>' : '') + '</span>';
     }).join('');
+    if (a.position !== 'WS') return '<div class="sbars">' + h + '</div>'; // 관통력은 윙스파이커만
     var pen = cur.penetration || 0, pd2 = Number(bon.penetration) || 0, pips = '';
     var pp = pot && pot.penetration != null ? Math.min(4, Number(pot.penetration) + pd2) : pen;
     for (var k = 1; k <= 4; k++) pips += '<i class="' + (k <= pen - pd2 ? 'on' : k <= pen ? 'd' : k <= pp ? 'p' : '') + '"></i>';
@@ -873,9 +939,8 @@
     if (!state.me || !state.meInfo) return '';
     var s = starterOf(l.position);
     if (!s) return '<p class="vs-line">지금 이 포지션에 출전 중인 선수가 없어요. 사면 바로 주전이 될 수 있어요.</p>';
-    var F = [['defense', '방어'], ['speed', '스피드'], ['attack', '공격'], ['penetration', '관통']];
-    if (l.position === 'L') F.push(['agility', '민첩']);
-    var b = s.currentStats || {};
+    var F = statKeysOf(l.position).map(function (k) { return [k, STAT_NM[k]]; }); // (12/14) 포지션 능력치만
+    var b = statFill(l.position, s.currentStats || {});
     function diff(a) {
       return F.map(function (f) {
         var x = a[f[0]], y = b[f[0]];
@@ -885,7 +950,7 @@
       }).join('');
     }
     return '<p class="vs-line"><small>내 주전 ' + esc(s.name) + ' (Lv ' + s.level + ') 대비 · 지금</small>' + diff(l.currentStats || {}) + '</p>' +
-      '<p class="vs-line"><small>Lv 30(최고 레벨)까지 키우면</small>' + diff(withBonus(l.potentialStats, l.statBonus)) + '</p>';
+      '<p class="vs-line"><small>Lv 30(최고 레벨)까지 키우면</small>' + diff(withBonus(statFill(l.position, l.potentialStats), l.statBonus)) + '</p>';
   }
   function posChip(pos) { return '<span class="chip">' + esc(pos) + ' · ' + esc(POS_NAME[pos] || pos) + '</span>'; }
   function myCurrency() { return state.meInfo && state.meInfo.me ? state.meInfo.me.currency : null; }
@@ -987,8 +1052,7 @@
   var POS_ORDER = { S: 0, L: 1, WS: 2 };
   // 종합 능력: 방어·스피드·공격(리베로는 민첩 포함)의 평균. 카드 정렬과 한눈 비교용이에요.
   function ovrOf(a) {
-    var s = a.currentStats || {}, v = [s.defense, s.speed, s.attack];
-    if (a.position === 'L') v.push(s.agility != null ? s.agility : 100);
+    var s = statFill(a.position, a.currentStats || {}), v = statKeysOf(a.position).filter(function (k) { return k !== 'penetration'; }).map(function (k) { return s[k]; }); // (12/14) 서버 ovrOfStats와 같은 공식
     return Math.round(v.reduce(function (x, y) { return x + (Number(y) || 0); }, 0) / v.length);
   }
   function penPips(n) {
@@ -997,11 +1061,11 @@
   }
   function miniStats(a) {
     var s = a.currentStats || {}, bon = a.statBonus || {};
-    var rows = [['방', s.defense, bon.defense], ['스', s.speed, bon.speed], ['공', s.attack, bon.attack]];
-    if (a.position === 'L') rows.push(['민', s.agility != null ? s.agility : 100, bon.agility]);
+    s = statFill(a.position, s);
+    var rows = statKeysOf(a.position).filter(function (k) { return k !== 'penetration'; }).map(function (k) { return [STAT_NM[k].charAt(0), s[k], bon[k]]; }); // (12/14) 포지션 능력치만(토스는 '토')
     return '<span class="dk-stats">' + rows.map(function (r) {
       return '<span><small>' + r[0] + '</small><b' + (r[2] > 0 ? ' class="bonus" title="특성 보너스 +' + r[2] + '"' : '') + '>' + r[1] + '</b></span>';
-    }).join('') + '<span><small>관</small>' + penPips(s.penetration || 0) + '</span></span>';
+    }).join('') + (a.position === 'WS' ? '<span><small>관</small>' + penPips(s.penetration || 0) + '</span>' : '') + '</span>';
   }
   function lineupMap() { var lu = (state.meInfo && state.meInfo.me && state.meInfo.me.lineup) || {}, m = {}; ['S', 'L', 'WS'].forEach(function (p) { if (lu[p]) m[lu[p]] = p; }); return m; }
 
@@ -1111,7 +1175,7 @@
     }
     return '<button type="button" class="dk-slot p-' + pos + (on ? ' on' : '') + lbCls(a) + '" data-act="team-slot" data-pos="' + pos + '" aria-label="' + POS_NAME[pos] + ' ' + esc(a.name) + ', 눌러서 교체">' +
       '<span class="dk-pos">' + pos + '</span><span class="dk-ovr">' + gradeBadge(a.grade) + ovrOf(a) + '</span>' +
-      '<span class="dk-nm' + lbNameCls(a) + '"' + lbNameAttr(a) + '>' + esc(a.name) + enhTag(a) + '</span><span class="dk-lv">Lv ' + a.level + (a.trait ? ' · ' + stepMark(a.trait.step, true) + esc(a.trait.label) : '') + lbMark(a) + '</span>' +
+      '<span class="dk-nm' + lbNameCls(a) + '"' + lbNameAttr(a) + '>' + esc(a.name) + enhTag(a) + '</span><span class="dk-lv">Lv ' + a.level + (a.trait ? ' · ' + stepMark(a.trait.step, true, a.trait.key) + esc(a.trait.label) : '') + lbMark(a) + '</span>' +
       lbExtraHtml(a.extraTrait, ' dk-x') +
       '<span class="dk-swap">' + (on ? '교체할 선수를 고르세요' : '눌러서 교체') + '</span>' + lbProg(a) + '</button>';
   }
@@ -1299,7 +1363,7 @@ function traitHtml(t, s) {
     if (s) out += '<p class="mk-trait"><span class="chip">성격 · ' + esc(s.label) + '</span> <span class="muted">' + esc(s.desc) + '</span></p>';
     return out;
   }
-  function stepBadge(t) { return t && t.step ? '<span class="step s' + t.step + '" title="' + t.step + '스텝">' + stepMark(t.step) + '</span>' : ''; }
+  function stepBadge(t) { return t && t.step ? '<span class="step s' + t.step + '" title="' + t.step + '스텝">' + stepMark(t.step, false, t.key) + '</span>' : ''; }
 
   function tacticHtml(info) {
     var list = info.tactics || [], cur = (info.me && info.me.tactic) || 'balanced';
@@ -1318,7 +1382,7 @@ function loadTraits() {
     return api('/api/traits').then(function (r) { state.traits = r.traits || []; }).catch(function () { state.traits = state.traits || []; });
   }
   /* ---------- 특성 도감 ---------- */
-  var STAT_KO = { defense: '방어', speed: '스피드', attack: '공격', penetration: '관통', agility: '민첩' };
+  var STAT_KO = { defense: '방어', speed: '스피드', attack: '공격', penetration: '관통', agility: '민첩', toss: '토스' };
   function secs(ms) { var s = ms / 1000; return (s % 1 ? s.toFixed(1) : s) + '초'; }
   function traitRowHtml(t) {
     var meta = [];
@@ -1353,10 +1417,10 @@ function loadTraits() {
     var tmap = {}; state.traits.forEach(function (t) { tmap[t.key] = t; });
     function card(l) {
       var t = tmap[l.traitKey] || { label: l.traitKey, desc: '' }, ps = l.potentialStats || {};
-      var st = [['defense', '방어'], ['speed', '스피드'], ['attack', '공격']];
-      if (l.position === 'L') st.push(['agility', '민첩']);
+      ps = statFill(l.position, ps);
+      var st = statKeysOf(l.position).filter(function (k) { return k !== 'penetration'; }).map(function (k) { return [k, STAT_NM[k]]; }); // (12/14) 포지션 능력치만
       var bars = st.map(function (k) { var v = ps[k[0]] != null ? ps[k[0]] : 100, w = Math.max(4, Math.min(100, v / 2)); return '<div class="cx-st"><span>' + k[1] + '</span><i><b style="width:' + w + '%"></b></i><em>' + v + '</em></div>'; }).join('') +
-        (l.position !== 'L' ? '<div class="cx-st"><span>관통</span><em class="cx-pen">' + (ps.penetration || 0) + '단계</em></div>' : '');
+        (l.position === 'WS' ? '<div class="cx-st"><span>관통</span><em class="cx-pen">' + (ps.penetration || 0) + '단계</em></div>' : '');
       return '<li class="cx-card' + (l.grade === 'S+' ? ' sp' : '') + '"><div class="cx-h">' + gradeBadge(l.grade) + '<b class="cx-n">' + esc(l.name) + '</b><small>' + esc(CX_POS[l.position] || l.position) + (l.wsStyle ? ' · ' + esc(CX_STYLE[l.wsStyle] || l.wsStyle) : '') + '</small></div>' +
         (l.source && l.source !== 'shop' ? '<p class="cx-src">' + esc(l.source) + '</p>' : '') +
         '<div class="cx-stats">' + bars + '</div>' +
@@ -1369,10 +1433,17 @@ function loadTraits() {
       list = list.slice().sort(function (a, b) { return ['S', 'L', 'WS'].indexOf(a.position) - ['S', 'L', 'WS'].indexOf(b.position); });
       return '<section class="tr-grp"><h3>' + title + ' <small>' + list.length + '</small></h3>' + (foot ? '<p class="tr-foot">' + foot + '</p>' : '') + '<ul class="cx-list">' + list.map(card).join('') + '</ul></section>';
     }
+    // (12/14) 기본 선수(상점 S급)와 리그 전용 선수(도깨비 리그·코스믹 리그)를 구역을 나눠 보여줘요.
+    var sPlus = state.codex.sPlus || [];
+    var dokPlus = sPlus.filter(function (l) { return (l.source || '').indexOf('도깨비') >= 0; });
+    var cosPlus = sPlus.filter(function (l) { return (l.source || '').indexOf('코스믹') >= 0; });
     view.innerHTML = '<section class="card tr-page"><div class="arow"><h2 class="grow">선수 도감</h2>' + filt + '</div>' + codexTabs('players') +
-      sect('S+급', state.codex.sPlus || [], '상점에는 나오지 않아요.') +
-      sect('S급 · 도깨비 시장 한정', state.codex.dok || [], '도깨비 리그 기간에만 도깨비 시장에서 ' + num(((state.codex.dok || [])[0] || {}).price || 150000) + ' 재화에 팔아요. 일반 상점에는 나오지 않아요.') +
-      sect('S급', state.codex.s || [], '상점 S급 슬롯에 나오는 선수예요. 특성마다 한 명씩이고, 능력치는 Lv30 최대치예요.') + '</section>';
+      sect('기본 S급', state.codex.s || [], '상점 S급 슬롯에 나오는 선수예요. 특성마다 한 명씩이고, 능력치는 Lv30 최대치예요.') +
+      '<h2 class="cx-league-h dk">👹 도깨비 리그 선수</h2>' +
+      sect('도깨비 리그 S+', dokPlus, '도깨비 리그 10단계 보상이에요. 상점에는 나오지 않아요.') +
+      sect('도깨비 리그 S급 · 도깨비 시장 한정', state.codex.dok || [], '도깨비 리그 기간에만 도깨비 시장에서 ' + num(((state.codex.dok || [])[0] || {}).price || 150000) + ' 재화에 팔아요. 일반 상점에는 나오지 않아요.') +
+      '<h2 class="cx-league-h cs">🌌 코스믹 리그 선수</h2>' +
+      sect('코스믹 리그 S+', cosPlus, '코스믹 리그 10단계 보상이에요. 상점에는 나오지 않아요.') + '</section>';
   }
   function renderTraits() {
     if (state.codexTab === 'players') return renderPlayerCodex();
@@ -1396,12 +1467,18 @@ function loadTraits() {
     var list = state.traits.filter(function (t) {
       return (!pos || (t.pos || []).indexOf(pos) >= 0) && (!q || (t.label + ' ' + t.desc).toLowerCase().indexOf(q) >= 0);
     });
+    // (12/14) 기본 특성은 스텝별로, 도깨비 리그·코스믹 리그 특성은 따로 묶어서 보여줘요.
+    var basic = list.filter(function (t) { return !t.theme; });
     var groups = [1, 2, 3, 4, 5].map(function (st) {
-      var g = list.filter(function (t) { return t.step === st; });
+      var g = basic.filter(function (t) { return t.step === st; });
       if (!g.length) return '';
       var lbT = st <= 3 && g.some(function (t) { return t.kind === 'stat' || t.kind === 'passive'; });
       return '<section class="tr-grp"><h3>' + st + '스텝 <small>' + g.length + '</small></h3>' + (lbT ? '<p class="tr-foot">패시브·스탯 특성은 한계 돌파 뽑기 대상</p>' : '') + '<ul class="tr-list">' + g.map(traitRowHtml).join('') + '</ul></section>';
     }).join('');
+    [['dokkaebi', '도깨비 리그 특성', '도깨비 리그 전용이에요. 상점·한계 돌파 뽑기에는 나오지 않아요.'], ['cosmic', '코스믹 리그 특성', '코스믹 리그 전용이에요. 상점·한계 돌파 뽑기에는 나오지 않아요.']].forEach(function (th) {
+      var g = list.filter(function (t) { return t.theme === th[0]; }).sort(function (a, b) { return a.step - b.step; });
+      if (g.length) groups += '<section class="tr-grp tr-theme ' + th[0] + '"><h3>' + th[1] + ' <small>' + g.length + '</small></h3><p class="tr-foot">' + th[2] + '</p><ul class="tr-list">' + g.map(traitRowHtml).join('') + '</ul></section>';
+    });
     body.innerHTML = groups || '<div class="empty"><span>' + (q ? '검색한 특성이 없어요.' : '표시할 특성이 없어요.') + '</span></div>';
   }
   // S급 캐릭터는 포지션에 맞는 3~4스텝 특성만 가질 수 있어요.
@@ -1415,6 +1492,8 @@ function loadTraits() {
     var pos = f.querySelector('[name="position"]').value, ts = f.querySelector('[name="traitKey"]');
     var cur = ts.value; ts.innerHTML = legendTraitOpts(pos, cur);
     f.querySelector('[name="agility"]').disabled = pos !== 'L';
+    f.querySelector('[name="toss"]').disabled = pos !== 'S'; // (12/14)
+    f.querySelector('[name="defense"]').disabled = pos === 'S'; f.querySelector('[name="attack"]').disabled = pos !== 'WS'; f.querySelector('[name="penetration"]').disabled = pos !== 'WS';
     f.querySelector('[name="wsStyle"]').disabled = pos !== 'WS';
   }
   function legendBody(f) {
@@ -1423,6 +1502,7 @@ function loadTraits() {
     var pos = val('position');
     var ps = { defense: num('defense'), speed: num('speed'), attack: num('attack'), penetration: num('penetration') };
     if (pos === 'L') ps.agility = num('agility');
+    if (pos === 'S') ps.toss = num('toss'); // (12/14) 세터 방어·공격, 리베로 공격·관통은 서버가 고정값으로 채워요
     return { name: val('name'), story: val('story'), position: pos, potentialStats: ps, traitKey: val('traitKey'), wsStyle: pos === 'WS' ? (val('wsStyle') || null) : null, price: val('price') === '' ? null : Number(val('price')) };
   }
   function legendForm(kind, l) {
@@ -1433,8 +1513,8 @@ function loadTraits() {
       '<label class="field"><span>포지션</span><select name="position">' + [['S', 'S 세터'], ['L', 'L 리베로'], ['WS', 'WS 윙스파이커']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === pos ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>가격 (비우면 자동)</span><input type="number" name="price" min="0" step="1" placeholder="자동" value="' + (l && l.price != null ? l.price : '') + '"></label></div>' +
       '<label class="field"><span>스토리 (2~3줄)</span><textarea name="story" maxlength="200">' + esc(l ? l.story || '' : '') + '</textarea></label>' +
-      '<div class="two">' + nf('defense', '잠재 방어', ps.defense != null ? ps.defense : 150, 0, 200) + nf('speed', '잠재 스피드', ps.speed != null ? ps.speed : 150, 0, 200) + nf('attack', '잠재 공격', ps.attack != null ? ps.attack : 150, 0, 200) + '</div>' +
-      '<div class="two">' + nf('penetration', '관통력', ps.penetration != null ? ps.penetration : 2, 0, 4) + nf('agility', '잠재 민첩 (리베로)', ps.agility != null ? ps.agility : 150, 0, 200, pos !== 'L') +
+      '<div class="two">' + nf('defense', '잠재 방어 (세터 없음)', ps.defense != null ? ps.defense : 150, 0, 200, pos === 'S') + nf('speed', '잠재 스피드', ps.speed != null ? ps.speed : 150, 0, 200) + nf('attack', '잠재 공격 (윙스파이커)', ps.attack != null ? ps.attack : 150, 0, 200, pos !== 'WS') + nf('toss', '잠재 토스 (세터)', statFill('S', ps).toss, 0, 200, pos !== 'S') + '</div>' +
+      '<div class="two">' + nf('penetration', '관통력 (윙스파이커)', ps.penetration != null ? ps.penetration : 2, 0, 4, pos !== 'WS') + nf('agility', '잠재 민첩 (리베로)', ps.agility != null ? ps.agility : 150, 0, 200, pos !== 'L') +
       '<label class="field"><span>성격 (윙스파이커)</span>' + styleSelect('wsStyle', l && l.wsStyle ? l.wsStyle : '').replace('<select', '<select' + (pos !== 'WS' ? ' disabled' : '')) + '</label></div>' +
       '<label class="field"><span>특성 (4스텝, 포지션에 맞는 것만)</span><select name="traitKey">' + legendTraitOpts(pos, l ? l.traitKey : '') + '</select></label>' +
       '<div class="arow"><button type="submit" class="btn primary small">' + (l ? '수정 저장' : 'S급 풀에 등록') + '</button>' + (l ? '<button type="button" class="btn small" data-act="lg-edit" data-id="' + esc(l.id) + '">취소</button>' : '') + '</div></form>';
@@ -1453,7 +1533,7 @@ function loadTraits() {
       var ps = l.potentialStats || {}, editing = state.legendEdit === l.id;
       return '<li class="' + (l.active ? '' : 'off') + '"><div class="arow"><strong class="grow">' + gradeBadge(l.grade || 'S') + ' ' + esc(l.name) + ' ' + posChip(l.position) + (l.active ? '' : ' <span class="chip">비활성</span>') + '</strong>' +
         '<span class="money" style="font-size:.95rem">' + (l.price != null ? l.price : '자동') + '</span></div>' +
-        '<div class="muted" style="font-size:.78rem">잠재 방어 ' + ps.defense + ' · 스피드 ' + ps.speed + ' · 공격 ' + ps.attack + ' · 관통 ' + ps.penetration + '단계' + (l.position === 'L' ? ' · 민첩 ' + (ps.agility != null ? ps.agility : 100) : '') + (l.wsStyle ? ' · 성격 ' + esc(l.wsStyle) : '') + '</div>' +
+        '<div class="muted" style="font-size:.78rem">잠재 ' + statKeysOf(l.position).map(function (k) { var v2 = statFill(l.position, ps)[k]; return STAT_NM[k] + ' ' + v2 + (k === 'penetration' ? '단계' : ''); }).join(' · ') + (l.wsStyle ? ' · 성격 ' + esc(l.wsStyle) : '') + '</div>' +
         (l.trait ? traitHtml(l.trait) : '<p class="muted" style="font-size:.78rem;margin:0">특성: ' + esc(l.traitKey || '-') + '</p>') +
         (l.warning ? '<p class="lg-warn">' + esc(l.warning) + '</p>' : '') +
         '<div class="arow"><button type="button" class="btn small' + (editing ? ' primary' : '') + '" data-act="lg-edit" data-id="' + esc(l.id) + '">' + (editing ? '수정 닫기' : '수정') + '</button>' +
@@ -1540,7 +1620,7 @@ function loadTraits() {
       }).join('') + '</ul>' : '<p class="muted" style="font-size:.8rem">거래 내역이 없어요.</p>') : '';
       var ath = det.athletes ? (det.athletes.length ? '<ul class="tx-list">' + det.athletes.map(function (a) {
         var on = det.lineup && det.lineup[a.position] === a.id;
-        return '<li><span class="grow">' + esc(a.name) + ' <span class="chip">' + esc(a.position) + '</span>' + (on ? ' <span class="chip">출전</span>' : '') + '</span><span>Lv ' + a.level + '</span><span class="muted">방' + a.currentStats.defense + ' 스' + a.currentStats.speed + ' 공' + a.currentStats.attack + ' 관' + a.currentStats.penetration + (a.currentStats.agility != null ? ' 민' + a.currentStats.agility : '') + '</span></li>';
+        return '<li><span class="grow">' + esc(a.name) + ' <span class="chip">' + esc(a.position) + '</span>' + (on ? ' <span class="chip">출전</span>' : '') + '</span><span>Lv ' + a.level + '</span><span class="muted">' + statKeysOf(a.position).map(function (k) { return STAT_NM[k].charAt(0) + statFill(a.position, a.currentStats)[k]; }).join(' ') + '</span></li>'; // (12/14) 포지션 능력치만
       }).join('') + '</ul>' : '<p class="muted" style="font-size:.8rem">보유 선수가 없어요.</p>') : '';
       return '<details class="fold"' + (det.open ? ' open' : '') + ' data-econ-fold="' + esc(p.id) + '"><summary>재화 · 거래 내역 · 보유 선수 (재화 ' + p.currency + ')</summary>' +
         '<form class="mk-price-form" data-form="currency" data-id="' + esc(p.id) + '" style="margin-top:8px;flex-wrap:wrap"><select name="unit" aria-label="종류"><option value="currency">재화</option><option value="effort">노력</option></select><input type="number" step="1" placeholder="+지급 / -차감" aria-label="변동량"><input type="text" maxlength="200" placeholder="메모(선택)" aria-label="메모" style="max-width:12rem;height:34px"><button type="submit" class="btn small">적용</button></form>' +
@@ -1649,8 +1729,8 @@ function loadTraits() {
     function athTip(p, info) {
       var s = p.stats || {};
       // [이름, 값, 최대값(막대 길이 기준), 색 클래스]. 체력 최대치는 방어 200일 때 120.
-      var rows = [['체력', Math.round(p.hpMax), 120, 'hp'], ['방어', s.defense, 200, 'def'], ['스피드', s.speed, 200, 'spd'], ['공격', s.attack, 200, 'atk']];
-      if (s.agility != null) rows.push(['민첩', s.agility, 200, 'agi']);
+      var KC = { defense: 'def', speed: 'spd', attack: 'atk', agility: 'agi', toss: 'atk' };
+      var rows = [['체력', Math.round(p.hpMax), 120, 'hp']].concat(statKeysOf(p.pos).filter(function (k) { return k !== 'penetration'; }).map(function (k) { return [STAT_NM[k], statFill(p.pos, s)[k], 200, KC[k]]; })); // (12/14) 포지션 능력치만
       var bars = rows.map(function (x) {
         var pct = x[1] == null ? 0 : Math.max(0, Math.min(100, Math.round(x[1] / x[2] * 100)));
         return '<span class="st-l">' + x[0] + '</span><span class="st-bar"><i class="' + x[3] + '" style="width:' + pct + '%"></i></span><span class="st-v">' + (x[1] == null ? '-' : esc(x[1])) + '</span>';
@@ -1658,16 +1738,16 @@ function loadTraits() {
       // 관통력은 0~4단계라 칸 4개로 보여 줘요.
       var pen = s.penetration || 0, pips = '';
       for (var k = 1; k <= 4; k++) pips += '<i class="' + (k <= pen ? 'on' : '') + '"></i>';
-      bars += '<span class="st-l">관통</span><span class="st-pips">' + pips + '</span><span class="st-v">' + pen + '단계</span>';
+      if (p.pos === 'WS') bars += '<span class="st-l">관통</span><span class="st-pips">' + pips + '</span><span class="st-v">' + pen + '단계</span>';
       var si = p.trait && rp.skillInfo ? rp.skillInfo(p.id) : null, skLine = si ? '<span class="muted">⏱ 쿨타임 ' + Math.round(si.cd / 1000) + '초' + (si.first > 0 ? ' · 첫 사용 ' + Math.round(si.first / 1000) + '초 뒤' : '') + (si.dur > 0 ? ' · 지속 ' + Math.round(si.dur / 1000) + '초' : '') + '</span>' : '';
       return '<span class="ath-tip" role="tooltip"><b>' + (info && info.grade ? gradeBadge(info.grade) + ' ' : '') + esc(info && info.name ? info.name : POS_FULL[p.pos] || p.pos) + enhLv(info && info.enhance) + '</b>' + skLine +
-        '<span class="muted">' + esc(POS_FULL[p.pos] || p.pos) + (info && info.level ? ' · Lv ' + info.level : '') + (p.trait ? ' · ' + stepMark(p.trait.step, true) + esc(p.trait.label) : '') + (p.style ? ' · ' + esc(p.style.label) : '') + '</span>' +
+        '<span class="muted">' + esc(POS_FULL[p.pos] || p.pos) + (info && info.level ? ' · Lv ' + info.level : '') + (p.trait ? ' · ' + stepMark(p.trait.step, true, p.trait.key) + esc(p.trait.label) : '') + (p.style ? ' · ' + esc(p.style.label) : '') + '</span>' +
         '<span class="ath-stats">' + bars + '</span></span>';
     }
     // 액티브(및 쿨타임 있는 패시브) 스킬 칩: 단계 배지(고리가 쿨타임 진행) + 이름 + 남은 시간/READY. 칸은 항상 만들고 값은 재생 시각으로 채워요.
     function skChipHtml(p) {
       var x = p.extraTrait, ex = '';
-      if (x) ex = '<div class="sk-chip pass extra s' + x.step + '" title="' + esc(x.label) + ' · 추가 특성"><i class="sk-ic"><b>' + stepMark(x.step) + '</b></i><span class="sk-n">+ ' + esc(x.label) + '</span></div>';
+      if (x) ex = '<div class="sk-chip pass extra s' + x.step + '" title="' + esc(x.label) + ' · 추가 특성"><i class="sk-ic"><b>' + stepMark(x.step, false, x.key) + '</b></i><span class="sk-n">+ ' + esc(x.label) + '</span></div>';
       return skChipMain(p) + ex;
     }
     function skChipMain(p) {
@@ -1675,11 +1755,11 @@ function loadTraits() {
       var inf = rp.skillInfo(p.id);
       if (!inf) { // 패시브·스탯 특성: 쿨타임 없이 단계 배지 + 이름만 정적으로 표시(id 없음 → paintSkills 대상 아님)
         var T = p.trait, tk = T.kind === 'stat' ? '스탯' : '패시브';
-        return '<div class="sk-chip pass s' + T.step + '" title="' + esc(T.label) + ' · ' + tk + '"><i class="sk-ic"><b>' + stepMark(T.step) + '</b></i><span class="sk-n">' + esc(T.label) + '</span></div>';
+        return '<div class="sk-chip pass s' + T.step + (T.key === 'cosmos' ? ' cs' : '') + '" title="' + esc(T.label) + ' · ' + tk + '"><i class="sk-ic"><b>' + stepMark(T.step, false, T.key) + '</b></i><span class="sk-n">' + esc(T.label) + '</span></div>';
       }
       var cdTxt = Math.round(inf.cd / 1000) + '초';
       return '<div class="sk-chip s' + inf.step + ' cd" id="sk-' + p.id + '" title="' + esc(inf.label) + ' · ' + (inf.kind === 'active' ? '액티브' : '패시브') + ' · 쿨타임 ' + cdTxt + '">' +
-        '<i class="sk-ic"><b>' + stepMark(inf.step) + '</b></i><span class="sk-n">' + esc(inf.label) + '</span><span class="sk-t"></span></div>';
+        '<i class="sk-ic"><b>' + stepMark(inf.step, false, inf.key) + '</b></i><span class="sk-n">' + esc(inf.label) + '</span><span class="sk-t"></span></div>';
     }
     function hudTeam(ti) {
       var rows = rp.teams[ti].players.map(function (p) {
@@ -1738,7 +1818,11 @@ function loadTraits() {
     var last = performance.now();
     function frame(now) {
       if (w.dead) return;
+      requestAnimationFrame(frame); // (12/14) 그리다가 오류가 나도 다음 프레임은 꼭 이어서 화면이 멈추지 않게 먼저 예약해요
       var dt = Math.min(200, now - last); last = now;
+      try { frameBody(now, dt); } catch (err) { if (!w.errLogged) { w.errLogged = true; console.error('watch frame', err); } }
+    }
+    function frameBody(now, dt) {
       // (v17) 4스텝 컷신: 재생 시계 자체를 rp.csLen(ms) 동안 멈춰요. 예전엔 그리는 시각만 붙잡았다가 빨리 따라잡아서
       // 컷신 직후 경기가 건너뛰듯 보였어요. 탐색(seek)으로 넘어간 컷신은 멈추지 않아요(이 프레임에서 시계가 흘러 지나친 것만).
       var t0 = w.t;
@@ -1748,10 +1832,12 @@ function loadTraits() {
       } else if (w.mode === 'live') {
         // 실시간: 서버 시계를 따라가요. 스매시의 히트스탑은 시계를 늦추지 않고 '그리는 시각'만 잠깐 붙잡아요(rp.displayT, 아래 stateAt).
         // 경기를 끝내는 마지막 득점 직전만 슬로우 모션이라, 그 구간에서만 실제 경기보다 조금 늦어져요(경기 결과·점수 반영에는 영향 없음).
-        // 탭을 내려 두는 등으로 15초 넘게 밀리면 실제 시각으로 바로 맞춥니다.
+        // (12/14) 컷신·슬로우로 밀린 시간은 평범한 랠리 구간에서 조금 빠르게(최대 1.6배) 재생해 천천히 따라잡아요.
+        //   예전엔 15초 넘게 밀리면 한 번에 건너뛰어서 경기가 점프하거나 결과로 바로 넘어갔어요. 이제 탭을 오래 내려 둔 경우(60초 넘게)만 바로 맞춰요.
         var realT = Date.now() + w.offset - M.startAt;
-        if (w.liveT == null || realT - w.liveT > 15000 || w.liveT > realT) w.liveT = realT;
-        w.liveT = Math.min(realT, w.liveT + dt * rp.slowAt(w.liveT));
+        if (w.liveT == null || realT - w.liveT > 60000 || w.liveT > realT) { w.liveT = realT; w.sfxT = null; }
+        var lag = realT - w.liveT, sl = rp.slowAt(w.liveT), boost = sl >= 0.999 && lag > 800 ? 1 + Math.min(0.6, lag / 12000) : 1;
+        w.liveT = Math.min(realT, w.liveT + dt * sl * boost);
         w.t = w.liveT;
         w.natural = true;
       } else if (w.playing) {
@@ -1762,13 +1848,12 @@ function loadTraits() {
         var csx = rp.cutsceneCross(t0, w.t);
         if (csx) { w.t = csx.t; if (w.mode === 'live') w.liveT = csx.t; w.csHold = { c: csx, start: now }; }
       }
-      if (window.CourtSfx) CourtSfx.tick(rp, w.sfxT, w.t); // 효과음(지난 프레임 이후 장면)
+      if (window.CourtSfx && w.sfxT != null && w.t > w.sfxT && w.t - w.sfxT < 1500) CourtSfx.tick(rp, w.sfxT, w.t); // 효과음(지난 프레임 이후 장면). (12/14) 크게 건너뛴 구간은 소리를 한꺼번에 내지 않아요(소리가 몰려 화면이 멈추던 문제)
       w.sfxT = w.t;
       var st = rp.stateAt(rp.displayT(w.t)); // 히트스탑: 임팩트 순간 화면 시각만 잠깐 멈춤(w.t는 그대로 흘러 서버 시각과 어긋나지 않아요)
       rend.draw(st, w.csHold ? { c: w.csHold.c, u: now - w.csHold.start } : null); // 4스텝 컷신은 멈춘 동안 실제 시간으로 진행
       paintHud(st);
       if (w.t >= rp.durationMs && !w.resultShown) showResult();
-      requestAnimationFrame(frame);
     }
 
     // 스킬 칩: 재생 시각(st.t)만으로 상태를 정해요(탐색·배속 안전). 값이 바뀔 때만 DOM을 건드려요.

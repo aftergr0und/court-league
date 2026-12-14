@@ -11,6 +11,13 @@ const skills = require('./skills');
 const { planMove, commitMove } = require('./movement');
 
 function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
+// (12/14) 세터 토스 능력치 효과: [토스 0, 200] 사이 값(증폭한 토스 기준, 200을 넘으면 더 커져요). 토스 설정이 없으면 1배·0.
+function tossEff(ctx, setter, key, dflt) {
+  const T = ctx.cfg.toss, v = setter && (setter.eff || setter.stats) && (setter.eff || setter.stats).toss;
+  if (!T || !T[key] || v == null) return dflt;
+  const f = clamp(v / 200, 0, 1.5);
+  return T[key][0] + (T[key][1] - T[key][0]) * f;
+}
 
 // opts.third: 이미 두 번 닿은 공(리베로가 팀원 실수를 슬라이딩으로 살린 공)이라 세터의 터치가 세 번째예요.
 //   이때는 토스하지 않고 바로 상대 코트로 넘겨요(4터치 반칙 방지, v11).
@@ -61,7 +68,7 @@ function resolve(ctx, team, pass, opts = {}) {
   let quality = aurora || (pass.quality === 'perfect' && margin >= cfg.reception.perfectToss.minMargin) ? 'perfect' : 'unstable';
   // 특성: 정밀 토스는 불안정한 공도 일정 확률로 완벽한 토스로 살려요. 침착한 손은 2점 이상 지고 있을 때 더 크게 살려요.
   const trailing = ctx.score[1 - team] - ctx.score[team] >= 2;
-  const pts = (traitOf(ctx, setter, 'perfectTossSave') || 0) + (trailing ? traitOf(ctx, setter, 'trailTossSave') || 0 : 0);
+  const pts = (traitOf(ctx, setter, 'perfectTossSave') || 0) + (trailing ? traitOf(ctx, setter, 'trailTossSave') || 0 : 0) + Math.max(0, tossEff(ctx, setter, 'save', 0)); // (12/14) 토스 능력치
   if (quality === 'unstable' && pts && ctx.rng.chance(Math.min(1, pts))) quality = 'perfect';
 
   // 세터 페인트(투 어택): 토스 대신 네트 바로 너머로 밀어 넣을 수도 있어요.
@@ -108,7 +115,7 @@ function resolve(ctx, team, pass, opts = {}) {
   ctx.tempo[team] = nowTempo;
 
   // 토스: 윙스파이커가 서는 위치로 올립니다. 품질이 낮으면 위치가 흔들려요(속공 토스는 짧아서 덜 흔들려요).
-  const spotNoise = ctx.rng.normal(0, cfg.reception.tossSigma[quality] * (quick ? 0.6 : 1) * (traitOf(ctx, setter, 'tossSigmaMul') || 1) * (trailing ? traitOf(ctx, setter, 'trailSigmaMul') || 1 : 1) * (aurora ? aurora.auroraSigmaMul : 1)); // 특성: 정밀 토스, 오로라 토스
+  const spotNoise = ctx.rng.normal(0, cfg.reception.tossSigma[quality] * (quick ? 0.6 : 1) * (traitOf(ctx, setter, 'tossSigmaMul') || 1) * (trailing ? traitOf(ctx, setter, 'trailSigmaMul') || 1 : 1) * (aurora ? aurora.auroraSigmaMul : 1) * Math.max(0.3, tossEff(ctx, setter, 'sigmaMul', 1))); // (12/14) 토스 능력치: 높을수록 정확해요 // 특성: 정밀 토스, 오로라 토스
   // 자기 코트 안에서, 네트에서 0.6m 이상 떨어진 곳에서만 공격할 수 있습니다.
   const depth = clamp(cfg.depths.attack + spotNoise, 0.6, cfg.court.netX - 0.5);
   const spotX = depthX(cfg, team, depth);
@@ -180,4 +187,4 @@ function tryQuick(ctx, team, fromMs, setMs, quality, tAct) {
   return ctx.rng.chance(Math.min(style ? 0.97 : 0.85, chance));
 }
 
-module.exports = { resolve, tryDump, tryQuick, who };
+module.exports = { tossEff, resolve, tryDump, tryQuick, who };

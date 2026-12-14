@@ -42,6 +42,8 @@ function tryBlock(ctx, defTeam, shot) {
   const bw = skills.win(ctx, blocker, tMs);
   if (bw && bw.wBlockMul) chance *= bw.wBlockMul;
   if (shot.blockMul != null) chance *= shot.blockMul; // 스카이 스파이크 등 이번 공만 블로킹이 어려워져요
+  const sbm = shot.by ? traitOf(ctx, shot.by, 'spikeBlockMul') : null; // v27 공격수 패시브: 스파이크가 막히기 어려워요(코스믹 보스)
+  if (sbm != null) chance *= sbm;
   if (!ctx.rng.chance(chance)) return null;
   // 손에 닿았을 때 결과
   const stuff = lerp(B.stuff[0], B.stuff[1], fs('defense')) + (bw && bw.wStuffAdd || 0);
@@ -63,7 +65,7 @@ function applyBlock(ctx, defTeam, attTeam, shot, blk) {
     return { end: true, scorer: defTeam, reason: 'block', seg, landMs };
   }
   if (blk.result === 'out') {
-    const seg = { t0: blk.tMs, x0: blk.x + dirAtt * 0.15, y0: blk.y, vx: dirAtt * 9, vy: 5 };
+    const seg = { t0: blk.tMs, x0: blk.x + dirAtt * 0.15, y0: blk.y, vx: dirAtt * (B.outVx || 9), vy: B.outVy != null ? B.outVy : 5 }; // (12/14) 블록 아웃 공이 조금 더 빨리 떨어져요
     const landMs = seg.t0 + phys.landingTime(seg, g) * 1000;
     ctx.log(blk.tMs, `공이 ${whoGa(ctx, blk.blocker)} 손에 맞고 밖으로 나갔습니다. (블록 아웃)`, 'fault');
     return { end: true, scorer: attTeam, reason: 'block_out', seg, landMs };

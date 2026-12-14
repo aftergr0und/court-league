@@ -988,6 +988,10 @@ body.sheet-open { overflow: hidden; }
 .step.s5 { padding: 1px; box-sizing: border-box; }
 .sk-chip.s5 .sk-ic b { background: #050506; padding: 0.5px; box-sizing: border-box; }
 
+/* (12/14) 도감: 리그별 구역 제목 */
+.cx-league-h { margin: 18px 0 4px; font-size: 1.05em; }
+.cx-league-h.dk { color: var(--text-accent, #b07cff); }
+.cx-league-h.cs { color: var(--text-accent, #5fd4ff); }
 /* (12/13) 선수 도감 */
 .cx-tabs { margin: 6px 0 10px; }
 .cx-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
@@ -1084,3 +1088,63 @@ body.sheet-open { overflow: hidden; }
 .enh-stars i.on { background: var(--mt-enh); box-shadow: none; }
 .dk-enh.max .enh-stars i.on { background: var(--mt-enh5); box-shadow: none; }
 .enh-max { color: var(--mt-enh5); }
+
+/* (v27) 코스믹 리그: 깊은 우주(남색·보라) + 오로라(청록·보라) + 별빛(흰·금) */
+.cs-league { --dk-gold: #8FA8FF; --dk-gold2: #E6D9FF; --dk-ink: #EEF0FF; --dk-mute: #9AA0C8; --dk-line: #2A2C5A; --dk-wisp: #7FE8FF; --dk-ember: #FF6BD6;
+  background: radial-gradient(90% 70% at 88% -10%, rgba(160,107,255,.30), transparent 60%), radial-gradient(80% 60% at 0% 110%, rgba(77,255,210,.14), transparent 60%), linear-gradient(170deg, #0D0B2A, #05040F 75%);
+  border-color: #2A2C5A; box-shadow: 0 14px 40px rgba(10,0,40,.5), inset 0 1px 0 rgba(255,255,255,.06); }
+.cs-league::before { display: none; }
+.cs-stars { position: absolute; inset: 0; pointer-events: none; opacity: .9;
+  background-image: radial-gradient(1px 1px at 12% 18%, #fff, transparent), radial-gradient(1.5px 1.5px at 28% 62%, #CFE3FF, transparent), radial-gradient(1px 1px at 44% 30%, #fff, transparent), radial-gradient(2px 2px at 63% 12%, #FFE7C2, transparent),
+    radial-gradient(1px 1px at 78% 48%, #fff, transparent), radial-gradient(1.5px 1.5px at 90% 80%, #B8F3FF, transparent), radial-gradient(1px 1px at 8% 86%, #fff, transparent), radial-gradient(1px 1px at 52% 88%, #E6D9FF, transparent),
+    radial-gradient(1px 1px at 36% 8%, #fff, transparent), radial-gradient(1.5px 1.5px at 70% 70%, #fff, transparent), radial-gradient(1px 1px at 96% 22%, #fff, transparent), radial-gradient(1px 1px at 20% 44%, #FFD36B, transparent);
+  animation: cstwinkle 5s ease-in-out infinite alternate; }
+@keyframes cstwinkle { from { opacity: .55; } to { opacity: 1; } }
+.cs-aurora { position: absolute; left: -30%; right: -30%; top: -40px; height: 170px; pointer-events: none; filter: blur(18px); opacity: .55;
+  background: linear-gradient(100deg, transparent 10%, rgba(77,255,210,.35) 30%, rgba(91,140,255,.3) 48%, rgba(160,107,255,.35) 66%, transparent 85%); animation: csaurora 16s ease-in-out infinite alternate; }
+@keyframes csaurora { from { transform: translateX(-6%) skewY(-3deg); } to { transform: translateX(6%) skewY(2deg); } }
+.cs-league .dk-badge { color: #08071C; background: linear-gradient(90deg, #7FE8FF, #B98CFF, #FF6BD6); }
+.cs-league .dk-title { background: linear-gradient(180deg, #FFFFFF 0%, #CFE3FF 40%, #A06BFF 75%, #5B3DD9 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 2px 0 #05040F) drop-shadow(0 0 16px rgba(127,232,255,.45)); letter-spacing: .08em; }
+.cs-league .dk-ladder li { background: #12112E; border-color: #2A2C5A; }
+.cs-league .dk-ladder li.ok { background: linear-gradient(180deg, #2B2266, #15123A); border-color: #8FA8FF; color: #E6D9FF; }
+.cs-league .dk-ladder li.now { border-color: #7FE8FF; color: #E6FAFF; box-shadow: 0 0 10px rgba(127,232,255,.55), inset 0 0 8px rgba(127,232,255,.25); animation: cspulse 1.8s ease-in-out infinite; }
+@keyframes cspulse { 50% { box-shadow: 0 0 18px rgba(127,232,255,.85), inset 0 0 10px rgba(160,107,255,.4); } }
+.cs-league .dk-ladder li.mid { flex: 1.2; color: #DCE8FF; border-color: #5A6AA8; background: #141A3A; }
+.cs-league .dk-ladder li.boss { flex: 1.4; color: #FFD36B; border-color: #6B4DB8; background: radial-gradient(circle at 50% 40%, #3A2280, #120A30); }
+.cs-league .dk-ladder li.boss.ok, .cs-league .dk-ladder li.mid.ok { color: #FFFFFF; border-color: #FFD36B; }
+.cs-reward { background: linear-gradient(150deg, rgba(160,107,255,.16), rgba(0,0,0,0) 50%), #0B0A22; border-color: rgba(143,168,255,.6); box-shadow: 0 0 0 1px rgba(0,0,0,.6) inset, 0 0 26px rgba(127,232,255,.14); }
+.cs-reward::after { background: linear-gradient(90deg, transparent, rgba(207,227,255,.14), transparent); }
+.cs-art { background: radial-gradient(circle at 50% 45%, rgba(160,107,255,.35), rgba(0,0,0,0) 62%), #06051A; border-color: #2A2C5A; }
+.cs-art svg { filter: drop-shadow(0 0 10px rgba(127,232,255,.45)); animation: csspin 18s linear infinite; }
+@keyframes csspin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.cs-reward .dkr-sp { color: #FFE7C2; background: #06051A; border-color: #B98CFF; box-shadow: 0 0 10px rgba(185,140,255,.7); }
+.cs-reward .dkr-bar { background: #1A1940; } .cs-reward .dkr-bar i { background: linear-gradient(90deg, #4D3DD9, #7FE8FF, #FFFFFF); }
+.cs-reward .dkr-name { color: #F4F1FF; text-shadow: 0 0 14px rgba(160,107,255,.6); }
+.cs-levels { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: .8rem; color: #C4C8EA; }
+.cs-levels li { padding-left: 10px; border-left: 2px solid #4D3DD9; } .cs-levels li:nth-child(2) { border-color: #A06BFF; } .cs-levels li:nth-child(3) { border-color: #FFD36B; }
+.cs-levels b { color: #FFFFFF; }
+.cs-gim-box { margin: 4px 0 8px; } .cs-gim-box > summary { cursor: pointer; list-style: none; font-weight: 800; font-size: .85rem; color: #B8F3FF; padding: 6px 0; }
+.cs-gim-box > summary::-webkit-details-marker { display: none; } .cs-gim-box > summary::before { content: "▸ "; } .cs-gim-box[open] > summary::before { content: "▾ "; }
+.cs-gim { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; font-size: .78rem; color: #C4C8EA; }
+@media (max-width: 560px) { .cs-gim { grid-template-columns: 1fr; } }
+.cs-gim li { display: flex; gap: 6px; align-items: baseline; padding: 6px 8px; border-radius: 10px; background: rgba(20,18,56,.7); border: 1px solid #23255A; } .cs-gim b { color: #fff; white-space: nowrap; }
+.cs-gim i { flex: none; width: 9px; height: 9px; border-radius: 50%; transform: translateY(1px); }
+.cs-gim i.sw { background: #FFB347; box-shadow: 0 0 8px #FFB347; } .cs-gim i.gb { background: #7CFF9E; box-shadow: 0 0 8px #7CFF9E; } .cs-gim i.bh { background: #05040F; box-shadow: 0 0 0 2px #B98CFF, 0 0 8px #B98CFF; } .cs-gim i.ms { background: #FF8A5C; box-shadow: 0 0 8px #FF8A5C; }
+.cs-league .stg-card.dk-card { background: #0E0D28; border-color: #2A2C5A; }
+.cs-league .stg-card.dk-card.cleared { background: #0A0920; border-color: #3B3A7A; }
+.cs-league .stg-card.dk-card.locked { background: #08071A; }
+.cs-league .stg-card.dk-card.cur { border-color: #7FE8FF; box-shadow: 0 0 0 1px #7FE8FF inset, 0 0 16px rgba(127,232,255,.2); }
+.cs-league .stg-card.dk-card.mid { border: 1.5px solid #8FA8FF; background: radial-gradient(80% 120% at 90% 0%, rgba(207,227,255,.14), transparent 60%), #0E0D28; }
+.cs-league .stg-card.dk-card.boss { border: 2px solid #B98CFF; background: radial-gradient(80% 120% at 90% 0%, rgba(160,107,255,.3), transparent 60%), radial-gradient(60% 80% at 0% 100%, rgba(77,255,210,.12), transparent 60%), #0B0A24; }
+.cs-league .stg-tr { background: #18173E; color: #D6D8F4; } .cs-league .stg-tr b { color: #B8F3FF; }
+.cs-league .stg-tag { background: #A06BFF; color: #fff; } .cs-league .stg-tag.gate { background: #1E1D4A; color: #DCE8FF; }
+.cs-league .stg-st.new { color: #7FE8FF; } .cs-league .stg-st.ok { color: #E6D9FF; }
+.cs-league .btn { background: #17163A; color: #EEF0FF; border-color: #2E2D66; }
+.cs-league .btn.primary { background: linear-gradient(180deg, #8FD8FF, #7A5CFF); color: #070617; border-color: #8FA8FF; font-weight: 800; }
+.cs-league .dk-diff { border-color: #34337A; }
+.cs-res { background: linear-gradient(150deg, #17154A, #07061A) !important; color: #EEF0FF; border: 1px solid #8FA8FF; }
+.cs-res strong { color: #B8F3FF; } .cs-res .muted { color: #9AA0C8; }
+.dk-face.cs-face, .dk-face.cs-face.in { background: #07061A; box-shadow: 0 0 0 1px #8FA8FF; border-radius: 50%; }
+.sk-chip.s5.cs { --c: #8FA8FF; } .sk-chip.s5.cs .sk-ic { background: #07061A; box-shadow: 0 0 0 1px #8FA8FF, 0 0 8px rgba(127,232,255,.6); }
+@media (prefers-reduced-motion: reduce) { .cs-stars, .cs-aurora, .cs-art svg, .cs-league .dk-ladder li.now { animation: none; } }

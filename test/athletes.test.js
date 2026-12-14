@@ -16,12 +16,12 @@ function makeS(level) {
 test('레벨 1 현재 능력치는 잠재능력치의 50%다', () => {
   const a = makeS(1);
   const cur = athletes.currentStats(a);
-  assert.deepEqual(cur, { defense: 75, speed: 90, attack: 60, penetration: 2 });
+  assert.deepEqual(cur, { defense: 75, speed: 90, attack: 60, penetration: 2, toss: 68 }); // (12/14) 세터 토스: 토스가 없던 세터는 예전 방어·공격 평균(135)이 잠재 토스
 });
 
 test('레벨 50 현재 능력치는 잠재능력치와 정확히 일치한다', () => {
   const a = makeS(50);
-  assert.deepEqual(athletes.currentStats(a), POT);
+  assert.deepEqual(athletes.currentStats(a), Object.assign({}, POT, { toss: 135 }));
 });
 
 test('레벨이 올라갈수록 현재 능력치도 올라가고, 관통력은 레벨과 무관하다', () => {
@@ -50,7 +50,7 @@ test('선수 생성: 잘못된 포지션·빈 이름·숫자가 아닌 능력치
 test('잠재능력치가 범위를 벗어나면 0~200으로 정리된다(거부하지 않음)', () => {
   const r = athletes.makeAthlete({ id: 'x', ownerId: 'u', name: '가', position: 'S', potentialStats: { defense: 500, speed: -3, attack: 1, penetration: 9 }, level: 50, createdAt: 0 });
   assert.ok(!r.error);
-  assert.deepEqual(athletes.currentStats(r.athlete), { defense: 200, speed: 0, attack: 1, penetration: 4 });
+  assert.deepEqual(athletes.currentStats(r.athlete), { defense: 200, speed: 0, attack: 1, penetration: 4, toss: 200 });
 });
 
 test('잠재능력치 0, 200 모두 선수 생성에 쓸 수 있다', () => {
@@ -101,7 +101,7 @@ test('선수단 구성: 세 포지션이 모두 본인 소유·올바른 포지�
 test('rosterFromLineup: 빈 포지션은 기본 로스터로 대신한다', () => {
   const s = athletes.makeAthlete({ id: 's1', ownerId: 'u1', name: '세터', position: 'S', potentialStats: POT, level: 50, createdAt: 0 }).athlete;
   const roster = athletes.rosterFromLineup({ S: s, L: null, WS: undefined });
-  assert.deepEqual(roster.S, POT);
+  assert.deepEqual(roster.S, Object.assign({}, POT, { toss: 135 }));
   assert.ok(roster.L && roster.WS, '빈 자리도 기본 로스터로 채워짐');
 });
 
@@ -175,7 +175,7 @@ test('rosterFromLineup·종합 능력치: 엔진·OVR에는 실효 능력치가 
   const ws = mkA({ id: 'w', position: 'WS', traitKey: null });
   const roster = athletes.rosterFromLineup({ S: s, L: l, WS: ws });
   assert.equal(roster.S.speed, 100 + (B.s2_tempo.statBonus.speed || 0));
-  assert.equal(roster.S.attack, 100 + (B.s2_tempo.statBonus.attack || 0));
+  assert.equal(roster.S.toss, 100 + (B.s2_tempo.statBonus.toss || 0)); // (12/14) 세터는 토스
   assert.deepEqual(roster.L, athletes.currentStats(l));
   assert.deepEqual(athletes.traitsFromLineup({ S: s, L: l, WS: ws }), { S: 's2_tempo', L: 'iron', WS: null });
   assert.equal(athletes.teamOvr(roster).S, athletes.ovrOfStats(roster.S, 'S'));

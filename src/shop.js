@@ -54,8 +54,9 @@ function rollGrade(rng) {
 function rollStats(rng, position, grade) {
   const g = volley.balance.grades[grade];
   const r = (range) => rollInt(rng, range[0], range[1]);
-  if (position === 'S') return { defense: r(g.sub), speed: r(g.main), attack: r(g.sub), penetration: 0 };
-  if (position === 'L') return { defense: r(g.main), speed: r(g.sub), attack: r(volley.balance.lowAttack), penetration: 0, agility: r(g.main) };
+  // (12/14) 세터: 스피드(주)·토스(보조). 방어·공격·관통은 없앤 능력치라 고정값으로 저장해요.
+  if (position === 'S') return Object.assign({}, volley.balance.fixedStats.S, { speed: r(g.main), toss: r(g.sub) });
+  if (position === 'L') return Object.assign({ defense: r(g.main), speed: r(g.sub), agility: r(g.main) }, volley.balance.fixedStats.L); // (12/14) 리베로 공격·관통은 고정값
   return { defense: r(g.sub), speed: r(g.sub), attack: r(g.main), penetration: rollPen(rng, g) };
 }
 
@@ -236,6 +237,10 @@ const LEGEND_NAME_MAX = athletes.NAME_MAX;
 
 function cleanLegendStats(raw, position) {
   if (!raw || typeof raw !== 'object') return { error: '잠재 능력치가 필요해요.' };
+  // (12/14) 없앤 능력치(세터 방어·공격·관통, 리베로 공격·관통)는 고정값으로 채워요.
+  const fx = volley.balance.fixedStats[position];
+  const lt = volley.legacyToss(raw); // 토스를 비우면 예전처럼 방어·공격 평균을 토스로(둘 다 없으면 기본값)
+  if (fx) raw = Object.assign({}, raw, fx);
   const { min, max, penetrationMax } = volley.balance.stats;
   const LABEL = { defense: '방어력', speed: '스피드', attack: '공격력' };
   const out = {};
@@ -251,6 +256,11 @@ function cleanLegendStats(raw, position) {
     const ag = raw.agility == null || raw.agility === '' ? volley.balance.stats.agilityDefault : Number(raw.agility);
     if (!Number.isInteger(ag) || ag < min || ag > max) return { error: `잠재 민첩성은 ${min}~${max} 사이의 정수여야 해요.` };
     out.agility = ag;
+  }
+  if (volley.hasToss(position)) {
+    const t = raw.toss == null || raw.toss === '' ? lt : Number(raw.toss);
+    if (!Number.isInteger(t) || t < min || t > max) return { error: `잠재 토스는 ${min}~${max} 사이의 정수여야 해요.` };
+    out.toss = t;
   }
   return { stats: out };
 }

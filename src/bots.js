@@ -102,7 +102,7 @@ const DEFS = [
     rating: 975, grade: 'A', level: 23, tactic: 'defense',
     members: { S: ['사암 세터', 's2_tempo'], L: ['모래시계 리베로', 'digger'], WS: ['절벽 윙', 's2_allround'] } },
   { id: 'crimson', name: '붉은 사냥꾼단', theme: 'hunt', themeName: '사냥꾼', tagline: '체력이 약한 상대를 낙인찍고, 쿨타임도 없이 사냥해요.',
-    rating: 1000, grade: 'A', level: 25, tactic: 'attack',
+    rating: 1000, grade: 'A', level: 22, tactic: 'attack', // (12/14 메타 패치: 헌터 토스·헌터 EX 상향으로 25 → 22)
     members: { S: ['몰이 대장', 'hunt_set'], L: ['사냥터지기', 'poacher'], WS: ['붉은 헌터', 'hunt_exec'] } },
   { id: 'ace', name: '에이스 서브 클럽', theme: 'serve', themeName: '서브', tagline: '서브 하나로 랠리를 끝내요. 점프 서브가 무기예요.',
     rating: 1015, grade: 'A', level: 28, tactic: 'attack',
@@ -128,7 +128,7 @@ const DEFS = [
     rating: 1130, grade: 'S', level: 24, tactic: 'attack',
     members: { S: ['별빛 세터', 'precision'], L: ['유성 리베로', 's2_acrobat'], WS: ['유성우 스파이커', 'comet_spike'] } },
   { id: 'phantom', name: '팬텀 서클', theme: 'phantom', themeName: '팬텀', tagline: 'S급 선수들이 변칙 전술로 흔들어요.',
-    rating: 1150, grade: 'S', level: 25, tactic: 'trick',
+    rating: 1150, grade: 'S', level: 26, tactic: 'trick', // (12/14 능력치·블로킹 개편: 25 → 26)
     members: { S: ['환영 세터', 'playmaker'], L: ['그림자 리베로', 'digger'], WS: ['유령 스파이커', 'blaster'] } },
   { id: 'citadel', name: '철옹성 기사단', theme: 'fortress', themeName: '요새', tagline: '뚫을 수 없는 절대 방어. 요새는 무너지지 않아요.',
     rating: 1170, grade: 'S', level: 21, tactic: 'defense',

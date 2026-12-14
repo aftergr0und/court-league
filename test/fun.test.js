@@ -184,11 +184,13 @@ test('블로킹: 세터만 블로킹하고, 킬 블록은 블로킹 팀 득점·
       const team = Number(e.p[0]);
       const next = ev.slice(i + 1).find((x) => x.type === 'point' || (x.type === 'touch' && x.action !== 'block'));
       if (e.result === 'stuff') { assert.equal(next.type, 'point'); assert.equal(next.team, team); assert.equal(next.reason, 'block'); }
-      if (e.result === 'out') { assert.equal(next.type, 'point'); assert.equal(next.team, 1 - team); assert.equal(next.reason, 'block_out'); }
+      // (12/14) 블록 아웃: 블로킹 팀 리베로가 쫓아가 살리거나(blockOut 터치), 못 살리면 공격 팀 득점
+      if (e.result === 'out' && next.type === 'touch') { assert.equal(next.p, team + 'L'); assert.ok(next.blockOut); seen.outSave = (seen.outSave || 0) + 1; }
+      else if (e.result === 'out') { assert.equal(next.type, 'point'); assert.equal(next.team, 1 - team); assert.equal(next.reason, 'block_out'); }
       if (e.result === 'soft') assert.ok(next.type === 'point' || (next.type === 'touch' && next.p[0] === String(team)), '유효 블록 뒤 공은 블로킹 팀이 받는다');
     }
   }
-  assert.ok(seen.stuff > 0 && seen.soft > 0 && seen.out > 0, JSON.stringify(seen));
+  assert.ok(seen.stuff > 0 && seen.soft > 0 && seen.out > 0 && seen.outSave > 0, JSON.stringify(seen));
 });
 
 test('작전 타임: 상대 3연속 득점 + 지고 있을 때 세트당 한 번, 체력을 회복하고 상대 연속 득점을 끊는다', () => {
@@ -355,18 +357,20 @@ test('선수 특성: 관리자가 시장 등록·수정 때 포지션에 맞는 
 });
 
 // ── 팀 종합 능력치(OVR) ──
-test('팀 종합 능력치: 선수는 방어·스피드·공격(리베로는 민첩까지) 평균, 팀은 세 명 평균이다', () => {
-  assert.equal(athletesLib.ovrOfStats({ defense: 90, speed: 120, attack: 60 }, 'S'), 90);
-  assert.equal(athletesLib.ovrOfStats({ defense: 100, speed: 100, attack: 60, agility: 140 }, 'L'), 100);
+test('팀 종합 능력치: 윙스파이커는 방어·스피드·공격, 세터는 스피드·토스, 리베로는 방어·스피드·민첩 평균, 팀은 세 명 평균이다', () => {
+  // (12/14 능력치 개편) 토스가 없는 세터는 예전 방어·공격 평균(75)을 토스로 봐요
+  assert.equal(athletesLib.ovrOfStats({ defense: 90, speed: 120, attack: 60 }, 'S'), 98);
+  assert.equal(athletesLib.ovrOfStats({ speed: 120, toss: 140 }, 'S'), 130);
+  assert.equal(athletesLib.ovrOfStats({ defense: 100, speed: 100, attack: 60, agility: 140 }, 'L'), 113);
   const o = athletesLib.teamOvr({ S: { defense: 90, speed: 120, attack: 60 }, L: { defense: 100, speed: 100, attack: 60, agility: 140 }, WS: { defense: 50, speed: 50, attack: 50 } });
-  assert.deepEqual(o, { S: 90, L: 100, WS: 50, team: 80 });
+  assert.deepEqual(o, { S: 98, L: 113, WS: 50, team: 87 });
 });
 
 test('특성 v13·v15: 모든 특성에 포지션·스텝·종류가 있고, 3스텝 24종·4스텝 11종(v22: 3스텝 5종 승격), 새 특성이 경기에 영향을 준다', () => {
   const T = Object.fromEntries(Object.entries(volley.balance.traits).filter(([, t]) => !t.exclusive)); // v25: 도깨비 리그 전용(exclusive)은 따로 검사(dokkaebi.test.js)
-  assert.equal(Object.keys(T).length, 55); // v20: 3스텝 새 12종 추가, v26: 3스텝 6종·4스텝 4종 추가
+  assert.equal(Object.keys(T).length, 58); // v27: 4스텝 3종(comet_ex·gravity_set·event_horizon) 추가, v20: 3스텝 새 12종 추가, v26: 3스텝 6종·4스텝 4종 추가
   assert.equal(Object.values(T).filter((t) => t.step === 3).length, 30);
-  assert.equal(Object.values(T).filter((t) => t.step === 4).length, 15)
+  assert.equal(Object.values(T).filter((t) => t.step === 4).length, 18)
   for (const pos of ['S', 'L', 'WS']) assert.ok(Object.values(T).filter((t) => t.step === 4 && t.pos.includes(pos)).length >= 3, `${pos} 4스텝 3종 이상`);
   // v22: 계열(family) — 모든 특성이 계열 id를 갖고, 이름은 8자 이하
   for (const k of Object.keys(T)) { assert.ok(/^[a-z_]+$/.test(T[k].family || ''), `${k} family`); assert.ok([...T[k].label].length <= 8, `${k} 이름 길이`); }

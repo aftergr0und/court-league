@@ -19,7 +19,7 @@ const run = (seed, t0, t1 = {}) => volley.simulateMatch({ seed, rosters: [R, R],
 const skillEv = (r, key, phase) => r.events.filter((e) => e.type === 'skill' && e.key === key && e.phase === phase);
 
 test('v20: 버전 20, 3스텝 24종(v22: 5종 4스텝 승격), 새 12종은 addedIn 20·포지션당 액티브 2·패시브 2', () => {
-  assert.equal(volley.balance.version, 26);
+  assert.equal(volley.balance.version, 27);
   assert.equal(Object.values(T).filter((t) => t.step === 3 && !t.exclusive && !(t.addedIn > 20)).length, 24); // v26 새 특성은 skills-v26.test.js
   assert.equal(Object.values(T).filter((t) => !t.exclusive && !(t.addedIn > 20)).length, 45);
   for (const [key, pos] of NEW_ACTIVE.concat(NEW_PASSIVE)) {
@@ -47,7 +47,7 @@ test('v20: 전환·새 액티브는 kind active, 쿨타임·첫 사용 시각이
     const t = T[key];
     assert.equal(t.kind, 'active', key);
     assert.equal(t.step, stepOf(key), key);
-    assert.ok(t.cdMs >= 20000 && t.cdMs <= 50000, `${key} cd ${t.cdMs}`);
+    assert.ok(t.cdMs >= 15000 && t.cdMs <= 50000, `${key} cd ${t.cdMs}`); // 12/14 메타 패치: 캐논 EX 16초
     assert.ok(t.firstMs >= 5000 && t.firstMs <= 15000, `${key} first ${t.firstMs}`);
     if (t.durationMs != null) assert.ok(t.durationMs >= 6000 && t.durationMs < t.cdMs, key);
     const r = run(SEEDS[0], { [pos]: key });

@@ -532,15 +532,16 @@ function createApp(opts = {}) {
     return {
       s: shopLib.legendPool(db.legends).map((l) => pick(l, { source: 'shop' })),
       dok: shopLib.dokLegendPool(db.legends).map((l) => pick(l, { source: 'dok_market', price: cfg.DOK_MARKET.price })),
-      sPlus: [pick(stagesLib.DOKKAEBI_REWARD, { grade: 'S+', source: '도깨비 리그 10단계 보상' })],
+      sPlus: [pick(stagesLib.DOKKAEBI_REWARD, { grade: 'S+', source: '도깨비 리그 10단계 보상' }), pick(stagesLib.COSMOS_REWARD, { grade: 'S+', source: '코스믹 리그 10단계 보상' })],
     };
   });
 
   // 특성 카탈로그(화면이 목록을 따로 들고 있지 않도록). 로그인 없이 볼 수 있어요.
   route('GET', '/api/traits', () => ({
     // (12/13 Song) 도깨비 리그 보스 전용 특성(exclusive 'dokkaebi_boss')은 도감에 안 보여요(한계 돌파 뽑기에도 안 나와요: athletes.limitBreakCandidates)
-    traits: Object.entries(volley.balance.traits).filter(([, t]) => t.exclusive !== 'dokkaebi_boss').map(([key, t]) => {
+    traits: Object.entries(volley.balance.traits).filter(([, t]) => t.exclusive !== 'dokkaebi_boss' && t.exclusive !== 'cosmic_boss').map(([key, t]) => {
       const o = { key, label: t.label, desc: t.desc, step: t.step, kind: t.kind, pos: t.pos.slice() };
+      if (t.theme === 'dokkaebi' || t.theme === 'cosmic') o.theme = t.theme; // (12/14) 도감에서 도깨비·코스믹 리그 구역을 나눠 보여줘요
       for (const f of ['cdMs', 'firstMs', 'durationMs']) if (t[f] != null) o[f] = t[f];
       if (t.statBonus != null) o.statBonus = JSON.parse(JSON.stringify(t.statBonus));
       return o;

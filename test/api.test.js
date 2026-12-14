@@ -438,7 +438,7 @@ test('능력치: 관리자만 바꿀 수 있고 범위를 검사하며, 프로�
     assert.equal(other.roster.L.defense, lvRoster(V.defaultRoster(), B).L.defense, '바꾸지 않았으면 기본 능력치(레벨 반영)');
     assert.deepEqual(saved.rosters[0], lvRoster(V.defaultRoster(), A), '시작한 경기는 시작할 때의 능력치로 고정');
     const ov = (await t.call('GET', '/api/admin/overview', { admin })).json;
-    assert.equal(ov.players.find((p) => p.id === A.id).roster.S.attack, lvRoster(strong, A).S.attack);
+    assert.equal(ov.players.find((p) => p.id === A.id).roster.WS.attack, lvRoster(strong, A).WS.attack); // (12/14) 세터 공격력은 없앤 능력치(고정값)
   } finally { await t.close(); }
 });
 

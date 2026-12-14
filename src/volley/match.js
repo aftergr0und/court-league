@@ -8,6 +8,7 @@ const { normalizeRoster } = require('./players');
 const { createCtx, deepMerge, depthX, teamGa } = require('./ctx');
 const stamina = require('./stamina');
 const { runRally, resetMomentum } = require('./rally');
+const cosmic = require('./cosmic');
 
 // 세트가 끝났는지. 끝났으면 승리 팀(0/1), 아니면 null
 function setWinner(score, rules) {
@@ -53,6 +54,7 @@ function simulateMatch({ seed, rosters, cfg: override, tactics, traits, styles }
     return res.roster;
   });
   const ctx = createCtx({ seed, rosters: clean, cfg, tactics, traits, styles });
+  cosmic.init(ctx); // v27 코스믹 코트·우주 기믹 상태
 
   ctx.emit({
     type: 'match_start', t: 0,
@@ -90,6 +92,12 @@ function simulateMatch({ seed, rosters, cfg: override, tactics, traits, styles }
       if (setWin == null && points >= cfg.rules.maxPointsPerSet) {
         setWin = ctx.score[0] === ctx.score[1] ? (ctx.rng.chance(0.5) ? 0 : 1) : (ctx.score[0] > ctx.score[1] ? 0 : 1);
       }
+    }
+    // v27 코스믹 코트 3단계로 경기를 끝내면 빅뱅: 마지막 득점 뒤 연출 시간만큼 경기 끝을 늦춰요.
+    if (ctx.setsWon[setWin] + 1 >= cfg.rules.setsToWin) {
+      const lastPt = ctx.events.slice().reverse().find((e) => e.type === 'point');
+      const bb = cosmic.finisher(ctx, setWin, lastPt ? lastPt.t : ctx.t);
+      if (bb) ctx.t = Math.max(ctx.t, (lastPt ? lastPt.t : ctx.t) + bb);
     }
     ctx.setsWon[setWin] += 1;
     sets.push({ score: ctx.score.slice(), winner: setWin });

@@ -128,11 +128,11 @@ test('생성 규칙: 능력치는 등급 범위 안, 레벨은 START_LEVEL, 특�
     const g = G[s.grade];
     const p = s.potentialStats;
     assert.equal(s.level, progression.START_LEVEL);
-    if (s.position === 'S') { assert.ok(p.speed >= g.main[0] && p.speed <= g.main[1]); assert.ok(p.defense >= g.sub[0] && p.defense <= g.sub[1]); assert.ok(p.attack >= g.sub[0] && p.attack <= g.sub[1]); }
+    if (s.position === 'S') { assert.ok(p.speed >= g.main[0] && p.speed <= g.main[1]); assert.ok(p.toss >= g.sub[0] && p.toss <= g.sub[1]); assert.equal(p.defense, volley.balance.fixedStats.S.defense); assert.equal(p.attack, volley.balance.fixedStats.S.attack); } // (12/14) 세터: 스피드·토스
     if (s.position === 'L') {
       assert.ok(p.defense >= g.main[0] && p.defense <= g.main[1]); assert.ok(p.agility >= g.main[0] && p.agility <= g.main[1]);
       assert.ok(p.speed >= g.sub[0] && p.speed <= g.sub[1]);
-      assert.ok(p.attack >= volley.balance.lowAttack[0] && p.attack <= volley.balance.lowAttack[1]);
+      assert.equal(p.attack, volley.balance.fixedStats.L.attack); // (12/14) 리베로 공격력은 고정값
     }
     if (s.position === 'WS') { assert.ok(p.attack >= g.main[0] && p.attack <= g.main[1]); assert.ok((p.penetration >= g.pen[0] && p.penetration <= g.pen[1]) || (g.penRare || []).some(([v]) => v === p.penetration)); assert.ok(['power', 'allround', 'tempo'].includes(s.wsStyle)); }
     else assert.equal(s.wsStyle, null);
@@ -458,8 +458,9 @@ test('새 계정: 기본 선수는 C급이고 1스텝 능력치 특성을 가지
       const stored = t.app.store.data.athletes.find((x) => x.id === a.id);
       assert.equal(stored.traitKey, a.trait.key, '명시값으로 저장');
       // 실효 능력치 = 레벨 능력치 + 보너스(최대 200)
-      for (const [k, v] of Object.entries(T[a.trait.key].statBonus)) {
-        if (k === 'agility' && a.position !== 'L') continue;
+      for (const [k0, v] of Object.entries(T[a.trait.key].statBonus)) {
+        if (k0 === 'agility' && a.position !== 'L') continue;
+        const k = a.position === 'S' && (k0 === 'attack' || k0 === 'defense') ? 'toss' : k0; // (12/14) 세터의 공격·방어 보너스는 토스로
         assert.equal(a.currentStats[k], Math.min(200, a.baseStats[k] + v));
         assert.equal(a.statBonus[k], v);
       }
@@ -478,7 +479,7 @@ test('GET /api/traits: 전체 카탈로그(key·label·desc·step·kind·pos)를
   try {
     const r = await t.call('GET', '/api/traits');
     assert.equal(r.status, 200);
-    assert.equal(r.json.traits.length, Object.keys(T).filter((k) => T[k].exclusive !== 'dokkaebi_boss').length); // 보스 전용 특성은 도감에서 빠져요
+    assert.equal(r.json.traits.length, Object.keys(T).filter((k) => !['dokkaebi_boss', 'cosmic_boss'].includes(T[k].exclusive)).length); // 보스 전용 특성은 도감에서 빠져요
     const s1 = r.json.traits.find((x) => x.key === 's1_power');
     assert.deepEqual(s1, Object.assign({ key: 's1_power', label: T.s1_power.label, desc: T.s1_power.desc, step: 1, kind: 'stat', pos: T.s1_power.pos }, T.s1_power.statBonus ? { statBonus: T.s1_power.statBonus } : {}));
     for (const x of r.json.traits) for (const f of ['cdMs', 'firstMs', 'durationMs']) assert.equal(x[f], T[x.key][f] == null ? undefined : T[x.key][f], x.key + ' ' + f);
@@ -511,9 +512,9 @@ test('S급 캐릭터 풀(관리자): 3·4스텝 특성만, 능력치 검사, S �
     assert.equal(await bad({ traitKey: 'nope' }), 400);
     assert.equal(await bad({ position: 'MB' }), 400);
     assert.equal(await bad({ name: '  ' }), 400);
-    assert.equal(await bad({ potentialStats: { defense: 201, speed: 190, attack: 140 } }), 400);
-    assert.equal(await bad({ potentialStats: { defense: 100, speed: 190.5, attack: 140 } }), 400);
-    assert.equal(await bad({ potentialStats: { defense: -1, speed: 190, attack: 140 } }), 400);
+    assert.equal(await bad({ potentialStats: { speed: 201, toss: 140 } }), 400); // (12/14) 세터는 스피드·토스만 검사(방어·공격은 고정값)
+    assert.equal(await bad({ potentialStats: { speed: 190.5, toss: 140 } }), 400);
+    assert.equal(await bad({ potentialStats: { speed: 190, toss: -1 } }), 400);
     assert.equal(await bad({ price: -5 }), 400);
     assert.equal(t.app.store.data.legends.length, 0);
 

@@ -23,7 +23,7 @@ test('새 4스텝 3종 정의: 키·라벨·포지션·한 줄 설명·쿨타임
     assert.deepEqual(T[key].pos, [pos]);
     assert.equal(T[key].label, labels[key]);
     assert.ok(typeof T[key].desc === 'string' && T[key].desc.length > 10 && !T[key].desc.includes('\n'));
-    assert.ok(T[key].cdMs >= 40000 && T[key].cdMs <= 100000);
+    assert.ok(T[key].cdMs >= 30000 && T[key].cdMs <= 100000); // 12/14 메타 패치: 오로라 토스 34초
     assert.ok(T[key].durationMs >= 6000 && T[key].durationMs <= 15000 && T[key].durationMs < T[key].cdMs);
   }
   assert.ok(volley.balance.version >= 19);

@@ -10,6 +10,7 @@ const reception = require('./reception');
 const setting = require('./setting');
 const attack = require('./attack');
 const block = require('./block');
+const cosmic = require('./cosmic');
 const { DIR, depthX, findRole, whoGa, who, teamGa } = require('./ctx');
 const { planMove, commitMove } = require('./movement');
 
@@ -210,6 +211,7 @@ function runRally(ctx, serving) {
   ctx.t = Math.max(ctx.t + cfg.timing.gapMs, arrive + cfg.rallyGapPad);
   stamina.syncAll(ctx, ctx.t);
   ctx.emit({ type: 'hp_all', t: ctx.t, hp: stamina.hpSnapshot(ctx), cause: 'rally' });
+  if (ctx.cosmic) cosmic.rallyTick(ctx, ctx.t); // v27 우주 기믹(코스믹 리그 경기만)
 
   const serveMs = ctx.t + cfg.timing.serveTossMs;
   let att = serving;
@@ -229,25 +231,33 @@ function runRally(ctx, serving) {
     }
 
     // 블로킹: 스파이크가 네트를 넘는 순간 상대 세터가 막을 수 있어요.
+    let preRec = null;
     if (shot.kind === 'spike') {
       const blk = block.tryBlock(ctx, def, shot);
       if (blk) {
         emitBall(ctx, shot.seg, blk.tMs, shot.kind, 'contact');
         const res = block.applyBlock(ctx, def, att, shot, blk);
         const C = ctx.cfg.contribution;
-        if (res.end) {
+        // (12/14 블로킹 개편) 블록 아웃: 블로킹 팀 리베로가 쫓아가 살릴 수 있어요. 살리면 그대로 블로킹 팀의 공격으로 이어져요.
+        const bo = res.end && res.reason === 'block_out' ? reception.blockOutSave(ctx, def, res.seg) : null;
+        if (bo && bo.status === 'ok') {
+          emitBall(ctx, res.seg, bo.contactMs, 'pass', 'contact');
+          preRec = bo;
+        } else if (res.end) {
           emitBall(ctx, res.seg, res.landMs, 'pass', 'ground');
           if (C && res.reason === 'block' && C.blockPoint) ctx.addContrib(blk.blocker, C.blockPoint);
           return endRally(ctx, res.scorer, res.reason, res.landMs, serveMs);
         }
-        if (C && C.softBlock) ctx.addContrib(blk.blocker, C.softBlock);
-        shot = res.shot;
+        if (!preRec) {
+          if (C && C.softBlock) ctx.addContrib(blk.blocker, C.softBlock);
+          shot = res.shot;
+        }
         ctx.rallySkillShot = null; // 유효 블록으로 힘이 빠진 공은 스킬 공격으로 치지 않아요
       }
     }
 
     // 리시브
-    let rec = reception.resolve(ctx, def, shot);
+    let rec = preRec || reception.resolve(ctx, def, shot);
     if (rec.guard) ctx.rallyGuard = rec.p; // 절대 방어를 쓴 랠리
     if (rec.status === 'unreached') {
       emitBall(ctx, shot.seg, rec.landMs, shot.kind, 'ground');
@@ -256,7 +266,7 @@ function runRally(ctx, serving) {
       ctx.killShot = shot;
       return endRally(ctx, att, shot.kind === 'serve' ? 'ace' : 'kill', rec.landMs, serveMs);
     }
-    emitBall(ctx, shot.seg, rec.contactMs, shot.kind, 'contact');
+    if (!preRec) emitBall(ctx, shot.seg, rec.contactMs, shot.kind, 'contact'); // 블록 아웃을 살린 공은 위에서 이미 그렸어요
 
     if (rec.status === 'passthrough') {
       // 관통력 4단계: 공이 리시브를 지나쳐 그대로 날아갑니다.
@@ -284,7 +294,7 @@ function runRally(ctx, serving) {
     creditReceive(ctx, rec);
 
     // v26 4스텝 역습 디그: 구간 중 리베로가 스파이크를 완벽하게 받으면 토스 없이 그대로 되받아쳐요.
-    const rip = attack.riposte(ctx, def, rec, shot);
+    const rip = rec.blockOut ? null : attack.riposte(ctx, def, rec, shot);
     if (rip) {
       shot = rip;
       att = def;

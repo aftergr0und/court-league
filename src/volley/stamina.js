@@ -5,6 +5,7 @@
 
 const { who, traitOf } = require('./ctx');
 const skills = require('./skills');
+const cosmic = require('./cosmic');
 
 function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
 function lerp(a, b, f) { return a + (b - a) * f; }
@@ -86,8 +87,10 @@ function applyDamage(ctx, p, dmg, tMs) {
   if (dtm) dmg *= dtm; // 특성: 강철 체력
   const lsMul = skills.buff(ctx, p, 'buffDamageTakenMul', tMs); // 특성: 최후의 저항(버프 중)
   if (lsMul != null) dmg *= lsMul;
+  if (ctx.cosmic) dmg *= cosmic.takenMul(ctx, p); // v27 코스믹 코트: 받는 데미지 감소
   const hpBefore = p.hp;
   p.hp = Math.max(0, p.hp - dmg);
+  if (ctx.cosmic) cosmic.onDamage(ctx, p, hpBefore - p.hp, tMs); // v27 코스믹 코트: 상대 체력을 깎은 만큼 게이지
   skills.checkLastStand(ctx, p, hpBefore, tMs);
   const justDepleted = hpBefore > 0 && p.hp === 0;
   if (justDepleted && ctx.cfg.roles[p.pos].regen) {

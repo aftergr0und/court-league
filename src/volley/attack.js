@@ -7,6 +7,7 @@ const phys = require('./physics');
 const { DIR, depthX, findRole, findAll, whoGa, who, tacticOf, traitOf, isClutch } = require('./ctx');
 const stamina = require('./stamina');
 const skills = require('./skills');
+const cosmic = require('./cosmic');
 const { damageOf, spikeDamageOf } = stamina;
 const { planMove, commitMove } = require('./movement');
 
@@ -64,13 +65,14 @@ function launch(ctx, { by, from, tMs, typeKey, kind, sigmaMul = 1, depthRange = 
   const dir = DIR[team];
   const atk = (by.eff || by.stats).attack;
   sigmaMul *= tacticOf(ctx, team, 'aimSigmaMul', 1); // 팀 전술: 공격형은 범실이 늘고 수비형은 줄어요
+  if (ctx.cosmic) sigmaMul *= cosmic.aimSigmaMul(ctx, team, by, tMs); // v27 태양풍: 맞바람 팀은 범실이 늘어요
   if (kind === 'serve') sigmaMul *= (traitOf(ctx, by, 'serveSigmaMul') || 1) * (skill && skill.sigmaMul || 1); // 특성: 서브 마스터(v20 액티브 서브)
 
   // v26 특성: 광전사 - 자신의 체력이 낮을수록 스파이크 구속·데미지가 커져요(체력 100% → berserkFull에서 최대).
   const bk = kind === 'spike' ? berserkK(ctx, by) : 0;
   const bkSpeed = bk ? 1 + (traitOf(ctx, by, 'berserkSpeed') - 1) * bk : 1;
   const minSpeed = L.minSpeed != null ? L.minSpeed : cfg.launch.minSpeed; // 세터 페인트처럼 느린 공은 종류별 하한을 씁니다
-  const speedStat = Math.max(minSpeed, (L.base + L.perAttack * atk) * (kind === 'spike' ? traitOf(ctx, by, 'spikeSpeedMul') || 1 : 1) * (typeKey === 'serve_spike' ? traitOf(ctx, by, 'serveSpeedMul') || 1 : 1) * (skill && skill.speedMul || 1) * bkSpeed * extraSpeed); // 구속(공격력 기반, 특성: 캐논 스파이크·서브 마스터, 스카이 스파이크)
+  const speedStat = Math.max(minSpeed, (L.base + L.perAttack * atk) * (kind === 'spike' ? traitOf(ctx, by, 'spikeSpeedMul') || 1 : 1) * (typeKey === 'serve_spike' ? traitOf(ctx, by, 'serveSpeedMul') || 1 : 1) * (skill && skill.speedMul || 1) * bkSpeed * extraSpeed * (ctx.cosmic && kind === 'spike' ? cosmic.spikeSpeedMul(ctx, team, by, tMs) : 1)); // 구속(공격력 기반, 특성: 캐논 스파이크·서브 마스터, 스카이 스파이크)
   // 특성: 스나이퍼(리워크) - 스파이크는 상대 중 지금 체력이 가장 낮은 선수를 노려요. 헌터는 반드시 그 선수를 노려요(skill.aimAt).
   let aimAt = skill && skill.aimAt || null, skillTaunt = null;
   // v26 특성: 도발 - 상대 리베로가 도발을 가졌으면 스파이크가 tauntChance 확률로 그 리베로 쪽으로 가요.
@@ -140,6 +142,7 @@ function launch(ctx, { by, from, tMs, typeKey, kind, sigmaMul = 1, depthRange = 
   let mo = ctx.momentum && ctx.momentum[team] && cfg.momentum ? cfg.momentum.dmgMul : 1;
   if (ctx.comeback && ctx.comeback[team] > 0 && cfg.comeback) mo *= cfg.comeback.dmgMul;
   if (isClutch(ctx, by)) mo *= traitOf(ctx, by, 'dmgMul') || 1; // 특성: 클러치
+  if (ctx.cosmic) mo *= cosmic.dmgMul(ctx, team, by, tMs); // v27 코스믹 코트 단계·우주 기믹·우주 유영
   if (kind === 'spike') {
     mo *= traitOf(ctx, by, 'spikeDmgMul') || 1; // 특성: 파괴자
     if (bk) mo *= 1 + (traitOf(ctx, by, 'berserkDmg') - 1) * bk; // v26 특성: 광전사
@@ -321,11 +324,18 @@ function spike(ctx, team, tossInfo, anchorMs) {
   // 구간 안의 모든 스파이크가 강타가 되고 구속·데미지가 커지며 상대 리시브·블로킹이 어려워져요. (스카이 스파이크처럼 높이 뛰지는 않아요)
   if (!skill && kind === 'spike') {
     const tc = Math.max(tossInfo.setMs != null ? tossInfo.setMs : 0, tossInfo.contactMs - 700);
-    if (skills.canUse(ctx, atker, 'comet_spike', tc)) skills.startWindow(ctx, atker, tc);
-    const C = skills.active(ctx, atker, 'comet_spike', tossInfo.contactMs);
+    const ck = atker.trait === 'comet_ex' ? 'comet_ex' : 'comet_spike'; // v27 코메트 스파이크 EX(혜성EX)
+    if (skills.canUse(ctx, atker, ck, tc)) skills.startWindow(ctx, atker, tc);
+    const C = skills.active(ctx, atker, ck, tossInfo.contactMs);
     if (C) {
       typeKey = tossInfo.quick ? typeKey : 'spike_strong';
-      skill = { key: 'comet_spike', by: atker, speedMul: C.cometSpeedMul, dmgMul: C.cometDmgMul, blockMul: C.cometBlockMul, oppReceivePenalty: C.cometOppPenalty };
+      skill = { key: ck, by: atker, speedMul: C.cometSpeedMul, dmgMul: C.cometDmgMul, blockMul: C.cometBlockMul, oppReceivePenalty: C.cometOppPenalty };
+      // EX: 이 상태로 때린 스파이크를 세어(구간이 바뀌어도 이어서) exEvery번째마다 은빛 혜성 — 블로킹 완전 무시 + 더 강한 강타
+      if (C.exEvery) {
+        atker.skill.exCount = (atker.skill.exCount || 0) + 1;
+        skill.cometN = ((atker.skill.exCount - 1) % C.exEvery) + 1;
+        if (skill.cometN === C.exEvery) Object.assign(skill, { cometEx: true, speedMul: C.exSpeedMul, dmgMul: C.exDmgMul, blockMul: 0, oppReceivePenalty: C.exOppPenalty, penetration: C.exPenetration });
+      }
     }
   }
 
@@ -338,6 +348,7 @@ function spike(ctx, team, tossInfo, anchorMs) {
       const sw = skills.win(ctx, tossInfo.setter, tossInfo.setMs);
       const qf = sw && tossInfo.quick && sw.wQuickDmg; // 퀵 콤비: 구간 중 속공은 빠르고 아프고 막기 어려워요
       if (sw && (sw.wAim === 'low' || qf)) skill = { key: tossInfo.setter.trait, by: tossInfo.setter, aimAt: sw.wAim === 'low' ? lowestOpp(ctx, team, tossInfo.contactMs) : null, speedMul: qf ? sw.wQuickSpeed : undefined, dmgMul: qf ? sw.wQuickDmg : undefined, blockMul: qf ? sw.wQuickBlock : undefined };
+      else if (sw && sw.wAllSpeed) skill = { key: tossInfo.setter.trait, by: tossInfo.setter, speedMul: sw.wAllSpeed, blockMul: sw.wAllBlock }; // v27 그래비티 토스: 구간 중 모든 스파이크(상대 리시브 감점은 attackPenalty가 wOppPenalty로)
     }
   }
 
@@ -381,6 +392,9 @@ function spike(ctx, team, tossInfo, anchorMs) {
   if (typeKey === 'feint') touch.feint = true; // v26 환영 페이크
   if (shot.gamble) touch.gamble = shot.gamble; // v26 승부사 토스
   if (skill && skill.variant) touch.variant = skill.variant; // 도깨비 수호신: 'wisp'(도깨비불) | 'club'(도깨비 방망이)
+  if (skill && skill.cometN) touch.cometN = skill.cometN; // v27 코메트 스파이크 EX: 몇 번째 스파이크(4번째 = 은빛 혜성)
+  if (skill && skill.cometEx) touch.cometEx = true;
+  if (ctx.cosmic && ctx.cosmic[team] && ctx.cosmic[team].level) touch.cosmic = ctx.cosmic[team].level; // v27 코스믹 코트 단계(중계 연출)
   if (jumpY != null) { touch.jump = Math.round(jumpY * 100) / 100; touch.jumpMul = cfg.traits.sky_spike.jumpMul; } // 타점 높이(m)와 배율(중계용)
   if (skill && skill.aimAt && skill.aimAt.id) touch.target = skill.aimAt.id; // 헌터가 노린 선수
   if (kind === 'spike') {
@@ -391,6 +405,7 @@ function spike(ctx, team, tossInfo, anchorMs) {
   }
   ctx.emit(touch);
   if (skill && skill.variant === 'wisp') ctx.log(shot.tMs, `도깨비불! ${who(ctx, atker)}의 공이 도깨비불로 변해 소리 없이 떠내려갑니다...`, 'trait');
+  else if (skill && skill.cometEx) ctx.log(shot.tMs, `은빛 혜성! ${who(ctx, atker)}의 코메트 스파이크 EX가 블로킹을 뚫고 떨어집니다!`, 'trait');
   else if (skill && skill.variant === 'club') ctx.log(shot.tMs, `도깨비 방망이! ${who(ctx, atker)} 뒤에 거대한 도깨비가 나타나 방망이를 내리칩니다!`, 'trait');
   else ctx.log(shot.tMs, `${whoGa(ctx, atker)} ${text} ${kind === 'free' ? '보냈습니다' : '시도했습니다'}.`, 'attack');
   settleDefense(ctx, team, shot.tMs);

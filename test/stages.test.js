@@ -56,7 +56,7 @@ test('티어: 다이아 위에 마스터(1250)·정복자(1400)가 있다', () =
 });
 
 test('스테이지 구성: 장 7개(+ 스페셜 도깨비 리그), 기존 랭크 팀 + 새 팀, 길이 이어져 있고 보상은 뒤로 갈수록 커진다', () => {
-  assert.deepEqual(stages.CHAPTERS.map((c) => c.id), ['bronze', 'silver', 'gold', 'platinum', 'diamond', 'master', 'conqueror', 'dokkaebi']);
+  assert.deepEqual(stages.CHAPTERS.map((c) => c.id), ['bronze', 'silver', 'gold', 'platinum', 'diamond', 'master', 'conqueror', 'dokkaebi', 'cosmic']);
   const ids = stages.STAGES.map((s) => s.id);
   for (const b of bots.DEFS) assert.ok(ids.includes(b.id), `랭크 팀 ${b.id}도 스테이지에 있어야 해요`);
   assert.ok(stages.NEW_DEFS.length >= 15);

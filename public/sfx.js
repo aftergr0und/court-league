@@ -750,6 +750,60 @@
     noise(t + 0.1, 1.8, 0.35, 'lowpass', 160, 0.7, master); fizz(t + 0.25, 22, 0.16, 1.2, 400); dkGrowl(t + 0.2, 0.9, 0.22); dkGong(t + 0.2, 0.3);
   };
 
+  // ---- (v27) 코스믹 리그: 코스믹 코트 단계 상승·빅뱅·은빛 혜성·우주 기믹 ----
+  function cosPad(t, fs, d, vol) { fs.forEach(function (f, i) { cTone(t + i * 0.03, 'sine', f, f * 1.003, d, vol, 0.25, 0.85); cTone(t + i * 0.03, 'triangle', f * 2, f * 2.004, d * 0.8, vol * 0.25, 0.3, 0.9); }); }
+  function cosSparkle(t, n, vol, span) { for (var i = 0; i < n; i++) cBell(t + i * (span / n), N[Math.min(10, 4 + (i * 3) % 7)], vol, 1.1); }
+  S.cs_cosmos = function (t, e) {
+    var lv = (e && e.level) || 1, pk = t + (e && e.len ? e.len : 1900) * 0.42 / 1000;
+    duck(t); airSwell(t, 0.6 + lv * 0.15, 0.14 + lv * 0.03);
+    cSweep(t + 0.05, pk - t, 300, 4200 + lv * 1200, 0.12 + lv * 0.03, 2, 'bandpass', 0.95); // 워프로 빨려 드는 바람
+    cosSparkle(t + 0.1, 6 + lv * 3, 0.035, pk - t);
+    var root = [0, 220, 196, 165][lv];
+    cosPad(pk, lv >= 3 ? [root, root * 1.25, root * 1.5, root * 2, root * 2.5] : lv >= 2 ? [root, root * 1.25, root * 1.5, root * 2] : [root * 2, root * 2.5, root * 3], 1.6 + lv * 0.4, 0.06 + lv * 0.015);
+    kick(pk, 0.5 + lv * 0.15, true); cTone(pk, 'sine', 80 + lv * 10, 28, 0.8 + lv * 0.3, 0.5 + lv * 0.12, 0.003, 0.3);
+    for (var i = 0; i < 5 + lv * 2; i++) cBell(pk + 0.04 + i * 0.06, N[Math.min(10, 3 + i)], 0.06 - i * 0.004, 1.4 + lv * 0.3);
+    if (lv >= 3) { cleanBoom(pk, 1, true); cSweep(pk, 1.4, 6000, 200, 0.3, 0.7, 'lowpass', 0.05); cheer(pk + 0.2, 'cheer_big', 0.5, 2.4); }
+  };
+  S.bangRise = function (t) { // 공이 떠올라 떨려요: 낮게 깔리는 우주의 울림 + 점점 빨라지는 맥동 + 상승 스윕
+    cTone(t, 'sine', 55, 70, 2.6, 0.5, 0.8, 0.3); cTone(t, 'sawtooth', 110, 220, 2.5, 0.05, 1.2, 0.6, 700); noise(t, 2.5, 0.2, 'lowpass', 220, 0.8, master);
+    cSweep(t + 0.2, 2.3, 200, 7000, 0.24, 3, 'bandpass', 0.98);
+    for (var i = 0; i < 14; i++) { var q = t + 0.3 + 2.2 * (1 - Math.pow(1 - i / 14, 1.8)); kick(q, 0.2 + i * 0.03, true); }
+    cosSparkle(t + 0.4, 16, 0.03, 2.0);
+  };
+  S.bigBang = function (t) { // 빅뱅: 모든 것이 한 번에 터지는 굉음 + 길게 울려 퍼지는 화음 + 함성
+    duck(t); kick(t, 1); kick(t + 0.01, 1, true); cleanBoom(t, 1, true); cleanBoom(t + 0.08, 1, true);
+    smp(t, 'hit_spike', 1, 0.4, { punch: 1 }); smp(t, 'floor', 1, 0.45, { punch: 1 }); smp(t + 0.02, 'shatter', 0.7, 0.8, { wet: 0.8 });
+    cTone(t, 'sine', 60, 16, 2.4, 1, 0.003, 0.3); cTone(t, 'triangle', 120, 30, 1.2, 0.45, 0.003, 0.2); noise(t, 0.12, 0.6, 'highpass', 2500, 0.7, master);
+    cSweep(t, 2.2, 8000, 120, 0.5, 0.6, 'lowpass', 0.04); fizz(t + 0.05, 30, 0.16, 1.6, 700);
+    cosPad(t + 0.15, [131, 165, 196, 262, 330, 392], 3.2, 0.07); chord(t + 0.3, [0, 2, 4, 5, 7, 9, 10], 0.1, 2.8, 0.07);
+    cheer(t + 0.25, 'cheer_big', 0.9, 3.2);
+  };
+  S.silverPre = function (t) { cSweep(t, 0.42, 600, 9000, 0.16, 4, 'bandpass', 0.98); for (var i = 0; i < 6; i++) cBell(t + i * 0.06, N[Math.min(10, 5 + i)], 0.04, 0.8); };
+  S.recvHit = function (t, e) { var p = e ? Math.min(1, Math.max(0, (e.kmh - 85) / 60)) : 0.5; kick(t, 0.55 + 0.4 * p, true); noise(t, 0.12, 0.12 + 0.12 * p, 'bandpass', 1800, 0.9, master); cSweep(t + 0.01, 0.35, 3000, 500, 0.08 + 0.08 * p, 1.2, 'bandpass', 0.05); if (e && e.grade === 'perfect') zing(t + 0.02, 4200, 0.08); };
+  S.exTing = function (t, e) { var n = e && e.i != null ? e.i : 0; bell(t, N[Math.min(10, 6 + n % 5)], 0.16, 1.6, 0.9); zing(t, 5600 + n * 500, 0.07); };
+  S.exPour = function (t) { cSweep(t, 0.9, 9000, 700, 0.26, 1.6, 'bandpass', 0.15); for (var i = 0; i < 6; i++) cBell(t + i * 0.05, N[Math.min(10, 10 - i)], 0.05, 0.8); };
+  S.exBoom = function (t) { duck(t); kick(t, 1); kick(t + 0.02, 1, true); cleanBoom(t, 1, true); noise(t, 1.4, 0.4, 'lowpass', 700, 0.7, master); cTone(t, 'sine', 90, 28, 1.6, 0.6, 0.01, 0.5); for (var i = 0; i < 8; i++) cBell(t + 0.15 + i * 0.07, N[Math.min(10, 4 + i)], 0.05, 1.2); };
+  S.silverHit = function (t) { kick(t, 1); smp(t, 'hit_spike', 1, 1.15, { punch: 1 }); zing(t, 5200, 0.2); zing(t + 0.02, 6800, 0.14); bell(t + 0.01, N[10], 0.16, 1.4, 0.95); bell(t + 0.04, N[8], 0.12, 1.4, 0.95); cSweep(t, 0.6, 9000, 1200, 0.3, 1.4, 'highpass', 0.05); };
+  S.starHit = function (t, e) { var big = e && e.lv >= 3; for (var i = 0; i < (big ? 7 : 4); i++) cBell(t + 0.02 + i * 0.035, N[Math.min(10, 5 + i)], big ? 0.06 : 0.045, 0.9); if (big) zing(t, 4600, 0.1); };
+  S.cosEnv = function (t, e) {
+    var k = e && e.kind; duck(t);
+    if (k === 'solar_wind') { cSweep(t, 2.2, 300, 2400, 0.34, 0.7, 'bandpass', 0.5); noise(t, 2.2, 0.18, 'lowpass', 900, 0.6, master); cTone(t, 'sine', 98, 104, 2, 0.2, 0.4, 0.5); }
+    else if (k === 'gamma_burst') { cTone(t, 'sawtooth', 200, 1800, 0.7, 0.08, 0.05, 0.4, 3000); cSweep(t, 0.7, 800, 9000, 0.22, 4, 'bandpass', 0.98); }
+    else if (k === 'black_hole') { cTone(t, 'sine', 140, 32, 2.6, 0.6, 0.1, 0.4); cTone(t, 'sawtooth', 70, 30, 2.4, 0.06, 0.3, 0.5, 400); cSweep(t, 2.4, 4000, 120, 0.28, 2, 'bandpass', 0.2); noise(t, 2.4, 0.2, 'lowpass', 180, 0.8, master); }
+    else if (k === 'meteor_shower') { for (var i = 0; i < 7; i++) { var q = t + i * 0.22; cSweep(q, 0.5, 5000, 600, 0.14, 2, 'bandpass', 0.1); kick(q + 0.45, 0.35, true); } }
+    for (var j = 0; j < 4; j++) cBell(t + 0.1 + j * 0.08, N[Math.min(10, 6 + j)], 0.04, 1.2);
+  };
+  S.cosGamma = function (t) { kick(t, 0.9); cleanBoom(t, 0.8, true); noise(t, 0.6, 0.4, 'highpass', 3000, 0.7, master); for (var i = 0; i < 10; i++) noise(t + 0.05 + i * 0.05, 0.02, 0.18, 'highpass', 6000, 1, master); cTone(t, 'square', 1500, 300, 0.5, 0.05, 0.002, 0.3, 4000); };
+  S.silverLand = function (t, e) {
+    duck(t); kick(t, 1); kick(t + 0.01, 1, true); cleanBoom(t, 1, true); smp(t, 'floor', 1, 0.7, { punch: 1 }); smp(t + 0.01, 'shatter', 0.8, 1.2, { wet: 0.7 });
+    cTone(t, 'sine', 90, 26, 0.9, 0.8, 0.003, 0.15); cSweep(t, 0.9, 9000, 900, 0.36, 0.8, 'highpass', 0.04);
+    for (var i = 0; i < 9; i++) cBell(t + 0.03 + i * 0.05, N[Math.max(0, 10 - i)], 0.06, 1.4);
+    cheer(t + 0.12, 'cheer_big', 0.8, 2.6);
+  };
+  S.cs_comet_ex = function (t, e) { if (S.cs_comet_spike) S.cs_comet_spike(t, e); var p = t + 0.52; zing(p, 6200, 0.14); for (var i = 0; i < 6; i++) cBell(p + 0.05 + i * 0.05, N[Math.min(10, 5 + i)], 0.05, 1.2); };
+  S.cs_gravity_set = function (t, e) { if (S.cs_aurora_set) S.cs_aurora_set(t, e); cTone(t + 0.5, 'sine', 160, 40, 1.0, 0.4, 0.01, 0.4); cSweep(t + 0.1, 0.9, 3000, 300, 0.14, 2, 'bandpass', 0.6); };
+  S.cs_event_horizon = function (t, e) { if (S.cs_tidal_dig) S.cs_tidal_dig(t, e); cTone(t + 0.45, 'sine', 120, 30, 1.4, 0.5, 0.05, 0.4); cTone(t + 0.45, 'sawtooth', 60, 30, 1.2, 0.05, 0.2, 0.5, 300); };
+
   // 특성 컷신별 소리(기 모으기, 타격)
   var CUT_SFX = { cannon: ['cannonPre', 'cannonHit'], ace: ['masterPre', 'masterHit'], blaster: ['cannonPre', 'blasterHit'], sniper: ['sniperPre', 'sniperHit'],
     clutch: ['masterPre', 'cannonHit'], quickstep: ['guardPre', 'guardHit'], safehands: ['guardPre', 'guardHit'] };
@@ -757,6 +811,7 @@
     if (rp._sfx) return rp._sfx;
     var L = [], digT = {};
     (rp.superDigs || []).forEach(function (d) { digT[Math.round(d.t)] = 1; L.push({ t: d.t, fn: 'dig', e: d }); });
+    (rp.powerRecvs || []).forEach(function (d) { L.push({ t: d.t, fn: 'recvHit', e: d }); }); // (12/14) 강한 스파이크 리시브 충격음(리시브 소리에 겹쳐요)
     (rp.touches || []).forEach(function (e) {
       var a = e.action;
       if (a === 'serve') L.push({ t: e.t, fn: 'serve', e: e });
@@ -782,7 +837,7 @@
         var dk = (rp.dokkaebi || []).filter(function (o) { return Math.abs(o.landT - tg) < 40; })[0];
         if (dk) { L.push({ t: tg, fn: dk.variant === 'wisp' ? 'dkWispLand' : 'dkClubLand', e: dk }); return; } // (v25) 도깨비 수호신 착지
         var bm = (rp.booms || []).filter(function (m) { return Math.abs(m.t - tg) < 40; })[0];
-        if (bm) { L.push({ t: tg, fn: 'boom', e: { key: bm.key, p: bm.power } }); return; } // 스킬 스파이크는 스킬별 지면 폭발음이 smash·바닥음을 대신해요
+        if (bm) { L.push({ t: tg, fn: bm.key === 'silver' ? 'silverLand' : 'boom', e: { key: bm.key, p: bm.power } }); return; } // (v27) 은빛 혜성 착지는 전용 소리 // 스킬 스파이크는 스킬별 지면 폭발음이 smash·바닥음을 대신해요
         var mega = megaT.some(function (m) { return Math.abs(m - tg) < 80; });
         if (mega) { L.push({ t: tg - 300, fn: 'smashPre' }); L.push({ t: tg, fn: 'smash' }); }
         else { var kmh = v * 3.6; L.push({ t: tg, fn: 'spikeFloor', e: { t: tg, p: Math.max(0, Math.min(1, (kmh - 40) / 80)) } }); }
@@ -821,6 +876,7 @@
     (rp.setEnds || []).forEach(function (e) { L.push({ t: e.t, fn: 'whistle', long: true }); if (e.t < (rp.durationMs || 1e12) - 200) L.push({ t: e.t + 1, fn: 'setWin', e: e }); });
     (rp.momentum || []).forEach(function (e) { if (e.on && e.fresh !== false) L.push({ t: e.t + 200, fn: 'momentum', e: e }); });
     (rp.comebacks || []).forEach(function (e) { if (e.on) L.push({ t: e.t + 200, fn: 'comeback', e: e }); });
+    (rp.cosmicCues || []).forEach(function (q) { if (S[q.fn]) L.push(q); }); // (v27) 코스믹 리그
     if (rp.durationMs) L.push({ t: rp.durationMs - 1, fn: 'final' });
     L.sort(function (a, b) { return a.t - b.t; });
     rp._sfx = L;

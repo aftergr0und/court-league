@@ -65,6 +65,8 @@ function makeListing({ id, name, story, position, price, level, potentialStats, 
   if (p.error) return { error: p.error };
   const lv = cleanLevel(level);
   if (lv.error) return { error: lv.error };
+  // (12/14) 없앤 능력치(세터 방어·공격·관통, 리베로 공격·관통)는 입력하지 않아도 고정값으로 채워요.
+  if (potentialStats && typeof potentialStats === 'object' && volley.balance.fixedStats[position]) potentialStats = Object.assign({}, potentialStats, volley.balance.fixedStats[position]);
   const st = checkStatsStrict(potentialStats);
   if (st.error) return { error: st.error };
   // 선수 생성 규칙으로 한 번 검증해 보고(실제 선수는 만들지 않음), 정리된 값만 가져옵니다.
