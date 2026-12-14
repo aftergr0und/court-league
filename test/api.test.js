@@ -320,7 +320,7 @@ test('배구 경기: 신청 → PIN 입장 → 시작 → 재생 시간이 끝�
     const sim = st.json.match.sim;
     assert.equal(sim.startAt, t0 + cfg.SIM_START_DELAY_MS);
     assert.ok(sim.durationMs > 20000);
-    assert.equal(sim.endsAt, sim.startAt + sim.durationMs);
+    assert.ok(sim.endsAt >= sim.startAt + sim.durationMs); // (12/14) 끝 시각은 연출 시간표 길이(슬로우·컷신·히트스탑 포함)
     assert.equal(st.json.match.youAre, 'BLUE');
     assert.ok(!('winnerId' in st.json.match) && !JSON.stringify(st.json).includes('winner'), '승자는 내려 주지 않음');
     assert.equal((await t.call('POST', `/api/matches/${m.id}/start`, { token: ta })).status, 409, '이중 시작 불가');

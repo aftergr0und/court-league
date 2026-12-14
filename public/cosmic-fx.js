@@ -81,8 +81,9 @@
         o.cine.stars.push({ d: EXC.star0 + si * EXC.starGap + Math.round((rnd(o.seed + si * 2.1) - 0.5) * EXC.starGap * 0.9), dx: Math.cos(an) * rr * (P0side(rp, o) ) * (0.8 + 0.5 * rnd(si + 40)), dy: Math.sin(an) * rr * (0.6 + 0.5 * rnd(si + 50)), lx: (rnd(o.seed + si * 11) - 0.5) * 3.2, arr: (rnd(o.seed + si * 17) - 0.5) * 70, sz: 0.8 + 0.5 * rnd(o.seed + si * 23) }); }
     });
     if (cz.ex.some(function (o) { return o.cine; })) {
-      var oSlow = rp.slowAt, oCam = rp.cameraAt;
+      var oSlow = rp.slowAt, oRate = rp.rateAt, oCam = rp.cameraAt;
       rp.slowAt = function (t) { var v = oSlow.call(this, t), d = this.hitStops && this.hitStops.length ? t - this.lagAt(t) : t; return Math.min(v, exSlow(cz, d)); };
+      rp.rateAt = function (e) { return Math.min(oRate.call(this, e), exSlow(cz, e)); }; // (12/14) 연출 시간표용(경기 시각 기준)
       rp.cineQuiet = function (t) { for (var i = 0; i < cz.ex.length; i++) { var o = cz.ex[i]; if (o.cine && t >= o.t - 20 && t < o.t + EXC.out1) return true; } return false; };
       rp.cameraAt = function (t) { var c0 = oCam.call(this, t), e = exCam(cz, t); return e && e.z > c0.z ? e : c0; };
     }

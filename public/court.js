@@ -611,6 +611,49 @@
   };
   // 재생 속도 배율(1 = 보통). 경기를 끝내는 마지막 득점 직전만 느리게(스매시는 위의 히트스탑으로 처리).
   Replay.prototype.slowAt = function (t) { var d = this.hitStops && this.hitStops.length ? t - this.lagAt(t) : t; return Math.min(this.slowBase(d), this.slamSlow(d)); }; // (12/13) 화면에 보이는 시각 기준: 히트스탑으로 밀린 동안 착지 전부터 느려지지 않게
+  /* ---- (12/14 Song) 연출 시간표: 슬로우·컷신·히트스탑 시간을 미리 넣은 '벽시계' 시간표 ----
+   *  경기 시각 e(엔진 ms) → 벽시계 w(경기 시작 뒤 실제 ms). 슬로우 구간은 1/배율만큼 늘어나고, 컷신·히트스탑은 그 자리에서 멈춘 시간을 그대로 더해요.
+   *  서버도 같은 함수(presentationMs)로 경기 끝 시각을 정해요. 그래서 화면은 배속 없이 1배속으로 시간표만 따라가면 서버와 항상 같은 박자예요.
+   *  히트스탑이 끝나면 따라잡기 없이 바로 다음 장면으로 이어져요(예전엔 멈춘 만큼 빨리 감아 서버 시각에 맞췄어요). */
+  var TL_STEP = 10, TL_MINRATE = 0.02;
+  Replay.prototype.rateAt = function (e) { return Math.min(this.slowBase(e), this.slamSlow(e)); }; // 연출 배율(1 = 보통). cosmic-fx.js가 코메트 EX 컷신 슬로우를 덧붙여요
+  Replay.prototype.timeline = function () {
+    if (this._tl) return this._tl;
+    var D = this.durationMs, P = [], self = this;
+    (this.cutscenes || []).forEach(function (c) { P.push({ e: c.t, d: c.len || CS_LEN, c: c }); });
+    (this.hitStops || []).forEach(function (h) { if (h.hold > 0) P.push({ e: h.t, d: h.hold, h: h }); });
+    P = P.filter(function (p) { return p.e >= 0 && p.e <= D; }).sort(function (a, b) { return a.e - b.e; });
+    var E = [0], W = [0], K = [null], pi = 0, w = 0, e = 0;
+    function rate(x) { var r = self.rateAt(x); return r > 1 ? 1 : r < TL_MINRATE ? TL_MINRATE : r; }
+    function to(x) { if (x > e) { w += (x - e) / rate((e + x) / 2); e = x; E.push(e); W.push(w); K.push(null); } }
+    while (e < D || pi < P.length) {
+      var e1 = Math.min(D, e + TL_STEP);
+      while (pi < P.length && P[pi].e <= e1) { to(P[pi].e); P[pi].w0 = w; w += P[pi].d; E.push(e); W.push(w); K.push(P[pi]); pi++; }
+      if (e >= D) break;
+      to(e1);
+    }
+    this._tl = { E: E, W: W, K: K, P: P, total: w };
+    return this._tl;
+  };
+  Replay.prototype.presentationMs = function () { return Math.round(this.timeline().total); };
+  // 벽시계 w(경기 시작 뒤 ms) → { e: 경기 시각, cs: 멈춘 컷신 {c, u} | null, hs: 멈춘 히트스탑 | null }. 히트스탑 연출(holdNow)이 읽는 hsNow도 맞춰 둬요.
+  Replay.prototype.playAt = function (w) {
+    var T = this.timeline(), E = T.E, W = T.W, K = T.K, n = W.length, out = { e: 0, cs: null, hs: null };
+    if (w <= 0) { out.e = w; this.hsNow = null; return out; }
+    if (w >= W[n - 1]) { out.e = E[n - 1]; this.hsNow = null; return out; }
+    var lo = 0, hi = n - 1; while (hi - lo > 1) { var m = (lo + hi) >> 1; if (W[m] <= w) lo = m; else hi = m; }
+    var hn = null;
+    if (K[hi]) { // 멈춤 구간 안
+      var p = K[hi], u = w - W[lo]; out.e = E[lo];
+      if (p.c) out.cs = { c: p.c, u: u };
+      else { out.hs = p.h; hn = { u: u, hold: p.h.hold, kind: p.h.kind, t: p.h.t }; }
+    } else {
+      out.e = E[lo] + (E[hi] - E[lo]) * (w - W[lo]) / Math.max(1e-6, W[hi] - W[lo]);
+      for (var j = lo; j >= 0 && j > lo - 20; j--) { var q = K[j]; if (q && q.h) { var u2 = w - q.w0; if (u2 < q.h.hold + 140) hn = { u: u2, hold: q.h.hold, kind: q.h.kind, t: q.h.t }; break; } } // 멈춘 뒤 140ms는 임팩트 프레임이 사라지는 중
+    }
+    this.hsNow = { raw: out.e, disp: out.e, hold: hn };
+    return out;
+  };
   // 강스파이크 착지 슬로우 배율(1 = 보통)
   Replay.prototype.slamSlow = function (t) {
     var L = this.slams, S = SLAM_SLOW, v = 1;

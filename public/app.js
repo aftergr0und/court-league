@@ -1837,6 +1837,21 @@ function loadTraits() {
       try { frameBody(now, dt); } catch (err) { if (!w.errLogged) { w.errLogged = true; console.error('watch frame', err); } }
     }
     function frameBody(now, dt) {
+      if (w.mode === 'live' && rp.playAt) {
+        // (12/14 Song) 실시간: 서버가 슬로우·컷신·히트스탑 시간을 미리 넣은 연출 시간표(rp.playAt)를 1배속으로 따라가요.
+        //   서버의 경기 끝 시각도 같은 시간표로 정해져서, 배속·건너뛰기 없이 항상 서버와 같은 박자예요.
+        //   컷신·히트스탑은 시간표 안의 멈춤이라 끝나면 바로 다음 장면으로 이어져요.
+        var wall = Date.now() + w.offset - M.startAt, pa = rp.playAt(wall);
+        w.t = pa.e; w.natural = true;
+        if (window.CourtSfx && w.sfxT != null && w.t > w.sfxT && w.t - w.sfxT < 1500) CourtSfx.tick(rp, w.sfxT, w.t); // 크게 건너뛴 구간(탭을 내려 둔 뒤)은 소리를 한꺼번에 내지 않아요
+        w.sfxT = w.t;
+        var st0 = rp.stateAt(w.t);
+        rend.draw(st0, pa.cs);
+        paintHud(st0);
+        if (w.t >= rp.durationMs && !w.resultShown) showResult();
+        return;
+      }
+      rp.hsNow = null;
       // (v17) 4스텝 컷신: 재생 시계 자체를 rp.csLen(ms) 동안 멈춰요. 예전엔 그리는 시각만 붙잡았다가 빨리 따라잡아서
       // 컷신 직후 경기가 건너뛰듯 보였어요. 탐색(seek)으로 넘어간 컷신은 멈추지 않아요(이 프레임에서 시계가 흘러 지나친 것만).
       var t0 = w.t;

@@ -16,6 +16,7 @@ const marketLib = require('./market'); // 예전 공용 시장(읽기 전용 보
 const shopLib = require('./shop');
 const practiceLib = require('./practice'); // 연습 상대(고정 임시 팀 5개)
 const botsLib = require('./bots'); // 랭크 가상 상대(고정 점수 사다리)
+const presentation = require('./presentation');
 const stagesLib = require('./stages'); // 스테이지(PvP와 따로, 가상 팀을 차례로 깨는 모드)
 const zlib = require('node:zlib');
 const { resetLeague } = require('./reset');
@@ -1172,7 +1173,8 @@ function createApp(opts = {}) {
     const usageByTeam = athletesLib.usageFromEvents(res.events);
     const usage = { a: {}, b: {} };
     for (const pos of athletesLib.POSITIONS) { usage.a[pos] = usageByTeam['0' + pos] || athletesLib.emptyUsage(); usage.b[pos] = usageByTeam['1' + pos] || athletesLib.emptyUsage(); }
-    m.sim = { seed, usage, version: res.version, rosters, startAt, durationMs: res.durationMs, endsAt: startAt + res.durationMs, sets: res.sets.map((s) => s.score), eloSnapshot, lineup, athletesInfo, contrib: res.contrib, tactics, traits, styles, mvp: res.mvp, highlights: res.highlights };
+    m.sim = { seed, usage, version: res.version, rosters, startAt, durationMs: res.durationMs, playMs: presentation.presentationMs(res.events, res.durationMs), endsAt: 0, sets: res.sets.map((s) => s.score), eloSnapshot, lineup, athletesInfo, contrib: res.contrib, tactics, traits, styles, mvp: res.mvp, highlights: res.highlights };
+    m.sim.endsAt = startAt + m.sim.playMs; // (12/14) 슬로우·컷신·히트스탑을 넣은 연출 시간표로 끝 시각을 정해요(중계가 배속 없이 서버와 같은 박자)
     if (rules) m.sim.rules = rules;
     m.winnerId = res.winner === 0 ? m.a : m.b;
     liveEvents.set(m.id, res.events);
