@@ -122,7 +122,11 @@ function rerollCost(rerolls) {
 //   예전 예시 캐릭터(lg_example_*)는 자동 캐릭터로 바뀌면서 상점에 더 나오지 않아요(이미 가진 선수는 그대로).
 // (12/13 Song) 도깨비 특성(family 'dokkaebi') S급은 일반 상점에 안 나오고 도깨비 시장에서만 팔아요.
 function isDokLegend(l) { const t = l && volley.balance.traits[l.traitKey]; return !!(t && t.family === 'dokkaebi'); }
-function legendPool(dbLegends) { return fullLegendPool(dbLegends).filter((l) => !isDokLegend(l)); }
+// 우주 정거장 한정 선수(혜성EX·중력렌즈·지평선): 일반 상점에는 나오지 않아요.
+const COSMIC_MARKET_TRAITS = Object.keys(cfg.COSMIC_MARKET.prices);
+function isCosmicLegend(l) { return !!(l && COSMIC_MARKET_TRAITS.includes(l.traitKey)); }
+function cosmicLegendPool(dbLegends) { return fullLegendPool(dbLegends).filter(isCosmicLegend); }
+function legendPool(dbLegends) { return fullLegendPool(dbLegends).filter((l) => !isDokLegend(l) && !isCosmicLegend(l)); }
 function dokLegendPool(dbLegends) { return fullLegendPool(dbLegends).filter(isDokLegend); }
 function fullLegendPool(dbLegends) {
   const out = [], seen = new Set();
@@ -347,5 +351,5 @@ function exampleLegends(t) {
 module.exports = {
   SLOT_POSITIONS, fnv, rollStats, rollTraitKey, priceOf, releasePrice, rerollCost,
   generateSlot, generateSlots, stateOf, athleteFromSpec, slotView, shopView, athleteInfo,
-  makeLegend, updateLegend, legendView, legendWarning, exampleLegends, legendPool, dokLegendPool, isDokLegend, AUTO_LEGENDS,
+  makeLegend, updateLegend, legendView, legendWarning, exampleLegends, legendPool, dokLegendPool, isDokLegend, cosmicLegendPool, isCosmicLegend, AUTO_LEGENDS,
 };

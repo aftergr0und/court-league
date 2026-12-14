@@ -817,33 +817,38 @@ function createApp(opts = {}) {
 
   /* ---------------- 도깨비 시장(12/13) ---------------- */
   // 도깨비 리그와 같은 기간에만 열려요. 도깨비 특성 S급을 한 명씩 한정 판매(계정마다 한 번).
-  function dokMarketView(me) {
-    const ch = stagesLib.CHAPTERS.find((c) => c.id === 'dokkaebi') || {};
+  function dokMarketView(me, kind = 'dok') {
+    const cos = kind === 'cosmic';
+    const ch = stagesLib.CHAPTERS.find((c) => c.id === (cos ? 'cosmic' : 'dokkaebi')) || {};
     const t = now(), period = ch.from && t < ch.from ? 'soon' : ch.until && t >= ch.until ? 'closed' : 'on';
     const owned = me ? ownedLegendIdsOf(me) : new Set();
-    const items = shopLib.dokLegendPool(db.legends).map((l) => {
-      const spec = { grade: 'S', position: l.position, name: l.name, story: l.story || '', level: progression.START_LEVEL, potentialStats: Object.assign({}, l.potentialStats), traitKey: l.traitKey, wsStyle: l.position === 'WS' ? (l.wsStyle || 'power') : null, legendId: l.id, price: cfg.DOK_MARKET.price };
+    const pool = cos ? shopLib.cosmicLegendPool(db.legends) : shopLib.dokLegendPool(db.legends);
+    const items = pool.map((l) => {
+      const price = cos ? cfg.COSMIC_MARKET.prices[l.traitKey] : cfg.DOK_MARKET.price;
+      const spec = { grade: 'S', position: l.position, name: l.name, story: l.story || '', level: progression.START_LEVEL, potentialStats: Object.assign({}, l.potentialStats), traitKey: l.traitKey, wsStyle: l.position === 'WS' ? (l.wsStyle || 'power') : null, legendId: l.id, price };
       return { legendId: l.id, price: spec.price, owned: owned.has(l.id), athlete: shopLib.athleteInfo(shopLib.athleteFromSpec(spec, { id: 'dok_preview', ownerId: 'shop', createdAt: 0 }).athlete), _spec: spec };
     });
-    return { from: ch.from || null, until: ch.until || null, now: t, period, price: cfg.DOK_MARKET.price, items };
+    return { from: ch.from || null, until: ch.until || null, now: t, period, price: cos ? null : cfg.DOK_MARKET.price, items };
   }
   const publicDok = (v) => Object.assign({}, v, { items: v.items.map((it) => { const o = Object.assign({}, it); delete o._spec; return o; }) });
   route('GET', '/api/dok-market', ({ req }) => publicDok(dokMarketView(optionalPlayer(req))));
-  route('POST', '/api/dok-market/buy', ({ req, body }) => {
+  route('GET', '/api/cosmic-market', ({ req }) => publicDok(dokMarketView(optionalPlayer(req), 'cosmic')));
+  const limitedBuy = (kind) => ({ req, body }) => {
+    const cos = kind === 'cosmic', mname = cos ? '우주 정거장' : '도깨비 시장';
     const me = requirePlayer(req);
-    const v = dokMarketView(me);
-    if (v.period === 'soon') throw new HttpError(409, '도깨비 시장은 아직 열리지 않았어요.', 'dok_market_soon');
-    if (v.period === 'closed') throw new HttpError(409, '도깨비 시장이 닫혔어요.', 'dok_market_closed');
+    const v = dokMarketView(me, kind);
+    if (v.period === 'soon') throw new HttpError(409, mname + '은 아직 열리지 않았어요.', kind + '_market_soon');
+    if (v.period === 'closed') throw new HttpError(409, mname + '이 닫혔어요.', kind + '_market_closed');
     const it = v.items.find((x) => x.legendId === String(body.legendId || ''));
     if (!it) throw bad('없는 선수예요.', 'bad_legend');
     if (it.owned) throw new HttpError(409, '이미 가진 선수예요.', 'already_owned');
     if ((me.currency || 0) < it.price) throw new HttpError(409, '재화가 부족해요.', 'insufficient_funds');
     const made = shopLib.athleteFromSpec(it._spec, { id: newId('ath'), ownerId: me.id, createdAt: now() });
     if (made.error) throw new HttpError(500, '선수를 만들 수 없어요.', 'server');
-    made.athlete.origin = 'dok_market';
+    made.athlete.origin = cos ? 'cosmic_market' : 'dok_market';
     let tx;
     try {
-      tx = recordTx(me, { amount: -it.price, kind: 'athlete_purchase', athleteId: made.athlete.id, note: `도깨비 시장 S급 ${it._spec.name} 구매` });
+      tx = recordTx(me, { amount: -it.price, kind: 'athlete_purchase', athleteId: made.athlete.id, note: `${mname} ${cos ? '' : 'S급 '}${it._spec.name} 구매` });
     } catch (e) {
       if (e.code === 'insufficient_funds') throw new HttpError(409, '재화가 부족해요.', 'insufficient_funds');
       throw e;
@@ -851,8 +856,10 @@ function createApp(opts = {}) {
     db.athletes.push(made.athlete);
     me.ownedAthleteIds = (me.ownedAthleteIds || []).concat(made.athlete.id);
     store.save();
-    return { athlete: athleteView(made.athlete), currency: me.currency || 0, transaction: tx, market: publicDok(dokMarketView(me)) };
-  });
+    return { athlete: athleteView(made.athlete), currency: me.currency || 0, transaction: tx, market: publicDok(dokMarketView(me, kind)) };
+  };
+  route('POST', '/api/dok-market/buy', limitedBuy('dok'));
+  route('POST', '/api/cosmic-market/buy', limitedBuy('cosmic'));
 
   // 구매: 검증 → 재화 차감 + 거래 기록 → 선수 생성(소유권) → 산 슬롯 표시를 한 번에 처리합니다(await 없음).
   route('POST', '/api/shop/buy', ({ req, body }) => {

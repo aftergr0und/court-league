@@ -1148,3 +1148,7 @@ body.sheet-open { overflow: hidden; }
 .dk-face.cs-face, .dk-face.cs-face.in { background: #07061A; box-shadow: 0 0 0 1px #8FA8FF; border-radius: 50%; }
 .sk-chip.s5.cs { --c: #8FA8FF; } .sk-chip.s5.cs .sk-ic { background: #07061A; box-shadow: 0 0 0 1px #8FA8FF, 0 0 8px rgba(127,232,255,.6); }
 @media (prefers-reduced-motion: reduce) { .cs-stars, .cs-aurora, .cs-art svg, .cs-league .dk-ladder li.now { animation: none; } }
+
+.cs-fold { margin: 14px 0; }
+.cs-fold > summary { cursor: pointer; font-weight: 700; padding: 10px 2px; }
+.cs-market .dkm-lim { color: #9ad8ff; }

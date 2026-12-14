@@ -105,7 +105,9 @@ test('S급 풀: 4스텝 특성마다 정확히 한 명(도깨비 특성은 도�
   const dok = shop.dokLegendPool(LEGENDS.concat(ex));
   assert.ok(dok.length === 3 && dok.every((l) => T[l.traitKey].family === 'dokkaebi'), '도깨비 시장 풀 3명');
   assert.ok(pool.every((l) => T[l.traitKey].family !== 'dokkaebi'), '일반 상점엔 도깨비 특성 없음');
-  const keys = pool.concat(dok).map((l) => l.traitKey);
+  const cos = shop.cosmicLegendPool(LEGENDS.concat(ex));
+  assert.ok(cos.length === 3 && pool.every((l) => !shop.isCosmicLegend(l)), '우주 정거장 풀 3명, 일반 상점엔 없음');
+  const keys = pool.concat(dok, cos).map((l) => l.traitKey);
   assert.equal(new Set(keys).size, keys.length, '특성 중복 없음');
   const elig = Object.keys(T).filter((k) => T[k].step === 4);
   assert.deepEqual(keys.slice().sort(), elig.slice().sort());

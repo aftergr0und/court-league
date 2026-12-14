@@ -543,7 +543,13 @@
     }).join('');
     var perRank = { on: 0, soon: 1, closed: 2 }; // (v27) 열려 있는 스페셜 리그를 맨 위에
     specialCh = specialCh.slice().sort(function (a, b) { return perRank[dkPeriod(a, p).st] - perRank[dkPeriod(b, p).st]; });
-    root.innerHTML = head + specialCh.map(function (ch) { return ch.id === 'cosmic' ? csLeagueHtml(ch, p) : dkLeagueHtml(ch, p); }).join('') + body;
+    // (12/14 Song 요청) 코스믹 리그는 접어서 맨 밑에 둬요.
+    var dokHtml = specialCh.filter(function (ch) { return ch.id !== 'cosmic'; }).map(function (ch) { return dkLeagueHtml(ch, p); }).join('');
+    var csHtml = specialCh.filter(function (ch) { return ch.id === 'cosmic'; }).map(function (ch) {
+      var st = dkPeriod(ch, p).st, lab = st === 'on' ? '열려 있어요' : st === 'soon' ? '곧 열려요' : '기간이 끝났어요';
+      return '<details class="cs-fold"><summary>🌌 코스믹 리그 · ' + lab + '</summary>' + csLeagueHtml(ch, p) + '</details>';
+    }).join('');
+    root.innerHTML = head + dokHtml + body + csHtml;
     dkTick();
   }
 
@@ -963,6 +969,7 @@
   function loadShop() {
     if (!state.me) return Promise.resolve();
     api('/api/dok-market').then(function (r) { state.dokMarket = r; state.dokOffset = (r.now || Date.now()) - Date.now(); if (parseHash().name === 'shop' && state.shop) drawShop(); }).catch(function () {});
+    api('/api/cosmic-market').then(function (r) { state.cosMarket = r; if (parseHash().name === 'shop' && state.shop) drawShop(); }).catch(function () {});
     return api('/api/shop').then(setShop).catch(function (e) {
       if (e && e.code === 'no_session') return handleErr(e);
       state.shopErr = e.message;
@@ -1000,25 +1007,31 @@
     if (m.until && t >= m.until) return { st: 'closed', text: '시장이 닫혔어요' };
     return { st: 'on', text: m.until ? '남은 기간 ' + dkLeft(m.until - t) : '열려 있어요' };
   }
-  function dokMarketHtml(cur) {
-    var m = state.dokMarket; if (!m || !m.items || !m.items.length) return '';
+  function limMarketHtml(kind, cur) {
+    var cos = kind === 'cos';
+    var m = cos ? state.cosMarket : state.dokMarket; if (!m || !m.items || !m.items.length) return '';
     var per = dokMarketPeriod(m); if (per.st === 'closed') return '';
+    var armKey = cos ? state.cosConfirm : state.dokConfirm, act = cos ? 'cos-buy' : 'dok-buy';
     var cards = m.items.map(function (it) {
-      var a = it.athlete, arm = state.dokConfirm === it.legendId, poor = cur != null && cur < it.price, btn;
+      var a = it.athlete, arm = armKey === it.legendId, poor = cur != null && cur < it.price, btn;
       if (it.owned) btn = '<button type="button" class="btn small" disabled>영입 완료</button>';
       else if (per.st !== 'on') btn = '<button type="button" class="btn small" disabled>아직 닫혀 있어요</button>';
       else if (poor) btn = '<button type="button" class="btn small" disabled>재화 ' + num(it.price - cur) + ' 부족</button>';
-      else btn = '<button type="button" class="btn small dkm-buy' + (arm ? ' arm' : '') + '" data-act="dok-buy" data-id="' + esc(it.legendId) + '">' + (arm ? num(it.price) + ' 재화로 영입 확정' : '영입하기') + '</button>';
+      else btn = '<button type="button" class="btn small dkm-buy' + (arm ? ' arm' : '') + '" data-act="' + act + '" data-id="' + esc(it.legendId) + '">' + (arm ? num(it.price) + ' 재화로 영입 확정' : '영입하기') + '</button>';
       return '<article class="dkm-card' + (it.owned ? ' owned' : '') + '"><span class="dkm-lim">한정</span>' +
         '<div class="mk-head">' + gradeBadge('S') + '<span class="nm">' + esc(a.name) + '</span><span class="dkm-price">' + num(it.price) + '<small> 재화</small></span></div>' +
         '<p class="mk-meta">' + esc(a.position) + ' · ' + esc(POS_NAME[a.position] || a.position) + ' · Lv ' + a.level + '</p>' +
         traitHtml(a.trait, a.style) + (a.story ? '<p class="mk-story">' + esc(a.story) + '</p>' : '') + statBars(a) +
         '<div class="arow"><span class="grow dkm-hp">체력 ' + a.hpMax + '</span>' + btn + '</div></article>';
     }).join('');
-    return '<section class="dk-league dk-market" id="dk-market"><div class="dk-mist" aria-hidden="true"></div>' +
-      '<header class="dk-hero"><p class="dk-kick"><span class="dk-badge">LIMITED</span><span id="dkm-period" class="dk-period">' + esc(per.text) + '</span></p>' +
-      '<h2 class="dk-title">도깨비 시장</h2>' +
-      '<p class="dk-sub">달 없는 밤, 도깨비 리그가 열린 동안만 서는 장터예요. 여기 선수들은 <b>일반 상점에는 나오지 않는 한정판 S급</b>이에요. 시장이 닫히면 다시 살 수 없어요. 선수마다 한 번씩 영입할 수 있어요.</p></header>' +
+    var title = cos ? '우주 정거장' : '도깨비 시장', pid = cos ? 'cosm-period' : 'dkm-period', cls = cos ? 'cs' : 'dk';
+    var sub = cos
+      ? '별과 별 사이에 떠 있는 정거장이에요. 코스믹 리그가 열린 동안만 문을 열고, 여기서만 파는 한정 선수가 있어요. 선수마다 한 번씩 영입할 수 있어요.'
+      : '달 없는 밤, 도깨비 리그가 열린 동안만 서는 장터예요. 여기 선수들은 <b>일반 상점에는 나오지 않는 한정판 S급</b>이에요. 시장이 닫히면 다시 살 수 없어요. 선수마다 한 번씩 영입할 수 있어요.';
+    return '<section class="dk-league dk-market' + (cos ? ' cs-market' : '') + '" id="' + (cos ? 'cosm' : 'dk') + '-market"><div class="dk-mist" aria-hidden="true"></div>' +
+      '<header class="dk-hero"><p class="dk-kick"><span class="dk-badge">LIMITED</span><span id="' + pid + '" class="dk-period">' + esc(per.text) + '</span></p>' +
+      '<h2 class="dk-title">' + title + '</h2>' +
+      '<p class="dk-sub">' + sub + '</p></header>' +
       '<div class="dkm-grid">' + cards + '</div></section>';
   }
   function drawShop() {
@@ -1030,7 +1043,7 @@
       '<div class="arow shop-bar"><span class="grow">다음 초기화까지 <b class="cd" id="shop-cd">' + fmtCd(shopRemainingMs()) + '</b></span>' +
       '<button type="button" class="btn small' + (armR ? ' danger' : '') + '" data-act="shop-reroll"' + (poorR ? ' disabled' : '') + '>' + (armR ? '한 번 더 눌러 새로고침 (' + sh.rerollCost + ' 재화)' : '새로고침 (' + sh.rerollCost + ' 재화)') + '</button></div>' +
       '<p class="hint">산 선수는 <a href="#team">선수단</a>에서 배치해요.</p></section>';
-    view.innerHTML = top + dokMarketHtml(cur) + '<div class="shop-grid">' + sh.slots.map(function (s) { return shopCardHtml(s, cur); }).join('') + '</div>';
+    view.innerHTML = top + limMarketHtml('dok', cur) + limMarketHtml('cos', cur) + '<div class="shop-grid">' + sh.slots.map(function (s) { return shopCardHtml(s, cur); }).join('') + '</div>';
   }
   // 카운트다운(1초마다 숫자만 바꾸고, 0이 되면 상점을 다시 불러와요)
   setInterval(function () {
@@ -1038,6 +1051,7 @@
     var left = shopRemainingMs(), el = $('#shop-cd');
     if (el) el.textContent = fmtCd(left);
     var dpe = $('#dkm-period'); if (dpe && state.dokMarket) dpe.textContent = dokMarketPeriod(state.dokMarket).text;
+    var cpe = $('#cosm-period'); if (cpe && state.cosMarket) cpe.textContent = dokMarketPeriod(state.cosMarket).text;
     if (left <= 0 && !state.shopLoading && Date.now() - (state.shopLoadedAt || 0) > 2500) {
       state.shopLoading = true;
       loadShop().then(function () { state.shopLoading = false; if (parseHash().name === 'shop') { toast('상점이 새로 바뀌었어요.'); drawShop(); } });
@@ -2166,7 +2180,21 @@ function loadTraits() {
       }).catch(function (err) { done(); handleErr(err); });
       return;
     }
-if (act === 'dok-buy') {
+if (act === 'cos-buy') {
+      if (state.cosConfirm !== id) {
+        state.cosConfirm = id; drawShop();
+        clearTimeout(state.cosTimer); state.cosTimer = setTimeout(function () { state.cosConfirm = null; if (parseHash().name === 'shop') drawShop(); }, 4000);
+        return;
+      }
+      state.cosConfirm = null; b.disabled = true;
+      api('/api/cosmic-market/buy', { method: 'POST', body: { legendId: id } }).then(function (r) {
+        toast('🛰️ ' + r.athlete.name + ' 선수를 영입했어요! 선수단에서 배치하세요.');
+        if (state.meInfo && state.meInfo.me) state.meInfo.me.currency = r.currency;
+        state.cosMarket = r.market; state.meInfo = null; return loadMe();
+      }).catch(handleErr).then(function () { if (parseHash().name === 'shop') drawShop(); });
+      return;
+    }
+    if (act === 'dok-buy') {
       if (state.dokConfirm !== id) {
         state.dokConfirm = id; drawShop();
         clearTimeout(state.dokTimer); state.dokTimer = setTimeout(function () { state.dokConfirm = null; if (parseHash().name === 'shop') drawShop(); }, 4000);

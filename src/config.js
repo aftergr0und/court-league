@@ -121,6 +121,8 @@ module.exports = {
   },
   // (12/13 Song) 도깨비 시장: 도깨비 특성 S급 선수는 일반 상점에 안 나오고, 도깨비 리그 기간에만 여기서 한정 판매해요.
   DOK_MARKET: { price: 150000 },
+  // (12/14 Song 요청) 우주 정거장: 코스믹 리그 기간에만 한정 판매. 특성(traitKey)별 가격.
+  COSMIC_MARKET: { prices: { comet_ex: 300000, gravity_set: 150000, event_horizon: 150000 } },
   TRAINING: {
     // 선수 1명을 대상으로 노력을 내고 즉시 경험치를 지급하는 훈련 등급.
     basic: { effort: 10, exp: 40 },
