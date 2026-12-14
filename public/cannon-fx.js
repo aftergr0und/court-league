@@ -33,6 +33,9 @@
     (rp.hitStops || []).forEach(function (h) { for (var i = 0; i < list.length; i++) if (Math.abs(h.t - list[i].t) < 30) h.hold = 0; });
     rp.cinePauses = (rp.cinePauses || []).concat(list);
     var oRate = rp.rateAt, oCam = rp.cameraAt, oQuiet = rp.cineQuiet;
+    // (12/15) 크게 보기(따라가기 카메라)에서도 바주카가 화면에 담기게: 컷신 동안 카메라 가로 위치를 공·바주카 가운데로 옮겨요
+    var oCamX = rp.camXAt;
+    if (oCamX) rp.camXAt = function (t) { var x0 = oCamX.call(this, t), e = cnCam(this, list, t); if (!e) return x0; var k = clamp((e.z - 1) / ((CN.z - 1) * 0.3), 0, 1); return x0 + (e.x - x0) * k; };
     rp.rateAt = function (e) { return Math.min(oRate.call(this, e), cnRate(list, e)); };
     rp.cameraAt = function (t) { var c0 = oCam.call(this, t), e = cnCam(this, list, t); return e && e.z > c0.z ? e : c0; };
     rp.cineQuiet = function (t) { for (var i = 0; i < list.length; i++) if (t >= list[i].t - 20 && t < list[i].t + 40) return true; return oQuiet ? oQuiet.call(this, t) : false; };

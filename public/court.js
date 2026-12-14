@@ -488,9 +488,20 @@
     this.impacts.sort(function (a, b) { return a.t - b.t; });
     // ---- (v25) 도깨비 수호신: 발동할 때마다 전용 컷신 + 스파이크(도깨비불/도깨비 방망이) 연출 목록 ----
     this.dokkaebi = []; this.wispByT = {};
-    skEvs.forEach(function (e) {
-      if (e.key !== 'dokkaebi' || e.phase !== 'use' || !self.players[e.pid]) return;
-      self.cutscenes.push({ t: e.t, key: 'dokkaebi', variant: e.variant || 'club', pid: e.pid, team: self.players[e.pid].team, label: e.label || '도깨비 수호신', len: DK_CS_LEN });
+    // (12/15 Song) 도깨비 컷신은 득점에 관여했을 때만: 도깨비 팀이 그 랠리를 따냈고, 도깨비가 우리 팀 마지막 두 번의 터치 안에 있을 때
+    var dkPend = [], dkTouch = [];
+    events.forEach(function (e) {
+      if (e.type === 'rally_start') { dkPend = []; dkTouch = []; }
+      else if (e.type === 'touch') dkTouch.push(e.p);
+      else if (e.type === 'skill' && e.key === 'dokkaebi' && e.phase === 'use' && self.players[e.pid]) dkPend.push(e);
+      else if (e.type === 'point') {
+        var last2 = dkTouch.filter(function (id) { return self.players[id] && self.players[id].team === e.team; }).slice(-2);
+        dkPend.forEach(function (u) {
+          if (self.players[u.pid].team !== e.team || last2.indexOf(u.pid) < 0) return;
+          self.cutscenes.push({ t: u.t, key: 'dokkaebi', variant: u.variant || 'club', pid: u.pid, team: self.players[u.pid].team, label: u.label || '도깨비 수호신', len: DK_CS_LEN });
+        });
+        dkPend = [];
+      }
     });
     this.cutscenes.sort(function (p, q) { return p.t - q.t; });
     this.touches.forEach(function (e) {
