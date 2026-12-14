@@ -138,6 +138,17 @@ function createApp(opts = {}) {
     return athletesLib.rosterFromLineup(byPos);
   };
 
+  // (12/14) S+ 선수는 한 팀에 한 명만: 예전에 두 명을 넣어 둔 덱은 경기를 시작하기 전에 덱을 고치게 해요.
+  const sPlusOver = (userId) => {
+    if (isAnyBot(userId)) return false;
+    const p = findPlayer(userId);
+    if (!p || !p.lineup) return false;
+    const byId = new Map();
+    for (const pos of athletesLib.POSITIONS) { const id = p.lineup[pos]; const a = id ? findAthlete(id) : null; if (a) byId.set(id, a); }
+    return athletesLib.sPlusInLineup(p.lineup, byId).length > 1;
+  };
+  const assertSPlus = (userId, who) => { if (sPlusOver(userId)) throw new HttpError(409, (who ? who + ': ' : '') + athletesLib.SPLUS_MSG + ' 선수단에서 덱을 바꿔 주세요.', 'splus_limit'); };
+
   // 출전 선수들의 특성({ S: 키, L: 키, WS: 키 }). 선수단이 없으면 특성 없음.
   const traitsOfUser = (userId) => {
     if (isAnyBot(userId)) { const t = botTeamOf(userId); return t ? Object.assign({}, t.traits) : {}; }
@@ -935,6 +946,7 @@ function createApp(opts = {}) {
   // 경기 신청 → PIN 생성
   route('POST', '/api/matches', ({ req, body }) => {
     const me = requirePlayer(req);
+    assertSPlus(me.id);
     const opp = findPlayer(body.opponentId);
     if (!opp || !opp.active) throw new HttpError(404, '상대를 찾을 수 없어요.', 'no_opponent');
     if (opp.id === me.id) throw bad('나 자신에게는 신청할 수 없어요.', 'self');
@@ -971,6 +983,7 @@ function createApp(opts = {}) {
   });
   route('POST', '/api/practice', ({ req, body }) => {
     const me = requirePlayer(req);
+    assertSPlus(me.id);
     if (!allowVirtualPvp) virtualOff();
     const team = practiceLib.getTeam(String(body.teamId == null ? '' : body.teamId));
     if (!team) throw new HttpError(404, '연습 상대를 찾을 수 없어요.', 'no_practice_team');
@@ -1004,6 +1017,7 @@ function createApp(opts = {}) {
   });
   route('POST', '/api/ranked-bot', ({ req, body }) => {
     const me = requirePlayer(req);
+    assertSPlus(me.id);
     if (!allowVirtualPvp) virtualOff();
     const team = botsLib.getBot(String(body.botId == null ? '' : body.botId));
     if (!team) throw new HttpError(404, '랭크 가상 상대를 찾을 수 없어요.', 'no_ranked_bot');
@@ -1038,6 +1052,7 @@ function createApp(opts = {}) {
   });
   route('POST', '/api/stages/:id/start', ({ req, params }) => {
     const me = requirePlayer(req);
+    assertSPlus(me.id);
     const day = stageToday();
     const st = stagesLib.stageFor(params.id, day); // 정복자는 오늘의 팀
     if (!st) throw new HttpError(404, '스테이지를 찾을 수 없어요.', 'no_stage');
@@ -1082,6 +1097,7 @@ function createApp(opts = {}) {
   // 상대가 PIN을 입력해 입장
   route('POST', '/api/matches/:id/join', ({ req, params, body }) => {
     const me = requirePlayer(req);
+    assertSPlus(me.id);
     const m = loadMatch(params.id);
     if (m.b !== me.id) throw new HttpError(403, '이 경기를 신청받은 사람만 입장할 수 있어요.', 'not_opponent');
     if (m.status !== 'waiting') throw new HttpError(409, '입장할 수 없는 경기예요. (이미 시작됐거나 끝났어요)', 'not_waiting');
@@ -1136,6 +1152,7 @@ function createApp(opts = {}) {
     if (kindOf(m) !== 'volley') throw new HttpError(409, '시뮬레이션 경기가 아니에요.', 'not_volley');
     if (m.status !== 'playing') throw new HttpError(409, '상대가 PIN으로 입장한 뒤에 시작할 수 있어요.', 'not_playing');
     if (m.sim) throw new HttpError(409, '이미 시작된 경기예요.', 'already_started');
+    assertSPlus(m.a); assertSPlus(m.b, '상대 팀');
     startVolley(m);
     store.save();
     return { match: matchView(m, me.id) };
@@ -1144,7 +1161,7 @@ function createApp(opts = {}) {
   // 내가 신청했고 상대가 입장해서 시작만 기다리는 배구 경기를 한 번에 모두 시작해요.
   route('POST', '/api/matches/start-all', ({ req }) => {
     const me = requirePlayer(req);
-    const ready = db.matches.filter((m) => m.a === me.id && m.status === 'playing' && !m.sim && kindOf(m) === 'volley');
+    const ready = db.matches.filter((m) => m.a === me.id && m.status === 'playing' && !m.sim && kindOf(m) === 'volley' && !sPlusOver(m.a) && !sPlusOver(m.b));
     for (const m of ready) startVolley(m);
     if (ready.length) store.save();
     return { started: ready.length, matches: ready.map((m) => matchView(m, me.id)) };

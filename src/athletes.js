@@ -284,7 +284,16 @@ function validateLineup({ lineup, ownedAthleteIds, athletesById }) {
     if (!a) return { error: '존재하지 않는 선수예요.' };
     if (a.position !== pos) return { error: `${a.name}은(는) ${pos} 포지션이 아니에요.` };
   }
+  const sp = sPlusInLineup(lineup, athletesById);
+  if (sp.length > 1) return { error: SPLUS_MSG };
   return { ok: true };
+}
+// (12/14 Song) S+ 선수는 한 팀(출전 덱)에 한 명만 쓸 수 있어요.
+const SPLUS_MSG = 'S+ 선수는 한 팀에 한 명만 출전할 수 있어요.';
+function sPlusInLineup(lineup, athletesById) {
+  const out = [];
+  for (const pos of POSITIONS) { const a = lineup && lineup[pos] ? athletesById.get(lineup[pos]) : null; if (a && a.grade === 'S+') out.push(pos); }
+  return out;
 }
 
 // 선수 특성(v8): 선수 ID로 정해지는 고유 특성 하나. 저장하지 않고 매번 계산하므로 기존 선수도 바로 특성을 가져요.
@@ -386,6 +395,6 @@ function teamOvr(roster) {
 
 module.exports = {
   POSITIONS, NAME_MAX, STORY_MAX, GRADES, GRADE_CUTS, gradeRank, gradeOfStats, positionScore, gradeScoreRange,
-  ovrOfStats, teamOvr, makeAthlete, currentStats, effectiveStats, statBonusOf, rosterFromLineup, validateLineup,
+  ovrOfStats, teamOvr, makeAthlete, currentStats, effectiveStats, statBonusOf, rosterFromLineup, validateLineup, sPlusInLineup, SPLUS_MSG,
   enhanceOf, traitKeyOf, traitOf, extraTraitKeyOf, extraTraitOf, limitBreakCandidates, limitBreakView, usageFromEvents, usageCountOf, emptyUsage, USAGE_FIELDS, LB_METRICS, traitKeysFor, starterTraitKey, traitsFromLineup, cleanTrait, cleanStyle, styleKeyOf, styleOf,
 };

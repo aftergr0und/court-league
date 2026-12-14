@@ -1237,7 +1237,8 @@
       '<span><small>재화</small><b class="money">' + num(me.currency) + '</b></span>' +
       (me.effort != null ? '<span><small>노력</small><b class="eff">' + num(me.effort) + '</b></span>' : '') + '</div>' +
       lbStripHtml(list, on) + '<div class="dk-slots">' + ['S', 'L', 'WS'].map(function (p, i) { return slotHtml(p, starters[i]); }).join('') + '</div>' +
-      (filled.length < 3 ? '<p class="hint">세 칸이 다 차야 경기에 나갈 수 있어요.</p>' : '') + '</section>';
+      (filled.length < 3 ? '<p class="hint">세 칸이 다 차야 경기에 나갈 수 있어요.</p>' : '') +
+      (filled.filter(function (a) { return a.grade === 'S+'; }).length > 1 ? '<p class="hint warn">S+ 선수는 한 팀에 한 명만 출전할 수 있어요. 한 명을 다른 선수로 바꿔야 경기를 할 수 있어요.</p>' : '') + '</section>';
 
     var pos = state.teamPos || '', sort = state.teamSort || 'grade';
     var shown = list.filter(function (a) { return !pos || a.position === pos; }).sort(function (a, b) {
@@ -1320,6 +1321,8 @@
       toast(missing.map(function (p) { return POS_NAME[p]; }).join(', ') + '까지 고르면 저장돼요.');
       return Promise.resolve();
     }
+    var athl = (state.meInfo && state.meInfo.athletes) || [], spN = ['S', 'L', 'WS'].filter(function (p) { return athl.some(function (x) { return x.id === lineup[p] && x.grade === 'S+'; }); }).length;
+    if (spN > 1) { toast('S+ 선수는 한 팀에 한 명만 출전할 수 있어요. 다른 S+ 선수를 먼저 빼 주세요.'); if (parseHash().name === 'team') renderTeam(); return Promise.resolve(); } // (12/14)
     return api('/api/me/lineup', { method: 'PUT', body: { lineup: lineup } }).then(function () {
       var a = changedPos && state.meInfo && (state.meInfo.athletes || []).filter(function (x) { return x.id === lineup[changedPos]; })[0];
       toast(a ? a.name + ' 선수가 ' + POS_NAME[changedPos] + ' 주전이 됐어요.' : '선수단을 저장했어요. 다음 경기부터 이 선수들이 출전해요.');

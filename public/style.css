@@ -1152,3 +1152,4 @@ body.sheet-open { overflow: hidden; }
 .cs-fold { margin: 14px 0; }
 .cs-fold > summary { cursor: pointer; font-weight: 700; padding: 10px 2px; }
 .cs-market .dkm-lim { color: #9ad8ff; }
+.hint.warn { color: #FFB84D; font-weight: 600; }

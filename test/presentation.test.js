@@ -38,3 +38,12 @@ test('연출 시간표: 히트스탑도 시간표 안의 멈춤이라 끝난 뒤
     return;
   }
 });
+
+test('(12/14) S+ 선수는 한 팀에 한 명만 덱에 넣을 수 있어요', () => {
+  const A = require('../src/athletes');
+  const mk = (id, position, grade) => ({ id, position, grade, name: id });
+  const by = new Map([['s', mk('s', 'S', 'S+')], ['l', mk('l', 'L', 'A')], ['w', mk('w', 'WS', 'S+')], ['w2', mk('w2', 'WS', 'S')]]);
+  const owned = [...by.keys()];
+  assert.ok(A.validateLineup({ lineup: { S: 's', L: 'l', WS: 'w' }, ownedAthleteIds: owned, athletesById: by }).error.includes('S+'));
+  assert.ok(A.validateLineup({ lineup: { S: 's', L: 'l', WS: 'w2' }, ownedAthleteIds: owned, athletesById: by }).ok);
+});
