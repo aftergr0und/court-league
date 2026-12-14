@@ -644,7 +644,9 @@
   function csRewardHtml(R, got) {
     if (!R) return '';
     var st = R.stats || {}, bon = R.statBonus || {};
-    var bars = [['attack', '공격'], ['speed', '스피드'], ['defense', '방어']].map(function (r) {
+    // (12/14) 세터는 스피드·토스만 보여줘요(방어·공격은 없어진 능력치)
+    var keys = R.position === 'S' ? [['speed', '스피드'], ['toss', '토스']] : [['attack', '공격'], ['speed', '스피드'], ['defense', '방어']];
+    var bars = keys.map(function (r) {
       var v = st[r[0]] || 0;
       return '<span class="dkr-l">' + r[1] + '</span><span class="dkr-bar"><i style="width:' + Math.min(100, v / 2) + '%"></i></span><b class="dkr-v">' + v + (bon[r[0]] ? '<small>+' + bon[r[0]] + '</small>' : '') + '</b>';
     }).join('');
