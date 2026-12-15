@@ -111,7 +111,7 @@ const DEFS = [
     rating: 1030, grade: 'A', level: 28, tactic: 'attack',
     members: { S: ['풀무 세터', 's2_tempo'], L: ['잿불 리베로', 'last_stand'], WS: ['용광로 윙', 'flame_core'] } },
   { id: 'aurora', name: '오로라 스타즈', theme: 'aurora', themeName: '극광', tagline: 'A급 완성형. 정밀 토스와 캐논 EX로 무장했어요.',
-    rating: 1050, grade: 'A', level: 26, tactic: 'attack',
+    rating: 1050, grade: 'A', level: 27, tactic: 'attack', // (12/16) 캐논 EX 너프(구속 ×1.5·쿨타임 38초) 뒤 사다리 순서를 지키려고 26 → 27
     members: { S: ['극광 세터', 'precision'], L: ['북극성 리베로', 'safehands'], WS: ['오로라 캐논', 'cannon'] } },
   { id: 'gale', name: '질풍 스톰라이더', theme: 'storm', themeName: '폭풍', tagline: '속공, 속공, 또 속공. 블로커가 따라오지 못해요.',
     rating: 1080, grade: 'A', level: 26, tactic: 'attack',

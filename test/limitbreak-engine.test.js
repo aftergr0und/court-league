@@ -24,8 +24,8 @@ test('(a) 주 특성만 있는 로스터의 결과는 변경 전과 바이트 �
   // 12/14 능력치·블로킹 개편(세터 토스·고정 능력치, 킬 블록 하향·블록 아웃 리베로 세이브)으로 엔진 결과가 바뀌어 해시를 다시 고정
   const passive = { 11: 'a8d08ef48f715252', 222: 'ca6c5e98013aae4c', 3333: 'ccac60191712b950' };
   // 12/14 메타 패치: 철벽 블록·캐논 EX·헌터 토스·철벽 디그·헌터 EX 수치가 바뀌어 액티브 해시만 다시 고정(패시브 해시는 그대로)
-  // 12/16 캐논 EX 구속 ×1.9 → ×1.5로 액티브 해시만 다시 고정
-  const active = { 11: '2152e3c94e94b23f', 222: 'f53b2b21e56ad651', 3333: '4ed1c8122310fcfe' };
+  // 12/16 캐논 EX 구속 ×1.9 → ×1.5, 쿨타임 16초 → 38초로 액티브 해시만 다시 고정
+  const active = { 11: 'c0943df5442d8ee6', 222: 'ff783edffb01a419', 3333: 'cbc05a7ebc00a155' };
   for (const seed of [11, 222, 3333]) {
     assert.equal(hash(run(seed, [T0, T1])), passive[seed], `passive seed ${seed}`);
     assert.equal(hash(run(seed, [A0, A1])), active[seed], `active seed ${seed}`);
