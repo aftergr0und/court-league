@@ -1175,6 +1175,18 @@
     this.col = colors(); this.frames = 0; this.size();
   }
   Renderer.prototype.label = function (k) { return this.th[k].label; };
+  // (12/16) 덧붙인 연출(우주·캐논)에서 그리기 오류가 나도 선수·공·경기 화면은 계속 그려지게: 오류가 난 연출만 건너뛰고,
+  //   그 안에서 save()만 하고 restore()하지 못한 상태(잘라내기·투명도·변환)를 연출 시작 전으로 되돌려요.
+  Renderer.prototype.safeFx = function (fn) {
+    var c = this.ctx;
+    if (!c._sd) { var s0 = c.save, r0 = c.restore; c._sd = { n: 0 }; c.save = function () { c._sd.n++; s0.call(c); }; c.restore = function () { if (c._sd.n > 0) c._sd.n--; r0.call(c); }; }
+    var d = c._sd.n;
+    try { fn(); } catch (e) {
+      while (c._sd.n > d) c.restore();
+      c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+      if (!this._fxErr) { this._fxErr = true; if (typeof console !== 'undefined') console.error('court fx', e); }
+    }
+  };
   // 휴대폰(좁은 화면): 안내 표시(구속·배너)는 화면 가운데를 가리지 않게 위쪽 가운데에
   Renderer.prototype.compact = function () { return typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 640px)').matches; };
   // 구속 표시용: 좁은 세로 화면 + 가로로 눕힌 휴대폰(낮은 화면·터치 기기)
@@ -1417,7 +1429,7 @@
     // 최후의 저항: 선수 뒤에 깔리는 붉은 오라
     if (st.sk && st.sk.ls) this.drawLastStand(st);
     this.drawDokkaebiWorld(st, 'back'); // (v25) 거대한 도깨비·도깨비불의 밤
-    if (root.CourtCosmic) root.CourtCosmic.world(this, st, 'back'); // (v27) 우주 코트(오로라·별·성운)·우주 기믹
+    if (root.CourtCosmic) this.safeFx(function () { root.CourtCosmic.world(self, st, 'back'); }); // (v27) 우주 코트(오로라·별·성운)·우주 기믹
     this.drawDokPassives(st); // (12/13) 도깨비 패시브 표식
     // 선수
     Object.keys(st.players).forEach(function (id) {
@@ -1498,8 +1510,8 @@
 
     this.drawDokkaebiWorld(st, 'front'); // (v25) 도깨비불 공·방망이 강타·착지
     this.drawPowerRecv(st); // (12/14) 강한 스파이크를 받는 리시버
-    if (root.CourtCosmic) root.CourtCosmic.world(this, st, 'front'); // (v27) 별빛 스파이크·은빛 혜성·빅뱅
-    if (root.CourtCannon) root.CourtCannon.world(this, st); // (12/15) 캐논 EX 바주카
+    if (root.CourtCosmic) this.safeFx(function () { root.CourtCosmic.world(self, st, 'front'); }); // (v27) 별빛 스파이크·은빛 혜성·빅뱅
+    if (root.CourtCannon) this.safeFx(function () { root.CourtCannon.world(self, st); }); // (12/15) 캐논 EX 바주카
     this.drawDokMoves(st); // (12/13) 도깨비 선수 전용 스파이크(오픈·퀵)·서브 연출
     // 스파이크 타격 이펙트(섬광·충격파·속도선)와 상단 중앙 구속 표시
     if (st.spike && st.spike.age >= 0) this.drawSpike(st);
@@ -1571,8 +1583,8 @@
       if (st.setFx) this.drawSetFx(st.setFx);
       c.restore();
     }
-    if (root.CourtCosmic) root.CourtCosmic.overlay(this, st); // (v27) 코스믹 게이지·우주 기믹 알림
-    if (root.CourtCannon) root.CourtCannon.overlay(this, st); // (12/15) 캐논 EX 바주카
+    if (root.CourtCosmic) this.safeFx(function () { root.CourtCosmic.overlay(self, st); }); // (v27) 코스믹 게이지·우주 기믹 알림
+    if (root.CourtCannon) this.safeFx(function () { root.CourtCannon.overlay(self, st); }); // (12/15) 캐논 EX 바주카
     if (rt && rt.c) this.drawCutscene(rt); // 4스텝 컷신 { c: 컷신, u: 시작 뒤 경과 ms } — 재생 시계를 멈춘 동안 화면(app.js)이 실제 시간으로 넘겨줘요
     if (st.phase === 'end') this.drawHighlights();
   };
@@ -2398,7 +2410,7 @@
 
   Renderer.prototype.drawCutscene = function (cs) {
     if (cs.c.key === 'dokkaebi') { this.drawDokkaebiCutscene(cs); return; }
-    if (cs.c.key === 'cosmos') { if (root.CourtCosmic) root.CourtCosmic.cutscene(this, cs); return; } // (v27) 코스믹 코트 단계 상승
+    if (cs.c.key === 'cosmos') { var me = this; if (root.CourtCosmic) this.safeFx(function () { root.CourtCosmic.cutscene(me, cs); }); return; } // (v27) 코스믹 코트 단계 상승
     var c = this.ctx, w = this.w, h = this.h, u = cs.u, k = cs.c, dir = k.team === 0 ? 1 : -1, pal = SK_PAL[k.key] || SK_PAL.hunter, key = CS_ALIAS[k.key] || k.key;
     var env = smooth(u / 260) * (1 - smooth((u - 1320) / 380)); if (env <= 0.002) return;
     var en = SKILL_EN[k.key] || SKILL_EN[key] || '', ko = k.label || '', i, a, g;

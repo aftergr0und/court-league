@@ -107,9 +107,12 @@
   function gaugeAt(cz, k, t) { var L = cz.gauge[k], i = lastLE(L, t); return i < 0 ? 0 : L[i].g; }
   function envAt(cz, t) { for (var i = 0; i < cz.env.length; i++) { var v = cz.env[i]; if (t >= v.t0 && t < v.t1 + 900) return v; } return null; }
   function teamName(R, k) { var th = R.th && R.th[k]; return th ? th.label : (k ? 'RED' : 'BLUE'); }
-  function halfX(R, k) { // 그 팀 코트(화면 m 단위) [왼쪽, 오른쪽]
-    var net = R.replay.court.netX, sL = R.vx0, sR = R.vx0 + R.w / R.s, side = R.replay.cosmic.side[k];
-    return side < 0 ? [sL, net] : [net, sR];
+  function halfX(R, k) { // 그 팀 코트(월드 m 단위) [왼쪽, 오른쪽]
+    // (12/16 Song) 예전엔 '지금 화면에 보이는 범위'로 잘라서, 크게 보기(카메라가 공을 따라감)에서 카메라가 움직이면
+    //   코스믹 코트 연출이 화면 안으로 쫓아와 모였고, 상대 코트로 넘어가면 폭이 음수가 되어 그리기 오류(선수 사라짐·화면 멈춤)가 났어요.
+    //   이제 전체 코트 보기와 똑같은 실제 코트 위치에 고정해요. 카메라는 그 위를 지나가기만 해요.
+    var net = R.replay.court.netX, L = R.L || R.replay.court.length || 18, full = R.fullSpan || (L + 2), pad = (full - L) / 2, side = R.replay.cosmic.side[k];
+    return side < 0 ? [-pad, net] : [net, L + pad];
   }
 
   /* ================= ① 코스믹 코트: 팀 코트의 우주 ================= */
