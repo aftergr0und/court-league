@@ -17,7 +17,7 @@ const isStageBotId = (id) => typeof id === 'string' && id.startsWith(STAGE_PREFI
 
 // 장(챕터). points: 이 장의 일반 스테이지는 몇 점 내기인지(12/12 Song 요청 '낮은 티어는 5점 내기', 보스는 기본 10점 그대로). 없으면 기본 규칙.
 // reward: 첫 클리어 기본 보상(장 안에서 뒤로 갈수록 최대 +60%, 보스는 ×1.5).
-const DOKKAEBI_UNTIL = Date.UTC(2026, 11, 15, 12, 45, 0); // 도깨비 리그 끝: 12/15 21:45 (한국 시간)
+const DOKKAEBI_UNTIL = Date.UTC(2026, 11, 15, 12, 45, 0); // 도깨비 리그 끝: 12/15 21:45 (한국 시간). (12/15) 도깨비 리그는 없앴지만 코스믹 리그 일정이 이 시각에 묶여 있어서 그대로 둬요.
 const CHAPTERS = [
   { id: 'bronze', name: '브론즈', tier: 'bronze', mode: 'branch', points: 5, desc: '한 팀을 이기면 여러 팀이 열려요. 마음에 드는 길로 가세요.', reward: { currency: 500, effort: 40 } },
   { id: 'silver', name: '실버', tier: 'silver', mode: 'branch', points: 5, desc: '갈래 길이 넓어져요. 보스를 열려면 두 팀을 이겨야 해요.', reward: { currency: 1000, effort: 60 } },
@@ -29,7 +29,8 @@ const CHAPTERS = [
   { id: 'conqueror', name: '정복자', tier: 'conqueror', mode: 'challenge', daily: true, desc: '가장 강한 팀들. 매일 오전 5시에 초기화되고 새 팀들이 나와요. 모두 이기면 오늘의 왕좌가 열려요.', reward: { currency: 10000, effort: 300 } },
   // (v25 12/13 Song 요청) 스페셜 스테이지: 도깨비 리그. 골드 보스를 깨면 열리고, 골드 난이도에서 정복자 난이도까지 10단계를 한 팀씩 올라가요.
   // 마지막 10단계 보스에 S+ 선수 '도깨비'가 나오고, 처음 이기면 그 '도깨비'를 보상으로 받아요(rewardAthlete).
-  { id: 'dokkaebi', name: '도깨비 리그', tier: 'dokkaebi', mode: 'linear', special: true,
+  // (12/15 Song 요청) 도깨비 리그 종료: retired 장은 화면·새 도전·잠금 해제 목록에서 빠져요. 예전 경기 기록·리플레이·보상 선수는 그대로라서 팀 정의는 남겨 둬요.
+  { id: 'dokkaebi', name: '도깨비 리그', tier: 'dokkaebi', mode: 'linear', special: true, retired: true,
     // 운영 기간(12/13 안내: '오늘 새벽부터 일주일 간'). until이 지나면 새 경기를 시작할 수 없어요(진행 중 경기는 끝까지). 늘리려면 DOKKAEBI_UNTIL만 바꾸면 돼요(코스믹 리그도 따라 움직여요).
     from: Date.UTC(2026, 11, 12, 17, 0, 0), until: DOKKAEBI_UNTIL, // (12/13 Song: 바로 시작, 남은 기간 2일 12시간으로 단축) 12/13 02:00 ~ 12/15 21:45 (한국 시간)
     desc: '달 없는 밤에만 열리는 도깨비들의 리그. 10단계를 모두 이기면 S+ 선수 \'도깨비\'가 내 팀에 와요.', reward: { currency: 4000, effort: 150 } },
@@ -467,16 +468,18 @@ function statusOf(stage, cleared) {
   const n = stage.from.filter((f) => cleared.has(f)).length;
   return n >= stage.need ? 'open' : 'locked';
 }
-const isUnlocked = (stage, cleared) => statusOf(stage, cleared) !== 'locked';
+const isRetired = (stage) => { const ch = stage && chapterById.get(stage.chapter); return !!(ch && ch.retired); };
+const isUnlocked = (stage, cleared) => statusOf(stage, cleared) !== 'locked'; // 끝난 장(retired)은 periodState가 'closed'라 새 경기를 막아요
 // 이 스테이지를 깨면 새로 열리는 스테이지(지금 기준)
 function unlockedBy(stageId, cleared, day) {
   const after = new Set(cleared); after.add(stageId);
-  return STAGES.filter((s) => !cleared.has(s.id) && s.id !== stageId && statusOf(s, cleared) === 'locked' && statusOf(s, after) === 'open').map((s) => stageFor(s.id, day));
+  return STAGES.filter((s) => !isRetired(s) && !cleared.has(s.id) && s.id !== stageId && statusOf(s, cleared) === 'locked' && statusOf(s, after) === 'open').map((s) => stageFor(s.id, day));
 }
 
 // 스페셜 장 운영 기간 밖이면 'soon'(아직) | 'closed'(끝남), 기간 안(또는 기간 없음)이면 null
 function periodState(stage, t) {
   const ch = stage && chapterById.get(stage.chapter);
+  if (ch && ch.retired) return 'closed';
   if (!ch || !ch.special) return null;
   if (ch.from && t < ch.from) return 'soon';
   if (ch.until && t >= ch.until) return 'closed';
@@ -512,7 +515,7 @@ function rewardView(R) {
 function view(cleared, t) {
   const day = t == null ? null : dayOf(t);
   const nameOf = (id) => (getStage(id) ? stageFor(id, day).team.name : id);
-  return CHAPTERS.map((ch) => {
+  return CHAPTERS.filter((ch) => !ch.retired).map((ch) => {
     const list = STAGES.filter((s) => s.chapter === ch.id).map((s) => stageFor(s.id, day)).map((s) => ({
       id: s.id, no: s.no, step: s.step, boss: s.boss, gate: s.gate, final: s.final, points: s.points,
       rewardAthlete: s.rewardAthlete ? rewardView(s.rewardAthlete) : null,
@@ -524,4 +527,4 @@ function view(cleared, t) {
   });
 }
 
-module.exports = { dayOf, nextResetAt, stageFor, conqDefIdOf, CONQ_POOL, CONQ_BOSSES, periodState, DOKKAEBI_REWARD, COSMOS_REWARD, DOKKAEBI_UNTIL, rewardView, rulesOf, STAGE_PREFIX, isStageBotId, CHAPTERS, NEW_DEFS, STAGES, REPLAY, getStage, teamOfStageBot, statusOf, isUnlocked, unlockedBy, view };
+module.exports = { dayOf, nextResetAt, stageFor, conqDefIdOf, CONQ_POOL, CONQ_BOSSES, periodState, isRetired, DOKKAEBI_REWARD, COSMOS_REWARD, DOKKAEBI_UNTIL, rewardView, rulesOf, STAGE_PREFIX, isStageBotId, CHAPTERS, NEW_DEFS, STAGES, REPLAY, getStage, teamOfStageBot, statusOf, isUnlocked, unlockedBy, view };

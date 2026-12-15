@@ -541,15 +541,9 @@
         '<summary>' + tierIcon(ch.tier, ch.name) + '<strong>' + esc(ch.name) + '</strong><span class="chip">' + esc(STAGE_MODE[ch.mode] || '') + '</span>' + (ch.daily ? '<span class="chip stg-daily-chip">매일 초기화</span>' : '') +
         '<span class="muted stg-cnt">' + ch.cleared + '/' + ch.total + (ch.cleared === ch.total ? ' ✓' : '') + '</span></summary>' + inner + '</details>';
     }).join('');
-    var perRank = { on: 0, soon: 1, closed: 2 }; // (v27) 열려 있는 스페셜 리그를 맨 위에
-    specialCh = specialCh.slice().sort(function (a, b) { return perRank[dkPeriod(a, p).st] - perRank[dkPeriod(b, p).st]; });
-    // (12/14 Song 요청) 코스믹 리그는 접어서 맨 밑에 둬요.
-    var dokHtml = specialCh.filter(function (ch) { return ch.id !== 'cosmic'; }).map(function (ch) { return dkLeagueHtml(ch, p); }).join('');
-    var csHtml = specialCh.filter(function (ch) { return ch.id === 'cosmic'; }).map(function (ch) {
-      var st = dkPeriod(ch, p).st, lab = st === 'on' ? '열려 있어요' : st === 'soon' ? '곧 열려요' : '기간이 끝났어요';
-      return '<details class="cs-fold"><summary>🌌 코스믹 리그 · ' + lab + '</summary>' + csLeagueHtml(ch, p) + '</details>';
-    }).join('');
-    root.innerHTML = head + dokHtml + body + csHtml;
+    // (12/15 Song 요청) 도깨비 리그는 끝났어요(서버가 더 보내지 않아요). 코스믹 리그를 스테이지 맨 위에 펼쳐서 보여줘요.
+    var csHtml = specialCh.filter(function (ch) { return ch.id === 'cosmic'; }).map(function (ch) { return csLeagueHtml(ch, p); }).join('');
+    root.innerHTML = csHtml + head + body;
     dkTick();
   }
 
@@ -581,56 +575,6 @@
       var cc = p.chapters.filter(function (c) { return c.daily; })[0];
       if (cq && cc) { cq.textContent = conqLeft(cc, p); if (cc.resetAt && Date.now() + (p.now ? p.now - Date.now() : 0) >= cc.resetAt) loadStages(); }
     }, 30000);
-  }
-  function dkRewardHtml(R, got) {
-    if (!R) return '';
-    var st = R.stats || {}, bon = R.statBonus || {};
-    var bars = [['attack', '공격'], ['speed', '스피드'], ['defense', '방어']].map(function (r) {
-      var v = st[r[0]] || 0;
-      return '<span class="dkr-l">' + r[1] + '</span><span class="dkr-bar"><i style="width:' + Math.min(100, v / 2) + '%"></i></span><b class="dkr-v">' + v + (bon[r[0]] ? '<small>+' + bon[r[0]] + '</small>' : '') + '</b>';
-    }).join('');
-    var pips = ''; for (var k = 1; k <= 4; k++) pips += '<i class="' + (k <= (st.penetration || 0) ? 'on' : '') + '"></i>';
-    bars += '<span class="dkr-l">관통</span><span class="dkr-pips">' + pips + '</span><b class="dkr-v">' + (st.penetration || 0) + '</b>';
-    var tr = R.trait || {};
-    return '<div class="dk-reward' + (got ? ' got' : '') + '">' +
-      '<div class="dkr-art" aria-hidden="true">' + dkMaskSvg() + '<span class="dkr-sp">S+</span></div>' +
-      '<div class="dkr-body"><p class="dkr-kicker">' + (got ? '획득 완료' : '최종 보상') + ' · S+ 등급 선수</p>' +
-      '<h3 class="dkr-name">' + esc(R.name) + ' <span class="dkr-pos">' + esc(R.position) + ' · Lv ' + R.level + '</span></h3>' +
-      '<div class="dkr-stats">' + bars + '</div>' +
-      '<p class="dkr-trait"><span class="step s5" title="5스텝">' + stepMark(5) + '</span><b>' + esc(tr.label || '') + '</b></p>' +
-      '<ul class="dkr-skills"><li><i class="wisp"></i><b>도깨비불 20%</b> 공이 도깨비불로 변해 천천히 떨어지고, 상대는 알아채지 못해요</li><li><i class="club"></i><b>도깨비 방망이 80%</b> 뒤에 나타난 거대한 도깨비가 관통력 3의 강타(최저 150km/h)를 내리쳐요</li></ul>' +
-      '</div></div>';
-  }
-  function dkMaskSvg() { // 도깨비 얼굴(뿔·눈·송곳니) 문양
-    return '<svg viewBox="0 0 64 64"><defs><linearGradient id="dkg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F6D27A"/><stop offset="1" stop-color="#A8741F"/></linearGradient></defs>' +
-      '<path d="M14 18 L9 3 L22 13 Z M50 18 L55 3 L42 13 Z" fill="url(#dkg)"/>' +
-      '<path d="M32 10 C17 10 10 21 10 33 C10 47 19 58 32 58 C45 58 54 47 54 33 C54 21 47 10 32 10 Z" fill="#141416" stroke="url(#dkg)" stroke-width="2.2"/>' +
-      '<path d="M18 27 L28 31 L19 35 Z M46 27 L36 31 L45 35 Z" fill="#FFCF5A"/><circle cx="22" cy="31" r="1.6" fill="#fff"/><circle cx="42" cy="31" r="1.6" fill="#fff"/>' +
-      '<path d="M20 44 Q32 52 44 44 Q32 49 20 44 Z" fill="#B3261E"/><path d="M24 45 L26 51 L28 46 Z M40 45 L38 51 L36 46 Z" fill="#F4EEDC"/>' +
-      '<path d="M26 20 Q32 16 38 20" stroke="url(#dkg)" stroke-width="1.6" fill="none"/></svg>';
-  }
-  function dkLeagueHtml(ch, p) {
-    var per = dkPeriod(ch, p), list = ch.stages, last = list[list.length - 1], R = last && last.rewardAthlete;
-    var got = last && last.status === 'cleared';
-    var curIdx = -1; list.forEach(function (s, i) { if (curIdx < 0 && s.status === 'open') curIdx = i; });
-    var lad = list.map(function (s, i) {
-      var cls = s.status === 'cleared' ? 'ok' : s.status === 'open' ? 'now' : '';
-      return '<li class="' + cls + (s.boss ? ' boss' : '') + '" title="' + (i + 1) + '단계 · ' + esc(s.team.name) + '"><span>' + (s.boss ? '鬼' : i + 1) + '</span></li>';
-    }).join('');
-    var DIFF = ['골드', '골드', '플래티넘', '플래티넘', '다이아', '다이아', '마스터', '마스터', '정복자', '보스'];
-    var cards = list.map(function (s, i) {
-      var html = stageCard(s, per.st === 'on' ? p : Object.assign({}, p, { active: p.active || { stage: '' } })); // 기간 밖이면 도전 버튼이 막혀요
-      return html.replace('<article class="stg-card', '<article data-diff="' + DIFF[i] + '" class="dk-card' + (i === curIdx ? ' cur' : '') + ' stg-card').replace('<span class="stg-no">' + s.no + '</span>', '<span class="dk-no">' + (i + 1) + '단계</span><span class="dk-diff">' + DIFF[i] + '</span>');
-    }).join('');
-    var lockMsg = !ch.unlocked ? '<p class="dk-lockmsg">🔒 골드 보스 <b>성채 방패단</b>을 이기면 1단계가 열려요.</p>' : '';
-    return '<section class="dk-league' + (per.st !== 'on' ? ' off' : '') + '" id="dk-league">' +
-      '<div class="dk-mist" aria-hidden="true"></div>' +
-      '<header class="dk-hero"><p class="dk-kick"><span class="dk-badge">SPECIAL STAGE</span><span id="dk-period" class="dk-period" data-period="' + esc(ch.id) + '" data-st="' + per.st + '">' + esc(per.text) + '</span></p>' +
-      '<h2 class="dk-title">도깨비 리그</h2><p class="dk-sub">' + esc(ch.desc) + '</p>' +
-      '<div class="dk-prog"><ol class="dk-ladder">' + lad + '</ol><span class="dk-cnt"><b>' + ch.cleared + '</b>/' + ch.total + '</span></div></header>' +
-      dkRewardHtml(R, got) + lockMsg +
-      '<details class="dk-list"' + (ch.unlocked ? ' open' : '') + '><summary>10단계 상대 보기</summary><div class="dk-grid">' + cards + '</div></details>' +
-      '</section>';
   }
   /* ---------- (v27) 스페셜 스테이지: 코스믹 리그(우주 테마) ---------- */
   function csPlanetSvg() { // 코스모스 문장: 고리 행성 + 궤도 + 별
@@ -970,8 +914,7 @@
   }
   function loadShop() {
     if (!state.me) return Promise.resolve();
-    api('/api/dok-market').then(function (r) { state.dokMarket = r; state.dokOffset = (r.now || Date.now()) - Date.now(); if (parseHash().name === 'shop' && state.shop) drawShop(); }).catch(function () {});
-    api('/api/cosmic-market').then(function (r) { state.cosMarket = r; if (parseHash().name === 'shop' && state.shop) drawShop(); }).catch(function () {});
+    api('/api/cosmic-market').then(function (r) { state.cosMarket = r; state.dokOffset = (r.now || Date.now()) - Date.now(); if (parseHash().name === 'shop' && state.shop) drawShop(); }).catch(function () {});
     return api('/api/shop').then(setShop).catch(function (e) {
       if (e && e.code === 'no_session') return handleErr(e);
       state.shopErr = e.message;
@@ -1011,7 +954,7 @@
   }
   function limMarketHtml(kind, cur) {
     var cos = kind === 'cos';
-    var m = cos ? state.cosMarket : state.dokMarket; if (!m || !m.items || !m.items.length) return '';
+    var m = state.cosMarket; if (!m || !m.items || !m.items.length) return '';
     var per = dokMarketPeriod(m); if (per.st === 'closed') return '';
     var armKey = cos ? state.cosConfirm : state.dokConfirm, act = cos ? 'cos-buy' : 'dok-buy';
     var cards = m.items.map(function (it) {
@@ -1045,14 +988,13 @@
       '<div class="arow shop-bar"><span class="grow">다음 초기화까지 <b class="cd" id="shop-cd">' + fmtCd(shopRemainingMs()) + '</b></span>' +
       '<button type="button" class="btn small' + (armR ? ' danger' : '') + '" data-act="shop-reroll"' + (poorR ? ' disabled' : '') + '>' + (armR ? '한 번 더 눌러 새로고침 (' + sh.rerollCost + ' 재화)' : '새로고침 (' + sh.rerollCost + ' 재화)') + '</button></div>' +
       '<p class="hint">산 선수는 <a href="#team">선수단</a>에서 배치해요.</p></section>';
-    view.innerHTML = top + limMarketHtml('dok', cur) + limMarketHtml('cos', cur) + '<div class="shop-grid">' + sh.slots.map(function (s) { return shopCardHtml(s, cur); }).join('') + '</div>';
+    view.innerHTML = top + limMarketHtml('cos', cur) + '<div class="shop-grid">' + sh.slots.map(function (s) { return shopCardHtml(s, cur); }).join('') + '</div>';
   }
   // 카운트다운(1초마다 숫자만 바꾸고, 0이 되면 상점을 다시 불러와요)
   setInterval(function () {
     if (parseHash().name !== 'shop' || !state.shop || !state.me) return;
     var left = shopRemainingMs(), el = $('#shop-cd');
     if (el) el.textContent = fmtCd(left);
-    var dpe = $('#dkm-period'); if (dpe && state.dokMarket) dpe.textContent = dokMarketPeriod(state.dokMarket).text;
     var cpe = $('#cosm-period'); if (cpe && state.cosMarket) cpe.textContent = dokMarketPeriod(state.cosMarket).text;
     if (left <= 0 && !state.shopLoading && Date.now() - (state.shopLoadedAt || 0) > 2500) {
       state.shopLoading = true;
@@ -1459,8 +1401,8 @@ function loadTraits() {
     view.innerHTML = '<section class="card tr-page"><div class="arow"><h2 class="grow">선수 도감</h2>' + filt + '</div>' + codexTabs('players') +
       sect('기본 S급', state.codex.s || [], '상점 S급 슬롯에 나오는 선수예요. 특성마다 한 명씩이고, 능력치는 Lv30 최대치예요.') +
       '<h2 class="cx-league-h dk">👹 도깨비 리그 선수</h2>' +
-      sect('도깨비 리그 S+', dokPlus, '도깨비 리그 10단계 보상이에요. 상점에는 나오지 않아요.') +
-      sect('도깨비 리그 S급 · 도깨비 시장 한정', state.codex.dok || [], '도깨비 리그 기간에만 도깨비 시장에서 ' + num(((state.codex.dok || [])[0] || {}).price || 150000) + ' 재화에 팔아요. 일반 상점에는 나오지 않아요.') +
+      sect('도깨비 리그 S+', dokPlus, '도깨비 리그 10단계 보상이었어요. 도깨비 리그는 12/15에 끝났어요.') +
+      sect('도깨비 리그 S급 · 도깨비 시장 한정', state.codex.dok || [], '도깨비 시장에서만 팔던 한정 선수예요. 도깨비 시장은 12/15에 문을 닫았어요.') +
       '<h2 class="cx-league-h cs">🌌 코스믹 리그 선수</h2>' +
       sect('코스믹 리그 S+', cosPlus, '코스믹 리그 10단계 보상이에요. 상점에는 나오지 않아요.') + '</section>';
   }
@@ -2211,20 +2153,6 @@ if (act === 'cos-buy') {
         toast('🛰️ ' + r.athlete.name + ' 선수를 영입했어요! 선수단에서 배치하세요.');
         if (state.meInfo && state.meInfo.me) state.meInfo.me.currency = r.currency;
         state.cosMarket = r.market; state.meInfo = null; return loadMe();
-      }).catch(handleErr).then(function () { if (parseHash().name === 'shop') drawShop(); });
-      return;
-    }
-    if (act === 'dok-buy') {
-      if (state.dokConfirm !== id) {
-        state.dokConfirm = id; drawShop();
-        clearTimeout(state.dokTimer); state.dokTimer = setTimeout(function () { state.dokConfirm = null; if (parseHash().name === 'shop') drawShop(); }, 4000);
-        return;
-      }
-      state.dokConfirm = null; b.disabled = true;
-      api('/api/dok-market/buy', { method: 'POST', body: { legendId: id } }).then(function (r) {
-        toast('👹 ' + r.athlete.name + ' 선수를 영입했어요! 선수단에서 배치하세요.');
-        if (state.meInfo && state.meInfo.me) state.meInfo.me.currency = r.currency;
-        state.dokMarket = r.market; state.meInfo = null; return loadMe();
       }).catch(handleErr).then(function () { if (parseHash().name === 'shop') drawShop(); });
       return;
     }

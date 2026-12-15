@@ -102,7 +102,7 @@ test('스테이지 경기: 잠긴 곳은 못 하고, 한 번에 하나만, 첫 �
   try {
     const A = await t.addUser('에이');
     const list = (await t.call('GET', '/api/stages', { token: A.token })).json;
-    assert.equal(list.total, stages.STAGES.length);
+    assert.equal(list.total, stages.STAGES.filter((s) => !stages.isRetired(s)).length); // (12/15) 끝난 도깨비 리그는 빼요
     assert.equal(list.cleared, 0);
     assert.deepEqual(list.open, ['pebble']);
     assert.equal(list.active, null);

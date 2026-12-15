@@ -100,13 +100,16 @@ test('도깨비 리그: 10단계 일렬, 골드 보스를 깨면 열리고, 마�
   before.add('rampart');
   assert.equal(stages.statusOf(list[0], before), 'open');
   assert.equal(stages.statusOf(list[1], before), 'locked');
-  const v = stages.view(before).find((c) => c.id === 'dokkaebi');
-  assert.ok(v.special);
-  assert.equal(v.stages[9].rewardAthlete.name, '도깨비');
-  assert.equal(v.stages[9].rewardAthlete.trait.step, 5);
+  // (12/15 Song 요청) 도깨비 리그 종료: 화면(view)에서 빠지고, 새로 열리는 목록에도 안 나와요. 기록·보상 선수 정의는 남아요.
+  assert.ok(ch.retired && stages.isRetired(list[0]));
+  assert.equal(stages.view(before).find((c) => c.id === 'dokkaebi'), undefined);
+  assert.equal(stages.periodState(list[0], Date.UTC(2026, 11, 13, 3, 0, 0)), 'closed');
+  const after = new Set(before); after.delete('rampart');
+  assert.ok(!stages.unlockedBy('rampart', after).some((s) => s.chapter === 'dokkaebi'));
+  assert.equal(stages.rewardView(stages.DOKKAEBI_REWARD).trait.step, 5);
 });
 
-test('도깨비 보스를 처음 이기면 S+ 도깨비(Lv30)를 한 번만 받는다', async () => {
+test('(12/15 종료) 도깨비 리그는 새 도전이 막히고 스테이지 목록에서 빠지지만, 예전에 깬 기록·받은 도깨비는 그대로', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'court-dk-'));
   const clock = { t: Date.UTC(2026, 11, 13, 3, 0, 0) };
   const app = createApp({ dataFile: path.join(dir, 'league.json'), adminPassword: 'pw', now: () => clock.t });
@@ -128,32 +131,22 @@ test('도깨비 보스를 처음 이기면 S+ 도깨비(Lv30)를 한 번만 받�
     const db = app.store.data;
     const list = stages.STAGES.filter((s) => s.chapter === 'dokkaebi');
     for (const s of ['rampart'].concat(list.slice(0, 9).map((x) => x.id))) db.matches.push({ id: 'pre_' + s, kind: 'volley', stage: s, a: me, b: 'stg:' + s, status: 'done', winnerId: me, econApplied: true, createdAt: 0 });
-    const play = async (win) => {
-      const st = await call('POST', '/api/stages/dk_boss/start', { token });
-      assert.equal(st.status, 200, JSON.stringify(st.json));
-      const m = db.matches.find((x) => x.id === st.json.match.id);
-      m.winnerId = win ? m.a : m.b;
-      clock.t = m.sim.endsAt + 1000;
-      await call('GET', '/api/state');
-      return (await call('GET', `/api/matches/${m.id}/summary`, { token })).json;
-    };
-    const owned = () => (db.players.find((p) => p.id === me).ownedAthleteIds || []).map((id) => db.athletes.find((a) => a.id === id)).filter((a) => a && a.legendId === 'dokkaebi');
-    const lose = await play(false);
-    assert.equal(owned().length, 0);
-    assert.equal(lose.stage.rewardAthlete, null);
-    const win = await play(true);
-    assert.equal(win.stage.firstClear, true);
-    assert.equal(win.stage.rewardAthlete.name, '도깨비');
-    assert.equal(win.stage.rewardAthlete.grade, 'S+');
-    const got = owned();
-    assert.equal(got.length, 1);
-    assert.equal(got[0].level, 30);
-    assert.equal(got[0].traitKey, 'dokkaebi');
-    assert.equal(got[0].origin, 'stage');
-    await play(true); // 다시 깨도 또 주지 않아요
-    assert.equal(owned().length, 1);
-    const st = (await call('GET', '/api/stages', { token })).json;
-    assert.equal(st.chapters.find((c) => c.id === 'dokkaebi').cleared, 10);
+    // 예전에 받은 S+ 도깨비(보상 선수)
+    const athletesLib = require('../src/athletes');
+    const R = stages.DOKKAEBI_REWARD;
+    const made = athletesLib.makeAthlete({ id: 'ath_dk', ownerId: me, name: R.name, story: R.story, position: R.position, potentialStats: Object.assign({}, R.potentialStats), level: R.level, exp: 0, createdAt: 0, wsStyle: R.wsStyle, traitKey: R.traitKey, grade: R.grade, legendId: R.legendId }).athlete;
+    made.origin = 'stage'; db.athletes.push(made);
+    const pl = db.players.find((p) => p.id === me); pl.ownedAthleteIds = (pl.ownedAthleteIds || []).concat(made.id);
+    const st = await call('POST', '/api/stages/dk_boss/start', { token });
+    assert.equal(st.status, 403);
+    assert.equal(st.json.code, 'special_closed');
+    const view = (await call('GET', '/api/stages', { token })).json;
+    assert.equal(view.chapters.find((c) => c.id === 'dokkaebi'), undefined);
+    assert.ok(view.chapters.some((c) => c.id === 'cosmic'));
+    assert.equal(view.total, stages.STAGES.filter((s) => s.chapter !== 'dokkaebi').length);
+    assert.equal((await call('GET', '/api/dok-market')).status, 404); // 도깨비 시장도 없어요
+    const team = (await call('GET', '/api/me', { token })).json;
+    assert.ok(JSON.stringify(team).includes('ath_dk') || db.athletes.some((a) => a.id === 'ath_dk' && a.ownerId === me));
     // 방출 환급은 S+ 기준가가 있어요
     assert.ok(shop.releasePrice('S+') > shop.releasePrice('S'));
   } finally { await new Promise((r) => app.server.close(r)); }
