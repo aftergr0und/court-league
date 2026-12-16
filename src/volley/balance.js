@@ -338,7 +338,7 @@ module.exports = {
     cos_king_nova: { step: 3, kind: 'passive', family: 'cosmic', theme: 'cosmic', exclusive: 'cosmic_boss', addedIn: 27, label: '빅뱅의 불꽃', desc: '스파이크 데미지 ×2, 블로킹당할 확률 -40%, 받는 데미지 -50%', pos: ['WS'], spikeDmgMul: 2.0, spikeBlockMul: 0.6, damageTakenMul: 0.5 },
 
     // ── 5스텝(v27): 코스믹 코트. S+ 세터 '코스모스'만 가져요(코스믹 리그 마지막 보상). 능력치 상승 + 게이지형 패시브(cosmic 설정).
-    cosmos: { step: 5, kind: 'passive', family: 'cosmic', theme: 'cosmic', exclusive: 'cosmic', addedIn: 27, label: '코스믹 코트', desc: '능력치 상승(스피드 +20, 토스 +30). 우리 팀이 상대 체력을 깎을 때마다 우주 게이지가 차요. 다 찰 때마다 1단계(가벼운 강화) → 2단계(좋은 강화, 별빛 스파이크) → 3단계(매우 강한 강화, 우주 스파이크)로 올라가 팀 전체의 공격 데미지·받는 데미지·리시브·이동·스파이크 구속이 좋아져요. 3단계로 경기를 이기면 마지막 공이 떠올라 빅뱅을 일으켜요', pos: ['S'], statBonus: { speed: 20, attack: 15, defense: 15 } },
+    cosmos: { step: 5, kind: 'passive', family: 'cosmic', theme: 'cosmic', exclusive: 'cosmic', addedIn: 27, label: '코스믹 코트', desc: '능력치 상승(스피드 +20, 토스 +30). 우리 팀이 상대 체력을 깎을 때, 그리고 우리 팀 스파이크가 상대 코트 바닥에 닿을 때마다 우주 게이지가 차요. 다 찰 때마다 1단계(가벼운 강화) → 2단계(좋은 강화, 별빛 스파이크) → 3단계(매우 강한 강화, 우주 스파이크)로 올라가 팀 전체의 공격 데미지·받는 데미지·리시브·이동·스파이크 구속이 좋아져요. 3단계로 경기를 이기면 마지막 공이 떠올라 빅뱅을 일으켜요', pos: ['S'], statBonus: { speed: 20, attack: 15, defense: 15 } },
   },
 
   // v27 코스믹 리그(cosmic.js): 코스믹 코트 게이지·단계 효과와 우주 기믹
@@ -346,6 +346,7 @@ module.exports = {
   //   envChance: 기믹이 없을 때 랠리마다 새 기믹이 일어날 확률, envGapMs: 기믹이 끝난 뒤 다음 기믹까지 최소 간격
   cosmic: {
     gauge: [260, 620, 1000],
+    spikeFloorGauge: 40, // (12/17 Song) 우리 팀 스파이크가 상대 바닥에 닿을 때마다(킬·관통·리시브 실패) 더 차는 게이지
     levels: [
       { dmgMul: 1.08, takenMul: 0.93, recvBonus: 0.03, moveMul: 1.03, spikeSpeedMul: 1.02 },
       { dmgMul: 1.2, takenMul: 0.84, recvBonus: 0.07, moveMul: 1.07, spikeSpeedMul: 1.06 },

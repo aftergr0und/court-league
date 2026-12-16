@@ -1,7 +1,7 @@
 'use strict';
 
 // cosmicEngine(v27 코스믹 리그, 12/14 Song 요청)
-//  ① 5스텝 '코스믹 코트'(S+ 세터 코스모스): 우리 팀이 상대 체력을 깎은 만큼 게이지가 차요. 다 찰 때마다 1→2→3단계로 올라가고,
+//  ① 5스텝 '코스믹 코트'(S+ 세터 코스모스): 우리 팀이 상대 체력을 깎은 만큼, 그리고 우리 스파이크가 상대 바닥에 닿을 때마다 게이지가 차요. 다 찰 때마다 1→2→3단계로 올라가고,
 //     단계가 오를수록 팀 전체 능력(공격 데미지·받는 데미지·리시브·이동·스파이크 구속)이 강해져요. 세트가 바뀌어도 이어져요.
 //     3단계에서 경기를 이기면 마무리 연출 '빅뱅'(경기 끝 시각을 bigBangMs만큼 늘려 화면이 연출을 다 보여 줘요).
 //  ② 우주 기믹(cfg.rules.gimmicks === 'cosmic', 코스믹 리그 경기만): 랠리가 시작될 때 일정 확률로 태양풍·감마선 폭발·블랙홀·유성우가 일어나요.
@@ -42,11 +42,22 @@ function lv(ctx, team) {
 // 상대 체력이 dmg만큼 깎였어요 → 공격 팀(코스믹 코트 팀이면) 게이지를 채워요.
 function onDamage(ctx, victim, dealt, tMs) {
   if (!ctx.cosmic || !(dealt > 0)) return;
-  const team = 1 - victim.team, s = ctx.cosmic[team];
+  charge(ctx, 1 - victim.team, dealt, tMs);
+}
+// (12/17 Song) 우리 팀 스파이크가 상대 코트 바닥에 닿으면(킬·관통·리시브 실패) 게이지가 spikeFloorGauge만큼 차요.
+function onSpikeFloor(ctx, team, tMs) {
+  if (!ctx.cosmic || !ctx.cosmic[team]) return;
+  const amt = C(ctx).spikeFloorGauge || 0;
+  if (amt > 0) charge(ctx, team, amt, tMs, 'spike_floor');
+}
+function charge(ctx, team, amt, tMs, cause) {
+  const s = ctx.cosmic[team];
   if (!s || s.level >= 3) return;
   const K = C(ctx);
-  s.gauge += dealt;
-  ctx.emit({ type: 'cosmic', phase: 'gauge', t: tMs, team, gauge: r1(s.gauge), level: s.level, max: K.gauge[K.gauge.length - 1] });
+  s.gauge += amt;
+  const ev = { type: 'cosmic', phase: 'gauge', t: tMs, team, gauge: r1(s.gauge), level: s.level, max: K.gauge[K.gauge.length - 1] };
+  if (cause) ev.cause = cause;
+  ctx.emit(ev);
   while (s.level < 3 && s.gauge >= K.gauge[s.level]) {
     s.level += 1;
     const L = K.levels[s.level - 1];
@@ -161,4 +172,4 @@ function finisher(ctx, winnerTeam, tMs) {
   return K.bigBangMs;
 }
 
-module.exports = { init, onDamage, dmgMul, spikeSpeedMul, takenMul, recvBonus, aimSigmaMul, envReactAdd, voyagerDmg, rallyTick, finisher, envOn, hasTrait };
+module.exports = { init, onDamage, onSpikeFloor, dmgMul, spikeSpeedMul, takenMul, recvBonus, aimSigmaMul, envReactAdd, voyagerDmg, rallyTick, finisher, envOn, hasTrait };

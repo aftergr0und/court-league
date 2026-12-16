@@ -39,6 +39,27 @@ test('코스믹 코트: 상대 체력을 깎으면 게이지가 차고 1→2→3
   assert.deepEqual(T.cosmos.pos, ['S']);
 });
 
+test('(12/17) 코스믹 코트: 우리 팀 스파이크가 상대 바닥에 닿으면 그 득점 시각에 게이지가 spikeFloorGauge만큼 찬다', () => {
+  const amt = volley.balance.cosmic.spikeFloorGauge;
+  assert.ok(amt > 0);
+  let n = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const r = sim(seed, [{ S: 'cosmos' }, {}]);
+    let prev = 0;
+    for (const e of r.events) {
+      if (e.type !== 'cosmic' || e.phase !== 'gauge') continue;
+      if (e.cause === 'spike_floor') {
+        n++;
+        assert.equal(e.team, 0);
+        assert.ok(Math.abs(e.gauge - prev - amt) < 0.2, `+${amt}`);
+        assert.ok(r.events.some((x) => x.type === 'point' && x.team === 0 && x.t === e.t && ['kill', 'penetration', 'reception_fail'].includes(x.reason)));
+      }
+      prev = e.gauge;
+    }
+  }
+  assert.ok(n >= 10, `스파이크 바닥 충전 ${n}번`);
+});
+
 test('코스믹 코트·기믹이 없는 경기는 cosmic 이벤트가 하나도 없다', () => {
   const r = sim(7, [{ S: 'wall' }, {}]);
   assert.equal(r.events.filter((e) => e.type === 'cosmic' || e.type === 'cosmic_env').length, 0);

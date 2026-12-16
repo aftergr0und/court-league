@@ -264,6 +264,7 @@ function runRally(ctx, serving) {
       ctx.log(rec.landMs, `${teamGa(ctx, def)} 공을 받지 못했습니다.`, 'fault');
       creditDirectScore(ctx, shot);
       ctx.killShot = shot;
+      if (ctx.cosmic && shot.kind === 'spike') cosmic.onSpikeFloor(ctx, att, rec.landMs); // 12/17 코스믹 코트: 스파이크가 바닥에 닿으면 충전
       return endRally(ctx, att, shot.kind === 'serve' ? 'ace' : 'kill', rec.landMs, serveMs);
     }
     if (!preRec) emitBall(ctx, shot.seg, rec.contactMs, shot.kind, 'contact'); // 블록 아웃을 살린 공은 위에서 이미 그렸어요
@@ -275,6 +276,7 @@ function runRally(ctx, serving) {
       emitBall(ctx, seg, land, 'pass', 'ground');
       creditDirectScore(ctx, shot);
       ctx.killShot = shot;
+      if (ctx.cosmic && shot.kind === 'spike') cosmic.onSpikeFloor(ctx, att, land);
       return endRally(ctx, att, 'penetration', land, serveMs);
     }
     if (rec.status === 'failed') {
@@ -285,6 +287,7 @@ function runRally(ctx, serving) {
       const save = rec.slide ? null : reception.slideSave(ctx, def, seg, rec);
       if (!save || save.status !== 'ok') {
         emitBall(ctx, seg, land, 'pass', 'ground');
+        if (ctx.cosmic && shot.kind === 'spike') cosmic.onSpikeFloor(ctx, att, land);
         return endRally(ctx, att, 'reception_fail', land, serveMs);
       }
       emitBall(ctx, seg, save.contactMs, 'pass', 'contact');
