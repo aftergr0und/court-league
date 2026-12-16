@@ -115,17 +115,17 @@ test('v20: 서브 마스터·점프 서브 에이스 — 발동한 서브는 스
   }
 });
 
-test('v20: 철벽 블록(액티브) — 블로킹 시도가 가능할 때 9초 구간이 열리고, 구간 중 블로킹이 더 자주 나온다', () => {
+test('v20: 철벽 블록(액티브) — 블로킹 시도가 가능할 때 7초 구간이 열리고, 구간 중 블로킹이 더 자주 나온다', () => {
   let on = 0, off = 0, blocksOn = 0, blocksOff = 0;
   for (const seed of SEEDS) {
     const r = run(seed, { S: 'wall' });
     const ms = r.events.find((e) => e.type === 'match_start');
     const sid = ms.teams[0].players.find((q) => q.pos === 'S').id;
     const us = skillEv(r, 'wall', 'use');
-    for (const u of us) assert.equal(u.durationMs, 9000);
+    for (const u of us) assert.equal(u.durationMs, 7000);
     const blocks = r.events.filter((e) => e.type === 'touch' && e.p === sid && e.action === 'block');
-    for (const b of blocks) { if (us.some((u) => b.t >= u.t && b.t < u.t + 9000)) blocksOn++; else blocksOff++; }
-    on += us.length * 9000; off += Math.max(0, r.durationMs - us.length * 9000);
+    for (const b of blocks) { if (us.some((u) => b.t >= u.t && b.t < u.t + 7000)) blocksOn++; else blocksOff++; }
+    on += us.length * 7000; off += Math.max(0, r.durationMs - us.length * 7000);
   }
   assert.ok(blocksOn > 0);
   assert.ok(blocksOn / on > blocksOff / Math.max(1, off), '구간 중 블로킹 비율이 더 높아야 함');

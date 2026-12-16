@@ -51,7 +51,7 @@
   var SKILL_ICON = ['①', '②', '③', '④'];
   // (v23) 필드 연출 대상: k = 'win'(지속 구간) | 'one'(한 번 터지는 버스트, len ms) | 'shots'(스파이크 N번이 끝날 때까지)
   var FX_DEF = { iron: { k: 'win', dur: 10000 }, sniper: { k: 'win', dur: 10000 }, poacher: { k: 'win', dur: 12000 }, quick_combo: { k: 'win', dur: 8000 },
-    wall: { k: 'win', dur: 9000 }, iron_wall_dig: { k: 'win', dur: 10000 }, hunt_set: { k: 'win', dur: 10000 },
+    wall: { k: 'win', dur: 7000 }, iron_wall_dig: { k: 'win', dur: 10000 }, hunt_set: { k: 'win', dur: 10000 },
     server: { k: 'one', len: 900 }, jump_serve_ace: { k: 'one', len: 1100 }, hunter: { k: 'one', len: 900 }, hunt_exec: { k: 'one', len: 1100 }, cannon: { k: 'shots' },
     aurora_set: { k: 'win', dur: 12000 }, tidal_dig: { k: 'win', dur: 8000 }, comet_spike: { k: 'win', dur: 10000 }, comet_ex: { k: 'win', dur: 14000 }, gravity_set: { k: 'win', dur: 10000 }, event_horizon: { k: 'win', dur: 10000 }, // (v27) 우주 4스텝
    
