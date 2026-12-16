@@ -53,7 +53,7 @@
   var FX_DEF = { iron: { k: 'win', dur: 10000 }, sniper: { k: 'win', dur: 10000 }, poacher: { k: 'win', dur: 12000 }, quick_combo: { k: 'win', dur: 8000 },
     wall: { k: 'win', dur: 9000 }, iron_wall_dig: { k: 'win', dur: 10000 }, hunt_set: { k: 'win', dur: 10000 },
     server: { k: 'one', len: 900 }, jump_serve_ace: { k: 'one', len: 1100 }, hunter: { k: 'one', len: 900 }, hunt_exec: { k: 'one', len: 1100 }, cannon: { k: 'shots' },
-    aurora_set: { k: 'win', dur: 12000 }, tidal_dig: { k: 'win', dur: 8000 }, comet_spike: { k: 'win', dur: 10000 }, comet_ex: { k: 'win', dur: 10000 }, gravity_set: { k: 'win', dur: 10000 }, event_horizon: { k: 'win', dur: 10000 }, // (v27) 우주 4스텝
+    aurora_set: { k: 'win', dur: 12000 }, tidal_dig: { k: 'win', dur: 8000 }, comet_spike: { k: 'win', dur: 10000 }, comet_ex: { k: 'win', dur: 14000 }, gravity_set: { k: 'win', dur: 10000 }, event_horizon: { k: 'win', dur: 10000 }, // (v27) 우주 4스텝
    
     dok_gamtu: { k: 'win', dur: 12000 }, dok_ttukttak: { k: 'win', dur: 10000 }, dok_onefoot: { k: 'win', dur: 10000 }, dok_lure: { k: 'shots' },
     phantom_feint: { k: 'shots' }, counter_set: { k: 'one', len: 1400 }, riposte_dig: { k: 'win', dur: 10000 }, life_drain: { k: 'win', dur: 12000 } }; // (v26) 개성 특성 // (12/13) 도깨비 리그 특성 // (v24) 오로라·타이달·코메트도 지속 구간 필드 연출
