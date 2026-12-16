@@ -1369,7 +1369,7 @@
     var cam = this.replay.cameraAt(st.t), z = cam.z, tx = 0, ty = 0;
     if (z > 1.001) {
       // 따라가기 보기에서는 화면 가운데를 축으로 확대해요(득점 자리에 고정한 화면이 네트 쪽으로 밀리지 않게)
-      tx = clamp(this.w / 2 - z * (this.follow ? this.w / 2 : this.X(cam.x)), this.w - z * this.w, 0);
+      tx = clamp(this.w / 2 - z * (this.follow && !cam.pin ? this.w / 2 : this.X(cam.x)), this.w - z * this.w, 0);
       ty = clamp(this.h * 0.58 - z * this.Y(cam.y), this.h - z * this.h, 0);
     }
     this.cam = { z: z, tx: tx, ty: ty };

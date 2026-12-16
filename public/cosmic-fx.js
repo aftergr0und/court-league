@@ -80,6 +80,30 @@
       for (var si = 0; si < EXC.n; si++) { var an = rnd(o.seed + si * 3.7) * 6.283, rr = 0.45 + 1.35 * Math.pow(rnd(o.seed + si * 7.3), 0.8); // (12/14) 사방으로 불규칙하게(가깝고 먼 별이 섞여요)
         o.cine.stars.push({ d: EXC.star0 + si * EXC.starGap + Math.round((rnd(o.seed + si * 2.1) - 0.5) * EXC.starGap * 0.9), dx: Math.cos(an) * rr * (P0side(rp, o) ) * (0.8 + 0.5 * rnd(si + 40)), dy: Math.sin(an) * rr * (0.6 + 0.5 * rnd(si + 50)), lx: (rnd(o.seed + si * 11) - 0.5) * 3.2, arr: (rnd(o.seed + si * 17) - 0.5) * 70, sz: 0.8 + 0.5 * rnd(o.seed + si * 23) }); }
     });
+    if (cz.ex.some(function (o) { return !!o.cine; }) || cz.bang) {
+      var oCamX = rp.camXAt;
+      rp.camXAt = function (t) {
+        var x0 = oCamX.call(this, t), fx = null, k = 0;
+        for (var i = 0; i < cz.ex.length; i++) {
+          var o = cz.ex[i], C = o.cine; if (!C) continue;
+          var d = t - o.t;
+          if (d < -EXC.pre || d > C.landD + 500) continue;
+          if (d < 0) { k = smooth((d + EXC.pre) / EXC.pre); fx = C.x; }
+          else if (d <= EXC.out0) { k = 1; fx = C.x; }
+          else if (d <= C.landD) { k = 1; fx = C.x + (o.landX - C.x) * smooth((d - EXC.out0) / (C.landD - EXC.out0)); }
+          else { k = 1 - smooth((d - C.landD) / 500); fx = o.landX; }
+          return x0 + (fx - x0) * k;
+        }
+        if (cz.bang) {
+          var B = cz.bang, u = t - B.t;
+          if (u >= 0) {
+            fx = u < BANG_HIDE ? B.x0 : B.x0 + (B.x1 - B.x0) * ease2((u - BANG_HIDE) / 1300);
+            k = smooth(u / 600);
+          }
+        }
+        return fx == null ? x0 : x0 + (fx - x0) * k;
+      };
+    }
     if (cz.ex.some(function (o) { return o.cine; })) {
       var oSlow = rp.slowAt, oRate = rp.rateAt, oCam = rp.cameraAt;
       rp.slowAt = function (t) { var v = oSlow.call(this, t), d = this.hitStops && this.hitStops.length ? t - this.lagAt(t) : t; return Math.min(v, exSlow(cz, d)); };
@@ -355,7 +379,7 @@
     for (var i = 0; i < cz.ex.length; i++) { var o = cz.ex[i], C = o.cine; if (!C) continue; var d = t - o.t;
       if (d < -EXC.zin || d > EXC.out1) continue;
       var k = d < 0 ? smooth((d + EXC.zin) / EXC.zin) : d < EXC.out0 ? 1 : 1 - smooth((d - EXC.out0) / (EXC.out1 - EXC.out0));
-      if (k > 0.001) return { z: 1 + (EXC.z - 1) * k, x: C.x, y: C.y }; }
+      if (k > 0.001) return { z: 1 + (EXC.z - 1) * k, x: C.x, y: C.y, pin: true }; }
     return null;
   }
   // 별 하나(5각 별 + 빛). 별이 생기는 순간 띵 하고 커졌다가 반짝여요
