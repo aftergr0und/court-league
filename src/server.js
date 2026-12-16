@@ -544,6 +544,7 @@ function createApp(opts = {}) {
     return {
       s: shopLib.legendPool(db.legends).map((l) => pick(l, { source: 'shop' })),
       dok: shopLib.dokLegendPool(db.legends).map((l) => pick(l, { source: 'dok_market', price: cfg.DOK_MARKET.price })),
+      cosmic: shopLib.cosmicLegendPool(db.legends).map((l) => pick(l, { source: 'cosmic_market', price: cfg.COSMIC_MARKET.prices[l.traitKey] })),
       sPlus: [pick(stagesLib.DOKKAEBI_REWARD, { grade: 'S+', source: '도깨비 리그 10단계 보상' }), pick(stagesLib.COSMOS_REWARD, { grade: 'S+', source: '코스믹 리그 10단계 보상' })],
     };
   });

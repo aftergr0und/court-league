@@ -1153,3 +1153,20 @@ body.sheet-open { overflow: hidden; }
 .cs-fold > summary { cursor: pointer; font-weight: 700; padding: 10px 2px; }
 .cs-market .dkm-lim { color: #9ad8ff; }
 .hint.warn { color: #FFB84D; font-weight: 600; }
+
+
+/* ---------- (12/16) 경기 탭 · 선택된 탭 색 ---------- */
+.tabs { min-height: 44px; }
+.tabs .tab { min-height: 40px; transition: background-color .15s ease, color .15s ease; }
+.tabs .tab[aria-current="page"] { padding: 6px 12px; color: var(--on-accent); background: var(--accent); border-bottom: 0; border-radius: 999px; }
+.tabs .tab[aria-current="page"]::after { content: none; }
+.tabs .tab:not([aria-current="page"]):hover { background: var(--bg); border-radius: 999px; }
+.tab-badge { z-index: 1; }
+.play-tabs { display: flex; width: 100%; min-height: 40px; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: 12px; background: var(--bg); }
+.play-tabs a { display: flex; flex: 1 1 0; min-width: 0; min-height: 40px; align-items: center; justify-content: center; gap: 4px; border-radius: 9px; color: var(--muted); font-weight: 800; text-decoration: none; }
+.play-tabs a.on { color: var(--on-accent); background: var(--accent); }
+.play-tabs .live-dot { flex: none; margin: 0; }
+.mk-filter .btn.on, .card .mk-filter .btn.on:not(.primary):not(.danger) { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+@media (prefers-reduced-motion: reduce) {
+  .tabs .tab { transition: none; }
+}

@@ -464,3 +464,13 @@ test('일괄 시작: 내가 신청했고 상대가 입장한 배구 경기만 �
     assert.equal((await t.call('POST', `/api/matches/${m3.id}/start`, { token: td })).status, 200);
   } finally { await t.close(); }
 });
+
+test('코덱스: 코스믹 마켓 S급은 일반 상점 선수와 분리해 반환한다', async () => {
+  const t = await boot();
+  try {
+    const codex = await t.call('GET', '/api/codex');
+    assert.equal(codex.status, 200);
+    assert.deepEqual(codex.json.cosmic.map((l) => l.traitKey).sort(), ['comet_ex', 'event_horizon', 'gravity_set']);
+    assert.ok(codex.json.cosmic.every((cosmic) => !codex.json.s.some((normal) => normal.traitKey === cosmic.traitKey)));
+  } finally { await t.close(); }
+});
