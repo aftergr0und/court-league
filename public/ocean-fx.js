@@ -648,8 +648,8 @@
     var rs = roll ? Math.cos(roll) : 1; if (Math.abs(rs) < 0.22) rs = rs < 0 ? -0.22 : 0.22;
     c.save(); c.save(); c.globalCompositeOperation = 'lighter'; glow(c, Lw * 0.05, 0, Lw * 0.62, SEA.cyan, 0.28); c.restore(); if (rs !== 1) c.scale(1, rs);
     if (!wave) { drawSpermWhale(c, Lw, t, flap); c.restore(); return; }
-    var N = 12, X0 = -Lw * 0.64, X1 = Lw * 0.56, W = (X1 - X0) / N;
-    function off(x) { var xn = (x - X0) / (X1 - X0), am = wave * Lw * 0.085 * Math.pow(1 - xn, 1.5); return am * Math.sin(ph - xn * 3.6); }
+    var N = 22, X0 = -Lw * 0.64, X1 = Lw * 0.56, W = (X1 - X0) / N;
+    function off(x) { var xn = (x - X0) / (X1 - X0), am = wave * Lw * 0.06 * Math.pow(1 - xn, 1.8); return am * Math.sin(ph - xn * 2.6); }
     for (var i = 0; i < N; i++) {
       var xa = X0 + i * W, xb = xa + W, xm = (xa + xb) / 2, yo = off(xm), sl = (off(xb) - off(xa)) / W;
       c.save(); c.beginPath(); c.rect(xa - (i ? 0.8 : Lw), -Lw, W + (i ? 1.6 : Lw) + (i === N - 1 ? Lw : 0), Lw * 2); c.clip();
@@ -673,6 +673,15 @@
     c.strokeStyle = 'rgba(8,20,28,0.8)'; c.lineWidth = Math.max(1, Lw * 0.004); c.stroke();
     var rim = c.createLinearGradient(0, -H * 1.25, 0, 0); rim.addColorStop(0, 'rgba(200,250,252,0.55)'); rim.addColorStop(1, 'rgba(200,250,252,0)'); c.fillStyle = rim; c.fill();
     c.restore();
+  }
+  // (12/17 Song) 고래 진행 각도: 솟구친 자세 → 공의 진행 방향(앞뒤로 넓게 평균 내서 부드럽게) → 착수 자세. 고래가 갑자기 뒤집히거나 꺾이지 않아요.
+  function angLerp(a, b, k) { var d = ((b - a + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; return a + d * k; }
+  function whaleAng(R, w, d, t, d2) {
+    var A = R.replay.ballAt(t - 90), B = R.replay.ballAt(t + 130), vel = -Math.PI / 2;
+    if (A && B && A.vis && B.vis) { var dx = R.X(B.x) - R.X(A.x), dy = R.Y(B.y) - R.Y(A.y); if (Math.hypot(dx, dy) > 2) vel = Math.atan2(dy, dx); }
+    var pre = -Math.PI / 2 + d2 * 1.0, land = Math.PI / 2 - d2 * 0.45;
+    var a1 = angLerp(pre, vel, smooth(d / 500));
+    return angLerp(a1, land, smooth((d - (w.landMs - 320)) / 320));
   }
   function whaleState(R, w, t) {
     var rp = R.replay, pre = rp.cpNow && rp.cpNow.o === w.pause;
@@ -728,9 +737,9 @@
         c.restore();
         if (u > 440) { // 고래 몸은 선수들 뒤에서 솟아요
         c.save(); c.beginPath(); c.rect(-1e4, -1e4, 2e4, g + 1e4 - 2); c.clip();
-        var spin = 2 * Math.PI * smooth((u - 520) / 420); // 솟구치며 몸을 한 바퀴 비틀어요
-        c.translate(x0, headTop + Lw * 0.53); c.rotate(-Math.PI / 2 + d2 * (0.5 * (1 - tilt) + 1.0 * tilt) + Math.sin(u / 110) * 0.06 * (1 - tilt)); c.scale(1, d2);
-        drawWhaleMove(c, Lw, t, Math.sin(u / 55) * 0.5, 0.9 - 0.4 * tilt, u / 70, spin);
+        var spin = 0; // (12/17 Song) 솟구칠 때 뒤집지 않아요(자연스럽게)
+        c.translate(x0, headTop + Lw * 0.53); c.rotate(-Math.PI / 2 + d2 * (0.5 * (1 - tilt) + 1.0 * tilt) + Math.sin(u / 260) * 0.04 * (1 - tilt)); c.scale(1, d2);
+        drawWhaleMove(c, Lw, t, Math.sin(u / 160) * 0.25, 0.55 - 0.15 * tilt, u / 160, spin);
         c.restore();
         // 솟구친 몸에서 쏟아지는 물(몸 축을 따라 떨어지는 물줄기)
         c.save();
@@ -757,7 +766,7 @@
     }
     if (S.ph === 'fly') {
       var b = R.replay.ballAt(t), b2 = R.replay.ballAt(t + 30); if (!b || !b.vis) return;
-      var hx = R.X(b.x), hy = R.Y(b.y), ang = b2 && b2.vis ? Math.atan2(R.Y(b2.y) - hy, R.X(b2.x) - hx) : -Math.PI / 2;
+      var hx = R.X(b.x), hy = R.Y(b.y), ang = whaleAng(R, w, S.d, t, d2);
       // (12/17) 공이 화면 위로 넘어갈 만큼 높이 뜨면 고래 몸이 통째로 화면 밖으로 나가요: 몸은 화면 안쪽에 붙잡아 둬요(공은 화면 위)
       var topW = R.cam ? -R.cam.ty / (R.cam.z || 1) : 0, sA = Math.sin(ang), minY = Math.min(hy, hy - sA * Lw * 0.9) - s * 0.5; hy += Math.max(0, topW + s * 0.4 - minY);
       var ca2 = Math.cos(ang), sa2 = Math.sin(ang), px = hx - ca2 * Lw * 0.45, py = hy - sa2 * Lw * 0.45 + s * 0.3;
@@ -774,9 +783,8 @@
         return;
       }
       c.save(); c.beginPath(); c.rect(-1e4, -1e4, 2e4, g + 1e4 - 2); c.clip();
-      c.translate(px, py); c.rotate(ang); if (ca2 < 0) c.scale(1, -1);
-      var roll2 = 2 * Math.PI * smooth((S.d - w.landMs * 0.22) / (w.landMs * 0.45));
-      drawWhaleMove(c, Lw, t, Math.sin(S.d / 60) * 0.55, 0.85, S.d / 55, roll2);
+      c.translate(px, py); c.rotate(ang); if (d2 < 0) c.scale(1, -1);
+      drawWhaleMove(c, Lw, t, Math.sin(S.d / 170) * 0.28, 0.5, S.d / 150, 0);
       c.restore();
       // 지나온 자리에 남는 물 고리(몸을 감싸며 뒤로 퍼져요)
       c.save(); c.globalCompositeOperation = 'lighter';
@@ -842,7 +850,7 @@
       var ang = Math.PI / 2 - w.dir * 0.45 * ((R.X(1) - R.X(0)) > 0 ? 1 : -1), sink = Lw * 0.5 + easeOut(d / 520) * Lw * 0.55;
       c.save(); c.beginPath(); c.rect(-1e4, -1e4, 2e4, g + 1e4 - 2); c.clip();
       c.translate(x + Math.cos(ang) * (sink - Lw), g + Math.sin(ang) * (sink - Lw)); c.rotate(ang); if (Math.cos(ang) < 0) c.scale(1, -1);
-      drawWhaleMove(c, Lw, d, Math.sin(d / 45) * 0.6, 0.6 * (1 - d / 520), d / 40, 0); c.restore();
+      drawWhaleMove(c, Lw, d, Math.sin(d / 130) * 0.3, 0.35 * (1 - d / 520), d / 130, 0); c.restore();
     }
     // 거대한 물기둥: 솟구쳤다가(0~450ms) 꼭대기부터 무너져요
     var colH = d < 450 ? s * 9 * easeOut(d / 450) : s * 9 - 0.5 * 9.8 * s * Math.pow((d - 450) / 1000, 2) * 1.6, colA = 1 - smooth((d - 900) / 900);
