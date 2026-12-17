@@ -11,6 +11,7 @@ const setting = require('./setting');
 const attack = require('./attack');
 const block = require('./block');
 const cosmic = require('./cosmic');
+const deepsea = require('./deepsea');
 const { DIR, depthX, findRole, whoGa, who, teamGa } = require('./ctx');
 const { planMove, commitMove } = require('./movement');
 
@@ -165,6 +166,7 @@ function setFormation(ctx, serving) {
 
 // 득점 처리: 점수, 로그, 양 팀 체력 회복
 function endRally(ctx, scorer, reason, atMs, serveMs) {
+  if (ctx.deepsea) deepsea.tick(ctx, atMs); // v28 심해: 득점 시각까지 밀린 파도·출혈 처리
   const rallyMs = Math.max(0, atMs - serveMs);
   creditSkill(ctx, scorer, reason);
   const deficit = ctx.score[1 - scorer] - ctx.score[scorer];
@@ -205,6 +207,7 @@ function runRally(ctx, serving) {
 
   ctx.rallySkillShot = null;
   ctx.rallyGuard = null;
+  if (ctx.deepsea) ctx.deepsea.fish = null; // v28 샤크: 공에 붙은 물고기는 랠리가 끝나면 떨어져요
   for (const p of ctx.players) p.chain = 0; // v26 랠리 러너: 랠리마다 초기화
   ctx.emit({ type: 'rally_start', t: ctx.t, server: serving, score: ctx.score.slice() });
   const arrive = setFormation(ctx, serving);
@@ -212,10 +215,12 @@ function runRally(ctx, serving) {
   stamina.syncAll(ctx, ctx.t);
   ctx.emit({ type: 'hp_all', t: ctx.t, hp: stamina.hpSnapshot(ctx), cause: 'rally' });
   if (ctx.cosmic) cosmic.rallyTick(ctx, ctx.t); // v27 우주 기믹(코스믹 리그 경기만)
+  if (ctx.deepsea) deepsea.tick(ctx, ctx.t);
 
   const serveMs = ctx.t + cfg.timing.serveTossMs;
   let att = serving;
   let shot = serveEngine.serve(ctx, att, serveMs);
+  if (ctx.deepsea) deepsea.onServe(ctx, att, serveMs); // v28 쓰나미: 서브와 함께 파도
   let exchanges = 0;
 
   for (;;) {
@@ -257,7 +262,21 @@ function runRally(ctx, serving) {
     }
 
     // 리시브
+    if (ctx.deepsea) deepsea.tick(ctx, shot.tMs);
     let rec = preRec || reception.resolve(ctx, def, shot);
+    if (ctx.deepsea && !preRec) {
+      // v28 모래사장: 모래를 실은 스파이크가 닿은 자리에 모래 바닥
+      if (rec.status === 'unreached') deepsea.landSpike(ctx, shot, shot.landingX, rec.landMs);
+      else deepsea.landSpike(ctx, shot, rec.contactX, rec.contactMs);
+      // v28 타이달 디그EX 회복, 샤크 물고기·향유고래
+      const wh = deepsea.onReceive(ctx, rec, shot, serveMs);
+      if (wh) {
+        emitBall(ctx, shot.seg, rec.contactMs, shot.kind, 'contact');
+        creditReceive(ctx, rec);
+        emitBall(ctx, wh.seg, wh.landMs, 'pass', 'ground');
+        return endRally(ctx, wh.scorer, 'whale', wh.landMs, serveMs);
+      }
+    }
     if (rec.guard) ctx.rallyGuard = rec.p; // 절대 방어를 쓴 랠리
     if (rec.status === 'unreached') {
       emitBall(ctx, shot.seg, rec.landMs, shot.kind, 'ground');
@@ -353,6 +372,7 @@ function runRally(ctx, serving) {
     creditSpikeAttempt(ctx, atk);
 
     shot = atk.shot;
+    if (ctx.deepsea) deepsea.markSpike(ctx, shot); // v28 모래사장 구간의 토스로 때린 스파이크
     att = def;
     exchanges += 1;
     if (exchanges > cfg.maxExchanges) {

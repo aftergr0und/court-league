@@ -992,6 +992,7 @@ body.sheet-open { overflow: hidden; }
 .cx-league-h { margin: 18px 0 4px; font-size: 1.05em; }
 .cx-league-h.dk { color: var(--text-accent, #b07cff); }
 .cx-league-h.cs { color: var(--text-accent, #5fd4ff); }
+.tr-theme.deepsea h3 { color: #287985; }
 /* (12/13) 선수 도감 */
 .cx-tabs { margin: 6px 0 10px; }
 .cx-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
@@ -1146,6 +1147,8 @@ body.sheet-open { overflow: hidden; }
 .cs-res { background: linear-gradient(150deg, #17154A, #07061A) !important; color: #EEF0FF; border: 1px solid #8FA8FF; }
 .cs-res strong { color: #B8F3FF; } .cs-res .muted { color: #9AA0C8; }
 .dk-face.cs-face, .dk-face.cs-face.in { background: #07061A; box-shadow: 0 0 0 1px #8FA8FF; border-radius: 50%; }
+.dk-face.ds-face, .dk-face.ds-face.in { background: #06202E; box-shadow: 0 0 0 1px #5BE3E6; border-radius: 50%; }
+.sk-chip.s5.ds { --c: #5BE3E6; } .sk-chip.s5.ds .sk-ic { background: #06202E; box-shadow: 0 0 0 1px #5BE3E6, 0 0 8px rgba(91,227,230,.6); }
 .sk-chip.s5.cs { --c: #8FA8FF; } .sk-chip.s5.cs .sk-ic { background: #07061A; box-shadow: 0 0 0 1px #8FA8FF, 0 0 8px rgba(127,232,255,.6); }
 @media (prefers-reduced-motion: reduce) { .cs-stars, .cs-aurora, .cs-art svg, .cs-league .dk-ladder li.now { animation: none; } }
 
@@ -1170,3 +1173,53 @@ body.sheet-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .tabs .tab { transition: none; }
 }
+
+/* ---------- (12/17 v28) 심해 리그 · 매점 · 재료 표시 ---------- */
+.ds-league { --dk-gold: #9DE8E7; --dk-gold2: #E5FCF8; --dk-ink: #E8FAF8; --dk-mute: #A7C7C8; --dk-line: #286173; --dk-wisp: #A8EEF0; --dk-ember: #E9C98A;
+  position: relative; overflow: hidden; background: linear-gradient(180deg, #0E3C4B, #082632 75%); border: 1px solid #286173; color: #E8FAF8; }
+.ds-league::before, .ds-market::before { display: none; }
+.ds-league .dk-hero { position: relative; background: repeating-linear-gradient(90deg, rgba(230,250,247,.07) 0 16px, rgba(7,36,47,.05) 16px 32px); }
+.ds-league .dk-badge { color: #073442; background: #A8EEF0; }
+.ds-league .dk-title { color: #E8FAF8; letter-spacing: .06em; }
+.ds-league .dk-sub, .ds-league .dk-period { color: #B8DCDD; }
+.ds-league .stg-card { background: rgba(5,31,41,.84); border: 1px solid #286173; color: #E8FAF8; }
+.ds-league .stg-card.cleared { background: rgba(8,46,53,.88); }
+.ds-league .stg-card.locked { background: rgba(3,23,32,.8); }
+.ds-league .stg-card.cur { border-color: #9DE8E7; }
+.ds-league .stg-tr { background: rgba(123,204,205,.13); color: #CBE9E8; }
+.ds-league .stg-tr b, .ds-league .stg-st.new { color: #A8EEF0; }
+.ds-league .btn { background: #164653; color: #E8FAF8; }
+.ds-league .btn.primary { background: #B9ECE9; color: #083641; border: 0; }
+.ds-inventory { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: rgba(2,22,30,.48); color: #E8FAF8; }
+.ds-inventory > b { margin-right: 2px; }
+.ds-inventory > span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; font-size: .78rem; }
+.ds-inventory strong, .ds-count { font: 700 .9rem var(--font-num); font-variant-numeric: tabular-nums; }
+.ds-inventory small { color: #B8DCDD; font: 500 .75rem var(--font-num); font-variant-numeric: tabular-nums; }
+.ds-icon { display: inline-block; width: 13px; height: 13px; flex: none; vertical-align: -2px; border-radius: 50%; background: #D9B879; border: 1px solid rgba(255,255,255,.55); }
+.ds-icon.ds-pearl { background: #E8E9F0; } .ds-icon.ds-scale { background: #77BBC7; } .ds-icon.ds-tooth { background: #F5E8CB; }
+.ds-material-note { display: flex; align-items: center; gap: 6px; margin: 7px 0 0; color: #B9DFDF; font-size: .76rem; }
+.ds-craft { margin-top: 14px; padding: 14px; border-radius: 14px; background: rgba(4,25,34,.62); border: 1px solid #286173; }
+.ds-shark { display: flex; gap: 12px; align-items: center; min-width: 0; padding-bottom: 12px; border-bottom: 1px solid rgba(184,220,221,.2); }
+.ds-shark-mark { display: grid; width: 48px; height: 48px; flex: none; place-items: center; border-radius: 50%; background: #164653; font-size: 1.6rem; }
+.ds-shark > div { display: grid; gap: 3px; min-width: 0; }
+.ds-shark > div > span { display: flex; align-items: center; gap: 6px; color: #B8DCDD; font-size: .8rem; }
+.ds-shark small { color: #B8DCDD; overflow-wrap: anywhere; }
+.ds-recipe { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
+.ds-recipe li { display: grid; grid-template-columns: 16px minmax(0,1fr) auto; gap: 5px; align-items: center; min-width: 0; padding: 8px; border-radius: 10px; background: rgba(2,22,30,.45); }
+.ds-recipe li small { grid-column: 2 / 4; color: #A7C7C8; font-size: .7rem; }
+.ds-recipe b { min-width: 0; overflow-wrap: anywhere; font-size: .79rem; }
+.ds-market .dk-hero { border-bottom: 1px solid rgba(206,239,233,.2); }
+.ds-market .dkm-card { background: rgba(5,31,41,.84); border: 1px solid #286173; color: #E8FAF8; }
+.ds-market .dkm-card .mk-meta, .ds-market .dkm-card .dkm-hp { color: #B8DCDD; }
+.ds-market .dkm-lim { color: #A8EEF0; }
+.ds-market .dkm-buy, .ds-market .btn.primary { background: #B9ECE9; color: #083641; }
+.event-fold { display: flex; flex-direction: column; padding: 4px 12px; border-radius: 14px; background: var(--surface); border-left: 4px solid #53AEB9; }
+.event-fold > summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; min-height: 44px; list-style: none; }
+.event-fold > summary::-webkit-details-marker { display: none; }
+.cs-fold-title { font-weight: 800; }
+.ds-earned { display: flex; flex-wrap: wrap; gap: 5px 9px; align-items: center; margin: 5px 0 10px; font-size: .85rem; }
+.ds-earned span { white-space: nowrap; }
+.cx-league-h.ds { color: #287985; }
+@media (max-width: 560px) { .ds-recipe { grid-template-columns: 1fr; } .ds-inventory { align-items: flex-start; } }
+@media (prefers-color-scheme: dark) { .event-fold { background: var(--surface); } .cx-league-h.ds { color: #8ED8DB; } .tr-theme.deepsea h3 { color: #8ED8DB; } }
+@media (prefers-reduced-motion: reduce) { .ds-league *, .ds-market * { scroll-behavior: auto !important; } }

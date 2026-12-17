@@ -18,7 +18,7 @@ function lerp(a, b, f) { return a + (b - a) * f; }
 function tryBlock(ctx, defTeam, shot) {
   const cfg = ctx.cfg, B = cfg.block, g = cfg.gravity;
   if (!B || shot.kind !== 'spike' || shot.fault) return null;
-  if (shot.blockMul === 0) return null; // 제로 템포: 블로킹 시도 자체를 못 해요
+  if (shot.blockMul === 0 && !shot.fishPierce) return null; // 제로 템포: 블로킹 시도 자체를 못 해요
   const blocker = findRole(ctx, defTeam, B.role || 'canSet');
   if (!blocker) return null;
   const netX = cfg.court.netX, seg = shot.seg;
@@ -32,6 +32,20 @@ function tryBlock(ctx, defTeam, shot) {
   const fs = (k) => clamp(((blocker.eff || blocker.stats)[k] - cfg.stats.min) / (cfg.stats.max - cfg.stats.min), 0, 1.5);
   const reach = cfg.court.netHeight + lerp(B.reach[0], B.reach[1], fs('speed'));
   if (y > reach) return null; // 손 위로 지나가는 공
+  // v28 샤크(12/17 Song): 물고기 공은 블로킹을 뚫어요. 블로커가 막으러 뛰었고 평소라면 손에 닿았을 공만 '블로킹 관통'으로 남겨요.
+  //   손에 닿았을지는 평소 확률로 따지되, 경기 난수(ctx.rng)는 쓰지 않아요(시각으로 만든 고정 값) → 다른 결과는 그대로예요.
+  if (shot.fishPierce) {
+    const fs0 = (k) => clamp(((blocker.eff || blocker.stats)[k] - cfg.stats.min) / (cfg.stats.max - cfg.stats.min), 0, 1.5);
+    let pc = lerp(B.chance[0], B.chance[1], fs0('defense'));
+    if (shot.quick) pc *= B.quickMul;
+    if (shot.typeKey === 'spike_strong') pc *= B.strongMul;
+    pc *= traitOf(ctx, blocker, 'blockMul') || 1;
+    const bw0 = skills.win(ctx, blocker, tMs); if (bw0 && bw0.wBlockMul) pc *= bw0.wBlockMul;
+    const sbm0 = shot.by ? traitOf(ctx, shot.by, 'spikeBlockMul') : null; if (sbm0 != null) pc *= sbm0;
+    const h = Math.sin(Math.round(tMs) * 12.9898 + 78.233) * 43758.5453, roll = h - Math.floor(h);
+    if (roll < pc) ctx.emit({ type: 'deepsea', phase: 'pierce', t: Math.round(tMs), p: blocker.id, team: defTeam, y: Math.round(y * 100) / 100 });
+    return null;
+  }
   let chance = lerp(B.chance[0], B.chance[1], fs('defense'));
   if (shot.quick) chance *= B.quickMul; // 속공은 따라 뛰기 어려워요
   if (shot.typeKey === 'spike_strong') chance *= B.strongMul;

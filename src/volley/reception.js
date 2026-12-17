@@ -9,12 +9,15 @@ const stamina = require('./stamina');
 const { DIR, depthX, findRole, findAll, whoGa, who, traitOf, isClutch } = require('./ctx');
 const skills = require('./skills');
 const cosmic = require('./cosmic');
+const deepsea = require('./deepsea');
 const { planMove, commitMove } = require('./movement');
 
 function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
 const r1 = (n) => Math.round(n * 10) / 10;
 
 const lerp = (a, b, f) => a + (b - a) * f;
+// v28: 타이달 디그EX(tidal_ex)는 타이달 디그와 같은 구간 효과를 써요(수치만 더 강해요).
+const tdigOf = (ctx, p, t) => skills.active(ctx, p, 'tidal_dig', t) || skills.active(ctx, p, 'tidal_ex', t);
 
 // 리베로 민첩성(0~1로 환산). 민첩성이 없는 선수(리베로가 아님)는 null.
 function agilityF(ctx, p) {
@@ -23,7 +26,7 @@ function agilityF(ctx, p) {
 }
 // 반응 시간(ms): 역할 기본값 × 민첩성 배율(민첩성 100이면 1배)
 function reactionOf(ctx, p, t) {
-  const tdig = skills.active(ctx, p, 'tidal_dig', t); // 특성: 타이달 디그(구간 중)
+  const tdig = tdigOf(ctx, p, t); // 특성: 타이달 디그·EX(구간 중)
   const base = ctx.cfg.roles[p.pos].reactionMs * (traitOf(ctx, p, 'reactMul') || 1) * (tdig ? tdig.digReactMul : 1) *(skills.buff(ctx, p, 'buffReactMul', t) || 1) * chainMul(ctx, p, 'chainReact', -1), f = agilityF(ctx, p), A = ctx.cfg.agility; // 특성: 순발력, 최후의 저항(버프 중)
   return f == null || !A ? base : base * lerp(A.reactMul[0], A.reactMul[1], f);
 }
@@ -45,7 +48,8 @@ function chooseReceiver(ctx, defTeam, contactX, fromMs, contactMs, extraReactMs 
   let best = null;
   for (const p of findAll(ctx, defTeam, 'canReceive')) {
     const role = ctx.cfg.roles[p.pos];
-    const plan = planMove(p, contactX, fromMs, reactionOf(ctx, p, fromMs) + extraReactMs); // v26: 환영 페이크·역습 디그·무회전 서브는 반응이 늦어요
+    const plan = planMove(p, contactX, fromMs, reactionOf(ctx, p, fromMs) + extraReactMs);
+    if (ctx.deepsea) { const mm = deepsea.moveMul(ctx, p, fromMs); if (mm !== 1) plan.arriveMs = plan.beginMs + (plan.arriveMs - plan.beginMs) / mm; } // v28 모래 바닥: 느리게 움직여요 // v26: 환영 페이크·역습 디그·무회전 서브는 반응이 늦어요
     if (plan.arriveMs > contactMs) continue; // 도달 불가
     const score = plan.arriveMs - role.receive.priorityMs;
     if (!best || score < best.score) best = { p, plan, score };
@@ -89,7 +93,7 @@ function probabilities(ctx, p, margin, speedNorm, fatigue, opts = {}) {
   // 특성: 클러치(세트 막판 리시브 성공 보너스), 디그 장인(완벽한 리시브 보너스)는 감점을 빼는 식으로 더해요.
   if (isClutch(ctx, p)) FP.success -= traitOf(ctx, p, 'receiveBonus') || 0;
   FP.perfect -= traitOf(ctx, p, 'perfectBonus') || 0;
-  const tdig = skills.active(ctx, p, 'tidal_dig', opts.t); // 특성: 타이달 디그(구간 중 완벽한 리시브 보너스)
+  const tdig = tdigOf(ctx, p, opts.t); // 특성: 타이달 디그(구간 중 완벽한 리시브 보너스)
   if (tdig) FP.perfect -= tdig.digPerfectBonus;
   FP.success -= traitOf(ctx, p, 'receiveAll') || 0; // 특성: 안정감
   FP.success -= chainMul(ctx, p, 'chainRecv', 1); // v26 특성: 랠리 러너
@@ -141,7 +145,7 @@ function trySlide(ctx, defTeam, seg, fromMs, excludeId) {
   const covered = ((contactMs - plan.beginMs) / 1000) * L.speedMps;
   const gap = plan.dist - covered;
   const f = agilityF(ctx, L) == null ? 0.5 : agilityF(ctx, L);
-  const tdig = skills.active(ctx, L, 'tidal_dig', fromMs); // 특성: 타이달 디그(구간 중 슬라이딩 범위·확률 증가)
+  const tdig = tdigOf(ctx, L, fromMs); // 특성: 타이달 디그(구간 중 슬라이딩 범위·확률 증가)
   if (gap > lerp(S.reach[0], S.reach[1], f) * (tdig ? tdig.digReachMul : 1)) return null;
   if (!ctx.rng.chance(Math.min(0.95, lerp(S.chance[0], S.chance[1], f) + (traitOf(ctx, L, 'slideBonus') || 0) + (tdig ? tdig.digSlideBonus : 0) + (skills.buff(ctx, L, 'buffSlideBonus', fromMs) || 0)))) return null; // 특성: 디그 장인
   // 몸을 던져 접촉 순간에 딱 도착하는 이동(걷는 속도보다 빠른 돌진)
@@ -272,7 +276,7 @@ function resolve(ctx, defTeam, shot) {
   // 0.5) 특성: 타이달 디그(액티브, v19) - 스파이크·서브가 날아오면 구간을 열어요(durationMs 동안 반응·슬라이딩·완벽한 리시브 보너스, 리시브 실패 없음).
   if (shot.kind === 'spike' || shot.kind === 'serve') {
     const lbT = findAll(ctx, defTeam, 'canReceive').find((q) => q.pos === 'L');
-    if (lbT && skills.canUse(ctx, lbT, 'tidal_dig', seg.t0)) skills.startWindow(ctx, lbT, seg.t0, { target: shot.by ? shot.by.id : null });
+    if (lbT && (skills.canUse(ctx, lbT, 'tidal_dig', seg.t0) || skills.canUse(ctx, lbT, 'tidal_ex', seg.t0))) skills.startWindow(ctx, lbT, seg.t0, { target: shot.by ? shot.by.id : null });
   }
 
   // 1) 리시브할 선수 선정과 이동. 아무도 닿지 못하면 리베로가 가끔 슬라이딩으로 몸을 던집니다.
@@ -363,10 +367,10 @@ function resolve(ctx, defTeam, shot) {
   }
 
   // 5) 리시브 성공 판정
-  const prob = probabilities(ctx, p, margin, speedNorm, fatigue, { slide: !!slide, float: !!shot.float, quick: !!shot.quick, spikeServe: shot.typeKey === 'serve_spike', floatMul: shot.floatMul, atkPenalty: attackPenalty(ctx, shot), t: contactMs });
+  const prob = probabilities(ctx, p, margin, speedNorm, fatigue, { slide: !!slide, float: !!shot.float, quick: !!shot.quick, spikeServe: shot.typeKey === 'serve_spike', floatMul: shot.floatMul, atkPenalty: attackPenalty(ctx, shot) + (ctx.deepsea ? deepsea.recvPenalty(ctx, p, contactX, contactMs) : 0), t: contactMs }); // v28 모래 바닥·물고기
   if (!guard && (shot.kind === 'spike' || shot.kind === 'serve') && skills.active(ctx, p, 'event_horizon', contactMs)) touchEv.skill = 'event_horizon'; // v27 화면 연출용 표시(판정과 무관)
   if (guard) { prob.success = 1; prob.perfect = 1; } // 절대 방어는 판정 없이 성공·완벽
-  else if (skills.active(ctx, p, 'tidal_dig', contactMs) && (shot.kind === 'spike' || shot.kind === 'serve')) { prob.success = 1; touchEv.skill = 'tidal_dig'; } // 타이달 디그: 리시브 실패 없음
+  else if (tdigOf(ctx, p, contactMs) && (shot.kind === 'spike' || shot.kind === 'serve')) { prob.success = 1; touchEv.skill = p.trait === 'tidal_ex' ? 'tidal_ex' : 'tidal_dig'; } // 타이달 디그: 리시브 실패 없음
   else if (!ctx.rng.chance(prob.success)) { touchEv.grade = 'bad'; return Object.assign({ status: 'failed', prob }, base); }
 
   // 6) 리시브 품질

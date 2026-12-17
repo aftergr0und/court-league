@@ -809,6 +809,79 @@
   S.cs_gravity_set = function (t, e) { if (S.cs_aurora_set) S.cs_aurora_set(t, e); cTone(t + 0.5, 'sine', 160, 40, 1.0, 0.4, 0.01, 0.4); cSweep(t + 0.1, 0.9, 3000, 300, 0.14, 2, 'bandpass', 0.6); };
   S.cs_event_horizon = function (t, e) { if (S.cs_tidal_dig) S.cs_tidal_dig(t, e); cTone(t + 0.45, 'sine', 120, 30, 1.4, 0.5, 0.05, 0.4); cTone(t + 0.45, 'sawtooth', 60, 30, 1.2, 0.05, 0.2, 0.5, 300); };
 
+  // ---- (12/17) 심해 리그: 물보라·물고기·향유고래·쓰나미·모래·소용돌이 ----
+  function dsSplash(t, p) { // 물이 튀는 '촤악': 저음 퐁 + 걸러진 물 노이즈 + 물방울
+    cTone(t, 'sine', 320 + 120 * p, 90, 0.18, 0.35 + 0.3 * p, 0.003, 0.3);
+    cSweep(t, 0.35 + 0.4 * p, 4200, 700, 0.22 + 0.25 * p, 0.8, 'bandpass', 0.08);
+    noise(t, 0.08, 0.25 + 0.2 * p, 'highpass', 3000, 0.7, master);
+    fizz(t + 0.03, 6 + Math.round(10 * p), 0.1 + 0.06 * p, 0.35 + 0.3 * p, 500);
+  }
+  function dsUnder(t, d, vol) { // 물속 울림(낮게 웅웅)
+    cTone(t, 'sine', 62, 48, d, vol, 0.2, 0.5); noise(t, d, vol * 0.6, 'lowpass', 260, 0.8, master);
+  }
+  function dsChomp(t, vol) { // 이빨이 닫히는 '콱'
+    kick(t, 0.35, true); noise(t, 0.05, vol, 'bandpass', 1600, 2.5, master); cTone(t, 'square', 260, 120, 0.06, vol * 0.25, 0.002, 0.1, 1400);
+    noise(t + 0.06, 0.04, vol * 0.7, 'bandpass', 2400, 3, master);
+  }
+  var DS_FISH_NOTE = { piranha: [6, 8], whiteshark: [3, 6, 8], squid: [2, 5, 7], whale: [1, 3, 5, 8] };
+  S.dsFish = function (t, e) { // 샤크 발동: 물에서 튀어 오르는 물보라 + 물고기별 질감 + 짧은 차임
+    var f = e && e.fish || 'piranha', big = f === 'whiteshark' ? 0.8 : f === 'squid' ? 0.7 : 0.55;
+    dsSplash(t, big); cSweep(t, 0.3, 600, 3800, 0.12, 2, 'bandpass', 0.9);
+    if (f === 'piranha') { for (var i = 0; i < 3; i++) dsChomp(t + 0.12 + i * 0.07, 0.16); }
+    else if (f === 'whiteshark') { cTone(t + 0.05, 'sawtooth', 90, 55, 0.5, 0.08, 0.05, 0.4, 500); dsChomp(t + 0.2, 0.28); dsUnder(t, 0.6, 0.18); }
+    else if (f === 'squid') { for (var j = 0; j < 4; j++) cTone(t + 0.08 + j * 0.06, 'sine', 300 - j * 30, 160, 0.12, 0.08, 0.01, 0.4); noise(t + 0.1, 0.35, 0.12, 'lowpass', 500, 2, master); }
+    (DS_FISH_NOTE[f] || []).forEach(function (n, k) { cBell(t + 0.06 + k * 0.06, N[n], 0.05, 1.0); });
+  };
+  S.dsBite = function (t, e) { // 상대에게 옮겨 붙음: 물어뜯기 + 출혈 '츄왁'
+    var sq = e && e.fish === 'squid';
+    if (sq) { for (var i = 0; i < 3; i++) { noise(t + i * 0.09, 0.12, 0.2, 'bandpass', 700 - i * 100, 3, master); cTone(t + i * 0.09, 'sine', 220, 120, 0.15, 0.12, 0.01, 0.3); } }
+    else { dsChomp(t, 0.3); dsChomp(t + 0.11, 0.22); }
+    noise(t + 0.05, 0.25, 0.14, 'bandpass', 900, 1.5, master); cTone(t + 0.04, 'sine', 180, 70, 0.3, 0.2, 0.005, 0.2);
+  };
+  S.dsPierce = function (t) { // 블로킹 관통 히트스탑 순간: 물 칼날이 벽에 박히는 '쉭-챙'(풀릴 때 dsPierceGo가 부서지는 소리)
+    cSweep(t - 0.05, 0.22, 1200, 9000, 0.22, 3, 'bandpass', 0.9); smp(t, 'shatter', 0.45, 1.3, { wet: 0.5 }); zing(t, 5200, 0.12); dsSplash(t + 0.01, 0.5);
+  };
+  S.dsPierceGo = function (t) { kick(t, 1); smp(t, 'shatter', 0.8, 1.1, { wet: 0.6 }); cSweep(t, 0.5, 9000, 900, 0.32, 1, 'highpass', 0.05); cTone(t, 'sine', 120, 40, 0.5, 0.6, 0.003, 0.2); dsSplash(t + 0.02, 0.7); for (var i = 0; i < 6; i++) cBell(t + 0.03 + i * 0.03, N[Math.min(10, 4 + i)], 0.05, 0.7); };
+  S.dsWhaleRise = function (t) { // 향유고래가 솟아요: 깊은 물속 굉음 + 고래 울음 + 솟구치는 물기둥
+    duck(t); dsUnder(t, 1.3, 0.4); cSweep(t + 0.1, 1.0, 200, 3000, 0.3, 1.2, 'bandpass', 0.9);
+    cTone(t + 0.15, 'sine', 180, 320, 0.7, 0.12, 0.2, 0.8); cTone(t + 0.6, 'sine', 300, 150, 0.6, 0.1, 0.15, 0.8); // 고래 울음(올라갔다 내려가요)
+    dsSplash(t + 0.9, 1); kick(t + 0.9, 0.8, true);
+  };
+  S.dsWhaleBoom = function (t) { // 착수 대폭발
+    duck(t); kick(t, 1); kick(t + 0.01, 1, true); cleanBoom(t, 1, true); dsSplash(t, 1); dsSplash(t + 0.08, 1);
+    smp(t, 'floor', 0.8, 0.6, { punch: 1 }); cSweep(t, 1.6, 5000, 200, 0.45, 0.6, 'lowpass', 0.05); fizz(t + 0.2, 30, 0.14, 1.4, 400);
+    cheer(t + 0.15, 'cheer_big', 0.7, 2.6);
+  };
+  S.dsTsunami = function (t) { // 쓰나미: 점점 커지는 파도 굉음
+    duck(t); cSweep(t, 2.4, 250, 1800, 0.38, 0.6, 'lowpass', 0.35); noise(t, 2.6, 0.22, 'lowpass', 500, 0.7, master);
+    cSweep(t + 0.3, 1.8, 2500, 600, 0.2, 0.8, 'bandpass', 0.3); cTone(t, 'sine', 55, 45, 2.2, 0.3, 0.4, 0.4); fizz(t + 0.5, 16, 0.08, 1.8, 600);
+  };
+  S.dsWaveHit = function (t, e) { if (e && e.heal) { dsSplash(t, 0.35); cBell(t + 0.05, N[8], 0.05, 0.9); cBell(t + 0.12, N[10], 0.04, 0.9); } else { dsSplash(t, 0.8); kick(t, 0.5, true); } };
+  S.dsSand = function (t) { // 모래 바닥: 모래가 '사악' 흩날리는 소리 + 묵직한 착지
+    kick(t, 0.4, true); cSweep(t, 0.5, 6000, 2000, 0.2, 0.5, 'highpass', 0.05);
+    for (var i = 0; i < 8; i++) noise(t + 0.02 + Math.random() * 0.4, 0.03, 0.08, 'highpass', 5000 + Math.random() * 3000, 1, master);
+  };
+  S.dsTidal = function (t) { // 타이달 디그EX: 몸을 감는 물 소용돌이
+    cSweep(t, 0.9, 300, 2600, 0.22, 2, 'bandpass', 0.6); cSweep(t + 0.2, 0.9, 2600, 400, 0.16, 2, 'bandpass', 0.4); fizz(t + 0.1, 14, 0.1, 0.9, 500); cBell(t + 0.1, N[7], 0.05, 1.1);
+  };
+  S.cs_shark_fish = function (t, e) { // 샤크 발동 컷신(1.75초): 물속으로 + 상어가 지나가는 울림 → 물고기가 튀어나오며 물보라·차임
+    duck(t); duck(t + 0.9); dsUnder(t, 1.6, 0.35); cSweep(t + 0.05, 0.9, 200, 1400, 0.25, 1, 'bandpass', 0.5);
+    cTone(t + 0.2, 'sawtooth', 70, 50, 0.8, 0.06, 0.2, 0.5, 400);
+    S.dsFish(t + 0.68, e); kick(t + 0.68, 0.9, true); cleanBoom(t + 0.68, 0.7, true);
+    chord(t + 0.75, [3, 5, 7, 10], 0.08, 1.4, 0.05);
+  };
+  S.cs_sand_set = function (t) { // 4스텝 컷신: 모래 바람이 휘몰아쳐요
+    duck(t); airSwell(t, 0.5, 0.14); for (var i = 0; i < 14; i++) noise(t + 0.05 + i * 0.035, 0.05, 0.08, 'highpass', 4500 + (i % 4) * 900, 1, master);
+    var p = t + 0.52; kick(p, 0.9, true); cleanBoom(p, 0.7, true); cSweep(p, 0.9, 7000, 1500, 0.3, 0.5, 'highpass', 0.05); chord(p + 0.04, [2, 4, 7, 9], 0.07, 1.3, 0.06);
+  };
+  S.cs_tsunami = function (t) { // 4스텝 컷신: 거대한 파도가 덮쳐요
+    duck(t); cSweep(t, 0.55, 200, 2200, 0.3, 0.7, 'lowpass', 0.9);
+    var p = t + 0.52; kick(p, 1); cleanBoom(p, 1, true); dsSplash(p, 1); cSweep(p, 1.6, 3000, 200, 0.4, 0.6, 'lowpass', 0.1); chord(p + 0.05, [1, 3, 5, 8], 0.08, 1.5, 0.06);
+  };
+  S.cs_tidal_ex = function (t) { // 4스텝 컷신: 물 소용돌이
+    duck(t); S.dsTidal(t + 0.05); var p = t + 0.52; kick(p, 0.8, true); cleanBoom(p, 0.8, true); fizz(p, 20, 0.12, 0.8, 500); chord(p + 0.04, [2, 4, 7, 9, 10], 0.07, 1.4, 0.05);
+  };
+
   // 특성 컷신별 소리(기 모으기, 타격)
   var CUT_SFX = { cannon: ['cannonPre', 'cannonHit'], ace: ['masterPre', 'masterHit'], blaster: ['cannonPre', 'blasterHit'], sniper: ['sniperPre', 'sniperHit'],
     clutch: ['masterPre', 'cannonHit'], quickstep: ['guardPre', 'guardHit'], safehands: ['guardPre', 'guardHit'] };

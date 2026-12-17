@@ -17,7 +17,7 @@ const run = (seed, cfg) => volley.simulateMatch({ seed, rosters: [team(), team()
 
 test('도깨비 수호신: 유일한 5스텝, WS 액티브 + 능력치 상승, 도깨비 특성은 상점·한계 돌파 뽑기에 안 나온다', () => {
   const five = Object.keys(T).filter((k) => T[k].step === 5);
-  assert.deepEqual(five, ['dokkaebi', 'cosmos']); // v27: 코스믹 리그 코스모스(S+ 세터)도 5스텝
+  assert.deepEqual(five, ['dokkaebi', 'shark', 'cosmos']); // v27: 코스믹 리그 코스모스(S+ 세터)도 5스텝, v28: 심해 리그 샤크(S+ 리베로)
   assert.deepEqual(T.dokkaebi.pos, ['WS']);
   assert.equal(T.dokkaebi.kind, 'active');
   const dk = Object.keys(T).filter((k) => T[k].exclusive === 'dokkaebi');

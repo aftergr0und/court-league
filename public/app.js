@@ -134,7 +134,7 @@
     pinDraft: {}, openSig: '', autoWatched: {}, watch: null, clockOffset: 0,
     picker: { step: 'list', player: null, err: '', force: false },
     shop: null, shopErr: null, shopOffset: 0, shopLoadedAt: 0, shopLoading: false, buyConfirm: null, rerollConfirm: false,
-    shopTab: 'normal', stageTab: 'normal',
+    shopTab: 'normal', stageTab: 'normal', snackMarket: null, snackOffset: 0, snackConfirm: null, snackTransitionLoad: false,
     adminMarket: null, legends: null, legendEdit: null, legendGrant: null, traits: null,
     trainConfirm: null, trainOpen: null, adminDetail: {},
     teamSort: lsGet('court-team-sort') || '', traitPos: lsGet('court-trait-pos') || '', traitQ: '',
@@ -565,10 +565,10 @@
         '<span class="muted stg-cnt">' + ch.cleared + '/' + ch.total + (ch.cleared === ch.total ? ' ✓' : '') + '</span></summary>' + inner + '</details>';
     }).join('');
     // (12/15 Song 요청) 도깨비 리그는 끝났어요(서버가 더 보내지 않아요). 코스믹 리그를 스테이지 맨 위에 펼쳐서 보여줘요.
-    var csHtml = specialCh.filter(function (ch) { return ch.id === 'cosmic'; }).map(function (ch) { return csLeagueHtml(ch, p); }).join('');
-    var eventLive = specialCh.some(function (ch) { return dkPeriod(ch, p).st !== 'closed'; });
+    var eventHtml = specialCh.filter(function (ch) { return ch.id === 'cosmic' || ch.id === 'deepsea'; }).sort(function (a, b) { return (dkPeriod(b, p).st === 'on' ? 1 : 0) - (dkPeriod(a, p).st === 'on' ? 1 : 0); }).map(function (ch) { return ch.id === 'deepsea' ? deepseaLeagueHtml(ch, p) : csLeagueHtml(ch, p); }).join('');
+    var eventLive = specialCh.some(function (ch) { return (ch.id === 'deepsea' || ch.id === 'cosmic') && dkPeriod(ch, p).st === 'on'; });
     var tabs = '<div class="mk-filter cx-tabs" role="tablist" aria-label="스테이지 종류"><button type="button" class="btn small' + (state.stageTab !== 'event' ? ' on' : '') + '" data-act="stage-tab" data-tab="normal">일반</button><button type="button" class="btn small' + (state.stageTab === 'event' ? ' on' : '') + '" data-act="stage-tab" data-tab="event">이벤트' + (eventLive ? ' <i class="live-dot" aria-hidden="true"></i>' : '') + '</button></div>';
-    root.innerHTML = tabs + (state.stageTab === 'event' ? (csHtml || '<div class="empty"><span>지금 열린 이벤트 스테이지가 없어요.</span></div>') : head + body);
+    root.innerHTML = tabs + (state.stageTab === 'event' ? (eventHtml || '<div class="empty"><span>지금 열린 이벤트 스테이지가 없어요.</span></div>') : head + body);
     dkTick();
   }
 
@@ -631,6 +631,7 @@
   }
   function csLeagueHtml(ch, p) {
     var per = dkPeriod(ch, p), list = ch.stages, last = list[list.length - 1], R = last && last.rewardAthlete;
+    if (per.st !== 'on') return '<details class="cs-fold event-fold" data-period="' + esc(ch.id) + '" data-st="' + per.st + '"><summary><span class="cs-fold-title">🌌 코스믹 리그</span><span class="muted" data-period="' + esc(ch.id) + '" data-st="' + per.st + '">' + esc(per.st === 'soon' ? '곧 열려요 · 남은 시간 ' + dkLeft(ch.from - (Date.now() + (p.now ? p.now - Date.now() : 0))) : '종료') + '</span></summary></details>';
     var got = last && last.status === 'cleared';
     var curIdx = -1; list.forEach(function (s, i) { if (curIdx < 0 && s.status === 'open') curIdx = i; });
     var lad = list.map(function (s, i) {
@@ -653,6 +654,22 @@
       csRewardHtml(R, got) + '<details class="cs-gim-box"><summary>우주 기믹 · 경기 중 일정 확률로 일어나요</summary>' + gim + '</details>' + lockMsg +
       '<details class="dk-list"' + (ch.unlocked ? ' open' : '') + '><summary>10단계 상대 보기</summary><div class="dk-grid">' + cards + '</div></details>' +
       '</section>';
+  }
+  function deepseaLeagueHtml(ch, p) {
+    var per = dkPeriod(ch, p);
+    if (per.st !== 'on') return '<details class="cs-fold event-fold" data-period="' + esc(ch.id) + '" data-st="' + per.st + '"><summary><span class="cs-fold-title">🌊 심해 리그</span><span class="muted" data-period="' + esc(ch.id) + '" data-st="' + per.st + '">' + esc(per.st === 'soon' ? '곧 열려요 · 남은 시간 ' + dkLeft(ch.from - (Date.now() + (p.now ? p.now - Date.now() : 0))) : '종료') + '</span></summary></details>';
+    var d = p.deepsea || {}, mats = d.mats || {}, recipe = d.recipe || { coral: 5, pearl: 4, scale: 3, tooth: 3 }, defs = d.matDefs || [], list = ch.stages, curIdx = list.findIndex(function (s) { return s.status === 'open'; });
+    function matName(key) { var m = defs.filter(function (x) { return x.key === key; })[0]; return m ? m.name : ({ coral: '산호 조각', pearl: '흑진주', scale: '심해 비늘', tooth: '샤크 이빨' }[key] || key); }
+    var inv = '<div class="ds-inventory"><b>내 재료</b>' + Object.keys(recipe).map(function (k) { return '<span><i class="ds-icon ds-' + k + '" aria-hidden="true"></i>' + esc(matName(k)) + ' <strong>' + num(mats[k] || 0) + '</strong><small> / ' + num(recipe[k]) + '</small></span>'; }).join('') + '</div>';
+    var cards = list.map(function (s, i) {
+      var h = stageCard(s, p), m = s.material;
+      if (!m && i >= 6) m = defs.filter(function (x) { return Number(x.stage) === i + 1; })[0];
+      if (m) h = h.replace('</article>', '<p class="ds-material-note"><i class="ds-icon ds-' + esc(m.key) + '" aria-hidden="true"></i> 재료 ' + esc(m.name || matName(m.key)) + ' · 승리 +' + num(m.win || 1) + (m.loss ? ' / 5점 이상 패배 +' + num(m.loss) : '') + '</p>' + (i === 9 ? '<p class="ds-material-note">샤크 이빨 — 매점에서 샤크를 조합해요.</p>' : '') + '</article>');
+      return h.replace('<article class="stg-card', '<article data-diff="' + (i < 3 ? '다이아' : i < 6 ? '마스터' : i === 8 ? '정복자' : '마스터') + '" class="ds-card' + (i === curIdx ? ' cur' : '') + ' stg-card').replace('<span class="stg-no">' + s.no + '</span>', '<span class="stg-no">' + (i + 1) + '</span>');
+    });
+    // 심해 리그는 선형 장이라 단계 순서를 유지해요.
+    var rows = cards.map(function (card, i) { return (i ? '<div class="stg-link" aria-hidden="true">▼</div>' : '') + '<div class="stg-row n1">' + card + '</div>'; });
+    return '<section class="ds-league dk-league"><header class="dk-hero"><p class="dk-kick"><span class="dk-badge">DEEP SEA</span><span class="dk-period" data-period="deepsea" data-st="on">' + esc(per.text) + '</span></p><h2 class="dk-title">심해 리그</h2><p class="dk-sub">' + esc(ch.desc) + '</p></header>' + inv + (!ch.unlocked ? '<p class="dk-lockmsg">🔒 플래티넘 보스 마에스트로 오케스트라를 이기면 열려요.</p>' : '') + rows.join('') + '</section>';
   }
   // 경기 결과 카드 위쪽: 스테이지 첫 클리어·새로 열린 스테이지
   function stageResultHtml(sm) {
@@ -853,10 +870,14 @@
     '<path d="M10.5 21.5 Q16 25.5 21.5 21.5 Q16 23.8 10.5 21.5 Z" fill="#C8361F"/><path d="M12.6 22 L13.6 25 L14.6 22.6 Z M19.4 22 L18.4 25 L17.4 22.6 Z" fill="#F4EEDC"/>';
   function stepMark(step, inline, key) { // (v27) 5스텝 표시는 특성마다: 코스믹 코트는 고리 행성, 나머지(도깨비 수호신)는 도깨비 얼굴
     if (step === 5 && key === 'cosmos') return '<svg class="dk-face cs-face' + (inline ? ' in' : '') + '" viewBox="0 0 32 32" aria-label="5스텝">' + CS_FACE + '</svg>';
+    if (step === 5 && key === 'shark') return '<svg class="dk-face ds-face' + (inline ? ' in' : '') + '" viewBox="0 0 32 32" aria-label="5스텝">' + DS_FACE + '</svg>'; // (12/17) 샤크: 물 위로 솟은 상어 지느러미
     return step === 5 ? '<svg class="dk-face' + (inline ? ' in' : '') + '" viewBox="0 0 32 32" aria-label="5스텝">' + DK_FACE + '</svg>' : (STEP_CH[step] || step || ''); }
   var CS_FACE = '<defs><radialGradient id="csfg" cx=".38" cy=".35" r=".7"><stop offset="0" stop-color="#FFE7C2"/><stop offset=".55" stop-color="#A06BFF"/><stop offset="1" stop-color="#2A1060"/></radialGradient></defs>' +
     '<circle cx="16" cy="16" r="7.5" fill="url(#csfg)"/><ellipse cx="16" cy="16" rx="13" ry="4" transform="rotate(-22 16 16)" fill="none" stroke="#7FE8FF" stroke-width="1.6"/>' +
     '<path d="M25 4 L25.8 6.2 L28 7 L25.8 7.8 L25 10 L24.2 7.8 L22 7 L24.2 6.2 Z" fill="#FFFFFF"/><circle cx="6" cy="25" r="1" fill="#FFD36B"/>';
+  var DS_FACE = '<defs><radialGradient id="dsfg" cx=".4" cy=".3" r=".75"><stop offset="0" stop-color="#5BE3E6"/><stop offset=".55" stop-color="#14869A"/><stop offset="1" stop-color="#06202E"/></radialGradient></defs>' +
+    '<circle cx="16" cy="16" r="14" fill="url(#dsfg)"/><path d="M9 21 C12 19 14 12 20 6 C19.5 11 20.5 16 24 21 Z" fill="#EAF7FA" stroke="#06202E" stroke-width="1" stroke-linejoin="round"/><path d="M20 6 C19.5 11 20.5 16 24 21 L21 21 C19 17 18.6 12 20 6 Z" fill="#9FC3CF"/>' +
+    '<path d="M3.5 21.5 Q7 19 10.5 21.5 T17.5 21.5 T24.5 21.5 T29 21" fill="none" stroke="#EFFFFF" stroke-width="1.8" stroke-linecap="round"/><path d="M5 25.5 Q8.5 23.5 12 25.5 T19 25.5 T26.5 25.2" fill="none" stroke="#5BE3E6" stroke-width="1.3" stroke-linecap="round" opacity=".8"/>';
   var KIND_LABEL = { stat: '능력치', passive: '패시브', active: '액티브' };
   function gradeBadge(g) { g = GRADE_ORD[g] != null ? g : 'D'; return '<span class="grade g-' + (g === 'S+' ? 'SP' : g) + '" title="' + g + '급">' + g + '</span>'; }
   // (12/14 능력치 개편) 포지션별 능력치: 세터 스피드·토스, 리베로 방어·스피드·민첩, 윙스파이커 방어·스피드·공격·관통
@@ -940,6 +961,7 @@
   function loadShop() {
     if (!state.me) return Promise.resolve();
     api('/api/cosmic-market').then(function (r) { state.cosMarket = r; state.dokOffset = (r.now || Date.now()) - Date.now(); if (parseHash().name === 'shop' && state.shop) drawShop(); }).catch(function () {});
+    api('/api/snack-bar').then(function (r) { state.snackMarket = r; state.snackOffset = (r.now || Date.now()) - Date.now(); if (parseHash().name === 'shop' && state.shop) drawShop(); }).catch(function () {});
     return api('/api/shop').then(setShop).catch(function (e) {
       if (e && e.code === 'no_session') return handleErr(e);
       state.shopErr = e.message;
@@ -978,6 +1000,7 @@
     return { st: 'on', text: m.until ? '남은 기간 ' + dkLeft(m.until - t) : '열려 있어요' };
   }
   function limMarketHtml(kind, cur) {
+    if (kind === 'snack') return snackMarketHtml(cur);
     var cos = kind === 'cos';
     var m = state.cosMarket; if (!m || !m.items || !m.items.length) return '';
     var per = dokMarketPeriod(m); if (per.st === 'closed') return '';
@@ -1004,6 +1027,32 @@
       '<p class="dk-sub">' + sub + '</p></header>' +
       '<div class="dkm-grid">' + cards + '</div></section>';
   }
+  function snackPeriod(m) {
+    if (!m) return { st: 'soon', text: '곧 열려요' };
+    var now = Date.now() + (state.snackOffset || 0);
+    if (m.period === 'soon' || (m.from && now < m.from)) return { st: 'soon', text: '곧 열려요 · 남은 시간 ' + dkLeft(Math.max(0, m.from - now)) };
+    if (m.period === 'closed' || (m.until && now >= m.until)) return { st: 'closed', text: '종료' };
+    return { st: 'on', text: m.until ? '남은 기간 ' + dkLeft(m.until - now) : '열려 있어요' };
+  }
+  function snackMarketHtml(cur) {
+    var m = state.snackMarket; if (!m) return '';
+    var per = snackPeriod(m);
+    if (per.st !== 'on') return '<details class="cs-fold event-fold" data-snack-period="' + per.st + '"><summary><span class="cs-fold-title">🏖️ 매점</span><span class="muted" id="snack-period">' + esc(per.text) + '</span></summary></details>';
+    var cards = (m.items || []).map(function (it) {
+      var a = it.athlete || {}, poor = cur != null && cur < it.price, btn;
+      if (it.owned) btn = '<button type="button" class="btn small" disabled>영입 완료</button>';
+      else if (poor) btn = '<button type="button" class="btn small" disabled>재화 ' + num(it.price - cur) + ' 부족</button>';
+      else btn = '<button type="button" class="btn small primary' + (state.snackConfirm === it.legendId ? ' arm' : '') + '" data-act="snack-buy" data-id="' + esc(it.legendId) + '">' + (state.snackConfirm === it.legendId ? num(it.price) + ' 재화로 영입 확정' : '영입하기') + '</button>';
+      return '<article class="dkm-card' + (it.owned ? ' owned' : '') + '"><span class="dkm-lim">매점 한정</span><div class="mk-head">' + gradeBadge('S') + '<span class="nm">' + esc(a.name || it.legendId) + '</span><span class="dkm-price">' + num(it.price) + '<small> 재화</small></span></div><p class="mk-meta">리베로 · Lv ' + (a.level || 30) + '</p>' + traitHtml(a.trait, a.style) + (a.story ? '<p class="mk-story">' + esc(a.story) + '</p>' : '') + (a.currentStats ? statBars(a) : '') + '<div class="arow"><span class="grow dkm-hp">체력 ' + (a.hpMax || '-') + '</span>' + btn + '</div></article>';
+    }).join('');
+    var mats = m.mats || {}, recipe = m.recipe || {}, defs = m.matDefs || [];
+    var recipeHtml = Object.keys(recipe).map(function (k) { var def = defs.filter(function (d) { return d.key === k; })[0], have = Number(mats[k]) || 0, need = recipe[k]; return '<li><i class="ds-icon ds-' + esc(k) + '" aria-hidden="true"></i><b>' + esc(def ? def.name : k) + '</b><span class="ds-count">' + num(have) + ' / ' + num(need) + '</span><small>' + (def ? def.stage + '단계 ' + esc(def.name) + ' 보상' : '') + '</small></li>'; }).join('');
+    var craft = m.shark || {}, short = Object.keys(recipe).some(function (k) { return (Number(mats[k]) || 0) < recipe[k]; });
+    var craftBtn = craft.crafted ? '<button class="btn small" disabled>조합 완료</button>' : '<button class="btn small primary" data-act="snack-craft"' + (short ? ' disabled' : '') + '>조합하기</button>';
+    var shark = craft.athlete || {};
+    var panel = '<section class="ds-craft"><div class="ds-shark"><span class="ds-shark-mark" aria-hidden="true">🦈</span><div><b>' + esc(shark.name || '샤크') + '</b><span>' + gradeBadge('S+') + ' 리베로 · Lv ' + (shark.level || 30) + '</span><small>심해 포식자 · 방어 +20, 스피드 +25 · 리시브 성공 시 30% 확률로 바다 생물이 역습해요.</small></div></div><ul class="ds-recipe">' + recipeHtml + '</ul><div class="arow"><span class="muted grow">' + (short ? '재료를 더 모아 주세요.' : '재료를 모두 모았어요.') + '</span>' + craftBtn + '</div></section>';
+    return '<section class="dk-league ds-market"><header class="dk-hero"><p class="dk-kick"><span class="dk-badge">BEACH SNACK BAR</span><span class="dk-period" id="snack-period" data-period-status="' + per.st + '">' + esc(per.text) + '</span></p><h2 class="dk-title">매점</h2><p class="dk-sub">심해 리그가 열리는 동안만 운영해요. 심해 S급 선수와 샤크 조합 재료를 확인해 보세요.</p></header><div class="dkm-grid">' + cards + '</div>' + panel + '</section>';
+  }
   function drawShop() {
     if (!state.me) return renderShop();
     var cur = myCurrency(), sh = state.shop;
@@ -1013,9 +1062,11 @@
       (state.shopTab === 'event' ? '' : '<div class="arow shop-bar"><span class="grow">다음 초기화까지 <b class="cd" id="shop-cd">' + fmtCd(shopRemainingMs()) + '</b></span>' +
       '<button type="button" class="btn small' + (armR ? ' danger' : '') + '" data-act="shop-reroll"' + (poorR ? ' disabled' : '') + '>' + (armR ? '한 번 더 눌러 새로고침 (' + sh.rerollCost + ' 재화)' : '새로고침 (' + sh.rerollCost + ' 재화)') + '</button></div>' +
       '<p class="hint">산 선수는 <a href="#team">선수단</a>에서 배치해요.</p>') + '</section>';
-    var eventLive = !!(state.cosMarket && state.cosMarket.items && state.cosMarket.items.length && dokMarketPeriod(state.cosMarket).st !== 'closed');
+    var eventLive = (state.snackMarket && snackPeriod(state.snackMarket).st === 'on') || !!(state.cosMarket && state.cosMarket.items && state.cosMarket.items.length && dokMarketPeriod(state.cosMarket).st === 'on');
     var tabs = '<div class="mk-filter cx-tabs" role="tablist" aria-label="상점 종류"><button type="button" class="btn small' + (state.shopTab !== 'event' ? ' on' : '') + '" data-act="shop-tab" data-tab="normal">일반</button><button type="button" class="btn small' + (state.shopTab === 'event' ? ' on' : '') + '" data-act="shop-tab" data-tab="event">이벤트' + (eventLive ? ' <i class="live-dot" aria-hidden="true"></i>' : '') + '</button></div>';
-    view.innerHTML = top + tabs + (state.shopTab === 'event' ? (limMarketHtml('cos', cur) || '<div class="empty"><span>지금 열린 이벤트 상점이 없어요.</span></div>') : '<div class="shop-grid">' + sh.slots.map(function (s) { return shopCardHtml(s, cur); }).join('') + '</div>');
+    var snack = limMarketHtml('snack', cur), cosmic = limMarketHtml('cos', cur);
+    var eventSections = [{ html: snack, live: snackPeriod(state.snackMarket).st === 'on' }, { html: cosmic, live: !!(state.cosMarket && dokMarketPeriod(state.cosMarket).st === 'on') }].sort(function (a, b) { return Number(b.live) - Number(a.live); }).map(function (x) { return x.html; }).join('');
+    view.innerHTML = top + tabs + (state.shopTab === 'event' ? (eventSections || '<div class="empty"><span>지금 열린 이벤트 상점이 없어요.</span></div>') : '<div class="shop-grid">' + sh.slots.map(function (s) { return shopCardHtml(s, cur); }).join('') + '</div>');
   }
   // 카운트다운(1초마다 숫자만 바꾸고, 0이 되면 상점을 다시 불러와요)
   setInterval(function () {
@@ -1023,6 +1074,7 @@
     var left = shopRemainingMs(), el = $('#shop-cd');
     if (el) el.textContent = fmtCd(left);
     var cpe = $('#cosm-period'); if (cpe && state.cosMarket) cpe.textContent = dokMarketPeriod(state.cosMarket).text;
+    var spe = $('#snack-period'); if (spe && state.snackMarket) { var sp = snackPeriod(state.snackMarket); spe.textContent = sp.text; if (spe.dataset.periodStatus !== sp.st && !state.snackTransitionLoad) { state.snackTransitionLoad = true; loadShop().then(function () { state.snackTransitionLoad = false; if (parseHash().name === 'shop') drawShop(); }); } }
     if (left <= 0 && !state.shopLoading && Date.now() - (state.shopLoadedAt || 0) > 2500) {
       state.shopLoading = true;
       loadShop().then(function () { state.shopLoading = false; if (parseHash().name === 'shop') { toast('상점이 새로 바뀌었어요.'); drawShop(); } });
@@ -1425,6 +1477,7 @@ function loadTraits() {
     var sPlus = state.codex.sPlus || [];
     var dokPlus = sPlus.filter(function (l) { return (l.source || '').indexOf('도깨비') >= 0; });
     var cosPlus = sPlus.filter(function (l) { return (l.source || '').indexOf('코스믹') >= 0; });
+    var sharkPlus = state.codex.shark ? [state.codex.shark] : sPlus.filter(function (l) { return (l.source || '').indexOf('심해') >= 0; });
     view.innerHTML = '<section class="card tr-page"><div class="arow"><h2 class="grow">선수 도감</h2>' + filt + '</div>' + codexTabs('players') +
       sect('기본 S급', state.codex.s || [], '상점 S급 슬롯에 나오는 선수예요. 특성마다 한 명씩이고, 능력치는 Lv30 최대치예요.') +
       '<h2 class="cx-league-h dk">👹 도깨비 리그 선수</h2>' +
@@ -1432,7 +1485,10 @@ function loadTraits() {
       sect('도깨비 리그 S급 · 도깨비 시장 한정', state.codex.dok || [], '도깨비 시장에서만 팔던 한정 선수예요. 도깨비 시장은 12/15에 문을 닫았어요.') +
       '<h2 class="cx-league-h cs">🌌 코스믹 리그 선수</h2>' +
       sect('코스믹 리그 S+', cosPlus, '코스믹 리그 10단계 보상이에요. 상점에는 나오지 않아요.') +
-      sect('코스믹 리그 S급 · 우주 정거장 한정', state.codex.cosmic || [], '우주 정거장에서만 파는 한정 선수예요. 코스믹 리그가 열린 동안만 영입할 수 있어요.') + '</section>';
+      sect('코스믹 리그 S급 · 우주 정거장 한정', state.codex.cosmic || [], '우주 정거장에서만 파는 한정 선수예요. 코스믹 리그가 열린 동안만 영입할 수 있어요.') +
+      '<h2 class="cx-league-h ds">🌊 심해 리그 선수</h2>' +
+      sect('심해 리그 S급 · 매점 한정', state.codex.deepsea || [], '심해 리그 매점에서만 영입할 수 있는 S급 선수예요.') +
+      sect('S+ 리베로 샤크', sharkPlus, '심해 리그 7~10단계에서 산호 조각 13·흑진주 10·심해 비늘 8·샤크 이빨 8개를 모아 매점에서 조합해요. 7~9단계는 이기면 1개, 10단계(보스 샤크)는 이기면 3개, 져도 5점 이상 따면 1개를 얻어요. 리시브할 때 50% 확률(쿨타임 30초)로 공에 물고기를 붙여요: 피라냐·백상아리·거대 오징어는 스파이크를 받은 상대에게 출혈(체력이 계속 줄어요)과 리시브 약화를 걸고 블로킹을 뚫어요. 향유고래는 공과 함께 상대 코트로 날아가 득점해요. 빠른 스파이크를 받을수록 더 센 물고기가 나와요.') + '</section>';
   }
   function renderTraits() {
     if (state.codexTab === 'players') return renderPlayerCodex();
@@ -1464,7 +1520,7 @@ function loadTraits() {
       var lbT = st <= 3 && g.some(function (t) { return t.kind === 'stat' || t.kind === 'passive'; });
       return '<section class="tr-grp"><h3>' + st + '스텝 <small>' + g.length + '</small></h3>' + (lbT ? '<p class="tr-foot">패시브·스탯 특성은 한계 돌파 뽑기 대상</p>' : '') + '<ul class="tr-list">' + g.map(traitRowHtml).join('') + '</ul></section>';
     }).join('');
-    [['dokkaebi', '도깨비 리그 특성', '도깨비 리그 전용이에요. 상점·한계 돌파 뽑기에는 나오지 않아요.'], ['cosmic', '코스믹 리그 특성', '코스믹 리그 전용이에요. 상점·한계 돌파 뽑기에는 나오지 않아요.']].forEach(function (th) {
+    [['dokkaebi', '도깨비 리그 특성', '도깨비 리그 전용이에요. 상점·한계 돌파 뽑기에는 나오지 않아요.'], ['cosmic', '코스믹 리그 특성', '코스믹 리그 전용이에요. 상점·한계 돌파 뽑기에는 나오지 않아요.'], ['deepsea', '심해 리그 특성', '모래사장·쓰나미·타이달 디그EX는 심해 리그 매점 선수 특성이고, 샤크와 3스텝 바다 특성은 심해 리그 전용이에요. 상점·한계 돌파 뽑기에는 나오지 않아요.']].forEach(function (th) {
       var g = list.filter(function (t) { return t.theme === th[0]; }).sort(function (a, b) { return a.step - b.step; });
       if (g.length) groups += '<section class="tr-grp tr-theme ' + th[0] + '"><h3>' + th[1] + ' <small>' + g.length + '</small></h3><p class="tr-foot">' + th[2] + '</p><ul class="tr-list">' + g.map(traitRowHtml).join('') + '</ul></section>';
     });
@@ -1747,7 +1803,7 @@ function loadTraits() {
         return '<div class="sk-chip pass s' + T.step + (T.key === 'cosmos' ? ' cs' : '') + '" title="' + esc(T.label) + ' · ' + tk + '"><i class="sk-ic"><b>' + stepMark(T.step, false, T.key) + '</b></i><span class="sk-n">' + esc(T.label) + '</span></div>';
       }
       var cdTxt = Math.round(inf.cd / 1000) + '초';
-      return '<div class="sk-chip s' + inf.step + ' cd" id="sk-' + p.id + '" title="' + esc(inf.label) + ' · ' + (inf.kind === 'active' ? '액티브' : '패시브') + ' · 쿨타임 ' + cdTxt + '">' +
+      return '<div class="sk-chip s' + inf.step + (inf.key === 'shark' ? ' ds' : '') + ' cd" id="sk-' + p.id + '" title="' + esc(inf.label) + ' · ' + (inf.kind === 'active' ? '액티브' : '패시브') + ' · 쿨타임 ' + cdTxt + '">' +
         '<i class="sk-ic"><b>' + stepMark(inf.step, false, inf.key) + '</b></i><span class="sk-n">' + esc(inf.label) + '</span><span class="sk-t"></span></div>';
     }
     function hudTeam(ti) {
@@ -1862,14 +1918,14 @@ function loadTraits() {
 
     // 스킬 칩: 재생 시각(st.t)만으로 상태를 정해요(탐색·배속 안전). 값이 바뀔 때만 DOM을 건드려요.
     var skChips = [];
-    rp.teams.forEach(function (tm) { tm.players.forEach(function (p) { var el = $('#sk-' + p.id); if (el) skChips.push({ id: p.id, el: el, tx: el.querySelector('.sk-t'), sig: '', step: el.className.match(/s(\d)/)[1] }); }); });
+    rp.teams.forEach(function (tm) { tm.players.forEach(function (p) { var el = $('#sk-' + p.id); if (el) skChips.push({ id: p.id, el: el, tx: el.querySelector('.sk-t'), sig: '', step: el.className.match(/s(\d)/)[1], th: / ds\b/.test(el.className) ? ' ds' : '' }); }); });
     function paintSkills(t) {
       for (var i = 0; i < skChips.length; i++) {
         var ch = skChips[i], h = rp.skillHud(ch.id, t); if (!h) continue;
         var secs = Math.ceil(h.rem / 1000), pct = Math.round(h.frac * 50), fl = Math.round(h.flash * 10), sig = h.state + '|' + secs + '|' + pct + '|' + fl;
         if (sig === ch.sig) continue;
         ch.sig = sig;
-        ch.el.className = 'sk-chip s' + ch.step + ' ' + h.state + (fl ? ' fl' : '');
+        ch.el.className = 'sk-chip s' + ch.step + ch.th + ' ' + h.state + (fl ? ' fl' : '');
         ch.el.style.setProperty('--p', (pct * 7.2) + 'deg');
         ch.el.style.setProperty('--fl', (fl / 10).toFixed(1));
         ch.tx.textContent = h.state === 'ready' ? 'READY' : h.state === 'on' ? '발동 중 ' + secs + 's' : secs + 's';
@@ -2019,7 +2075,8 @@ function loadTraits() {
       var nameCell = '<span class="' + (lbL && lbL.done ? 'lb-name' : '') + '">' + esc(p.name) + '</span>' + (ugTxt && ugTxt !== '+0' ? '<small class="muted lb-gain">' + esc(ugTxt) + '</small>' : '') + (readyNow ? '<small class="lb-ready">◆ 한계 돌파 가능!</small>' : '');
       return '<tr><td>' + esc(p.pos) + '</td><td class="nm">' + nameCell + '</td><td>' + p.contrib + '</td><td>+' + p.exp + '</td><td>' + lv + '</td></tr>';
     }).join('');
-    return '<section class="card"><h2>내 경기 결과</h2>' + stageResultHtml(sm) +
+    var matsLine = sm.stage && sm.stage.materials && sm.stage.materials.length ? '<p class="ds-earned"><b>재료 획득</b> · ' + sm.stage.materials.map(function (m) { return '<span><i class="ds-icon ds-' + esc(m.key) + '" aria-hidden="true"></i>' + esc(m.name) + ' ×' + num(m.n) + '</span>'; }).join(' · ') + '</p>' : '';
+    return '<section class="card"><h2>내 경기 결과</h2>' + stageResultHtml(sm) + matsLine +
       '<p class="lastres"><strong>' + (sm.won ? '승리' : '패배') + '</strong> · ' + sm.score[0] + ' : ' + sm.score[1] + ' (vs ' + esc(sm.opponentName) + ')</p>' +
       '<div class="me-stats">' +
       (sm.elo ? '<span><small>ELO</small><b class="dl ' + (sm.elo.delta >= 0 ? 'pos' : 'neg') + '">' + signed(sm.elo.delta) + '</b> <em class="muted">→ ' + sm.elo.ratingAfter + '</em></span>' : '') +
@@ -2168,6 +2225,25 @@ function loadTraits() {
       api('/api/matches/' + encodeURIComponent(id) + '/summary').then(function (sm) {
         state.lastSum = { id: id, html: summaryHtml(sm) }; updateMatchParts();
       }).catch(function (err) { done(); handleErr(err); });
+      return;
+    }
+    if (act === 'snack-buy') {
+      if (state.snackConfirm !== id) { state.snackConfirm = id; drawShop(); clearTimeout(state.snackTimer); state.snackTimer = setTimeout(function () { state.snackConfirm = null; if (parseHash().name === 'shop') drawShop(); }, 4000); return; }
+      state.snackConfirm = null; b.disabled = true;
+      api('/api/snack-bar/buy', { method: 'POST', body: { legendId: id } }).then(function (r) {
+        toast((r.athlete && r.athlete.name || id) + ' 선수를 영입했어요! 선수단에서 배치해요.');
+        if (state.meInfo && state.meInfo.me && typeof r.currency === 'number') state.meInfo.me.currency = r.currency;
+        state.meInfo = null; return Promise.all([loadMe(), loadShop()]);
+      }).catch(handleErr).then(function () { if (parseHash().name === 'shop') drawShop(); });
+      return;
+    }
+    if (act === 'snack-craft') {
+      b.disabled = true;
+      api('/api/snack-bar/craft', { method: 'POST', body: {} }).then(function (r) {
+        var a = r.athlete || (r.shark && r.shark.athlete);
+        toast('🦈 S+ 리베로 ' + (a && a.name || '샤크') + '를 조합했어요! 선수단에서 확인해요.');
+        state.meInfo = null; return Promise.all([loadMe(), loadShop()]);
+      }).catch(handleErr).then(function () { if (parseHash().name === 'shop') drawShop(); });
       return;
     }
 if (act === 'cos-buy') {

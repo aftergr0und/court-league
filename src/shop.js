@@ -124,9 +124,12 @@ function rerollCost(rerolls) {
 function isDokLegend(l) { const t = l && volley.balance.traits[l.traitKey]; return !!(t && t.family === 'dokkaebi'); }
 // 우주 정거장 한정 선수(혜성EX·중력렌즈·지평선): 일반 상점에는 나오지 않아요.
 const COSMIC_MARKET_TRAITS = Object.keys(cfg.COSMIC_MARKET.prices);
+const SNACK_TRAITS = Object.keys(cfg.SNACK_BAR.prices);
+function isSnackLegend(l) { return !!(l && SNACK_TRAITS.includes(l.traitKey)); }
 function isCosmicLegend(l) { return !!(l && COSMIC_MARKET_TRAITS.includes(l.traitKey)); }
 function cosmicLegendPool(dbLegends) { return fullLegendPool(dbLegends).filter(isCosmicLegend); }
-function legendPool(dbLegends) { return fullLegendPool(dbLegends).filter((l) => !isDokLegend(l) && !isCosmicLegend(l)); }
+function snackLegendPool(dbLegends) { return fullLegendPool(dbLegends).filter(isSnackLegend); }
+function legendPool(dbLegends) { return fullLegendPool(dbLegends).filter((l) => !isDokLegend(l) && !isCosmicLegend(l) && !isSnackLegend(l)); }
 function dokLegendPool(dbLegends) { return fullLegendPool(dbLegends).filter(isDokLegend); }
 function fullLegendPool(dbLegends) {
   const out = [], seen = new Set();
@@ -351,5 +354,5 @@ function exampleLegends(t) {
 module.exports = {
   SLOT_POSITIONS, fnv, rollStats, rollTraitKey, priceOf, releasePrice, rerollCost,
   generateSlot, generateSlots, stateOf, athleteFromSpec, slotView, shopView, athleteInfo,
-  makeLegend, updateLegend, legendView, legendWarning, exampleLegends, legendPool, dokLegendPool, isDokLegend, cosmicLegendPool, isCosmicLegend, AUTO_LEGENDS,
+  makeLegend, updateLegend, legendView, legendWarning, exampleLegends, legendPool, dokLegendPool, isDokLegend, cosmicLegendPool, isCosmicLegend, isSnackLegend, snackLegendPool, AUTO_LEGENDS,
 };

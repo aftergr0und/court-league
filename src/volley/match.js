@@ -9,6 +9,7 @@ const { createCtx, deepMerge, depthX, teamGa } = require('./ctx');
 const stamina = require('./stamina');
 const { runRally, resetMomentum } = require('./rally');
 const cosmic = require('./cosmic');
+const deepsea = require('./deepsea');
 
 // 세트가 끝났는지. 끝났으면 승리 팀(0/1), 아니면 null
 function setWinner(score, rules) {
@@ -23,6 +24,7 @@ function setWinner(score, rules) {
 function traitInfo(T, key) {
   const o = { key, label: T.label, step: T.step, kind: T.kind };
   if (T.cdMs != null) o.cdMs = T.cdMs;
+  else if (T.fishCdMs != null) o.cdMs = T.fishCdMs; // (12/17) 샤크: 물고기 쿨타임도 HUD 칩에 보여요
   if (T.firstMs != null) o.firstMs = T.firstMs;
   if (T.durationMs != null) o.durationMs = T.durationMs;
   return o;
@@ -55,6 +57,7 @@ function simulateMatch({ seed, rosters, cfg: override, tactics, traits, styles }
   });
   const ctx = createCtx({ seed, rosters: clean, cfg, tactics, traits, styles });
   cosmic.init(ctx); // v27 코스믹 코트·우주 기믹 상태
+  deepsea.init(ctx); // v28 심해 특성 상태(없으면 null)
 
   ctx.emit({
     type: 'match_start', t: 0,
@@ -63,6 +66,7 @@ function simulateMatch({ seed, rosters, cfg: override, tactics, traits, styles }
     block: { reach: cfg.block.reach.slice(), maxDist: cfg.block.maxDist }, // 블로킹 손 높이 = court.netHeight + reach[0..1](스피드 0~200)
     skyJumpMul: cfg.traits && cfg.traits.sky_spike ? cfg.traits.sky_spike.jumpMul : null,
     rules: { setPoints: cfg.rules.setPoints, setsToWin: cfg.rules.setsToWin },
+    ...(cfg.rules.theme ? { theme: cfg.rules.theme } : {}),
     tactics: ctx.tacticKeys.map((k) => ({ key: k, label: (cfg.teamTactics && cfg.teamTactics[k] && cfg.teamTactics[k].label) || k })),
     teams: ctx.teams.map((tm) => ({
       label: tm.label,

@@ -31,6 +31,9 @@ const AUTO_LEGENDS = [
   L('dok_onefoot', '외다리', 'WS', { defense: 134, speed: 146, attack: 192, penetration: 3 }, '한 발로 껑충 뛰어올라 내리꽂는 괴짜 공격수. 균형을 잃은 듯 보여도 공은 정확히 빈자리에 떨어져요.', 'power'),
   L('phantom_feint', '신기루', 'WS', { defense: 134, speed: 160, attack: 186, penetration: 3 }, '분명 강타를 칠 것 같았는데 공은 네트 앞에 톡. 상대가 뒤로 물러서는 그 순간을 즐기는 장난꾸러기 공격수예요.', 'tempo'), // v26
   L('life_drain', '야차', 'WS', { defense: 142, speed: 140, attack: 190, penetration: 3 }, '때릴수록 기운이 넘치는 밤의 공격수. 그의 스파이크를 받은 상대는 힘이 쭉 빠지고, 동료들은 오히려 살아나요.', 'power'), // v26
+  L('sand_set', '모래톱', 'S', { defense: 134, speed: 190, attack: 142, penetration: 0 }, '해변에서 자란 세터. 그가 올린 공이 떨어진 자리는 순식간에 발이 푹푹 빠지는 모래사장이 돼요.'), // v28 심해 리그(매점)
+  L('tsunami', '해일', 'WS', { defense: 132, speed: 150, attack: 194, penetration: 3 }, '서브를 넣는 순간 등 뒤에서 거대한 파도가 일어나요. 파도는 동료를 감싸 주고 상대를 덮쳐요.', 'power'), // v28
+  L('tidal_ex', '소용돌이', 'L', { defense: 196, speed: 136, attack: 64, penetration: 0, agility: 188 }, '몸 주위로 물살이 휘몰아치는 리베로. 소용돌이에 휘말린 공은 어떤 강타라도 부드럽게 떠올라요.'), // v28
   L('comet_ex', '혜성EX', 'WS', { defense: 134, speed: 164, attack: 196, penetration: 3 }, '코스믹 리그의 중간 보스. 혜성이 한 바퀴 돌아 은빛으로 다시 태어났어요. 네 번째 스파이크마다 블로킹을 뚫는 은빛 혜성이 떨어져요.', 'power'), // v27 코스믹 리그
   L('comet_spike', '혜성', 'WS', { defense: 128, speed: 158, attack: 190, penetration: 3 }, '어디선가 불쑥 나타나 경기를 뒤집는 신예. 그가 지나간 자리엔 빛의 꼬리가 남아요.', 'tempo'),
 ];

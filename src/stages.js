@@ -17,6 +17,9 @@ const isStageBotId = (id) => typeof id === 'string' && id.startsWith(STAGE_PREFI
 
 // 장(챕터). points: 이 장의 일반 스테이지는 몇 점 내기인지(12/12 Song 요청 '낮은 티어는 5점 내기', 보스는 기본 10점 그대로). 없으면 기본 규칙.
 // reward: 첫 클리어 기본 보상(장 안에서 뒤로 갈수록 최대 +60%, 보스는 ×1.5).
+const COSMIC_UNTIL = Date.UTC(2026, 11, 18, 16, 0, 0); // 12/19(토) 01:00 KST 코스믹 리그·우주 정거장 종료 (12/17 Song 요청)
+const DEEPSEA_FROM = COSMIC_UNTIL + 2 * 3600000; // 12/19(토) 03:00 KST 심해 리그·매점 오픈
+const DEEPSEA_UNTIL = DEEPSEA_FROM + 3.5 * 86400000; // 3일 12시간 뒤 12/22(화) 15:00 KST 종료
 const DOKKAEBI_UNTIL = Date.UTC(2026, 11, 15, 12, 45, 0); // 도깨비 리그 끝: 12/15 21:45 (한국 시간). (12/15) 도깨비 리그는 없앴지만 코스믹 리그 일정이 이 시각에 묶여 있어서 그대로 둬요.
 const CHAPTERS = [
   { id: 'bronze', name: '브론즈', tier: 'bronze', mode: 'branch', points: 5, desc: '한 팀을 이기면 여러 팀이 열려요. 마음에 드는 길로 가세요.', reward: { currency: 500, effort: 40 } },
@@ -38,8 +41,9 @@ const CHAPTERS = [
   // 10단계 '코스모스'(가장 강한 팀)까지 한 팀씩 올라가요. 모든 경기에 우주 기믹(태양풍·감마선 폭발·블랙홀·유성우)이 일어나요(gimmicks).
   // 운영 기간: 도깨비 리그가 끝나고 2시간 뒤에 열려요(DOKKAEBI_UNTIL + 2시간). 기간은 7일.
   { id: 'cosmic', name: '코스믹 리그', tier: 'cosmic', mode: 'linear', special: true, gimmicks: 'cosmic',
-    from: DOKKAEBI_UNTIL + 2 * 3600000, until: DOKKAEBI_UNTIL + 2 * 3600000 + 7 * 86400000,
+    from: DOKKAEBI_UNTIL + 2 * 3600000, until: COSMIC_UNTIL,
     desc: '별과 별 사이에 열린 코트. 태양풍·감마선·블랙홀이 경기를 뒤흔들어요. 10단계를 모두 이기면 S+ 세터 \'코스모스\'가 내 팀에 와요.', reward: { currency: 5000, effort: 170 } },
+  { id: 'deepsea', name: '심해 리그', tier: 'deepsea', mode: 'linear', special: true, theme: 'deepsea', from: DEEPSEA_FROM, until: DEEPSEA_UNTIL, desc: '햇빛이 닿지 않는 바다 밑 코트. 7~10단계에서 재료를 모아 매점에서 S+ 리베로 샤크를 조합할 수 있어요.', reward: { currency: 5000, effort: 170 } },
 ];
 
 // 도깨비 리그 최종 보상 선수(S+, 5스텝 '도깨비 수호신'). 보스 팀의 윙스파이커와 같은 능력치예요.
@@ -57,6 +61,7 @@ const COSMOS_REWARD = {
 };
 // 9단계 중간 보스 '혜성EX'(상점 S급 혜성EX와 같은 능력치)
 const COMET_EX_STATS = { defense: 134, speed: 164, attack: 196, penetration: 3 };
+const SHARK_REWARD = { legendId: 'shark', grade: 'S+', position: 'L', name: '샤크', level: 30, traitKey: 'shark', story: '심해를 지키는 포식자. 물고기와 고래의 힘으로 코트를 장악해요.', potentialStats: { defense: 198, speed: 150, attack: 65, penetration: 0, agility: 200 } };
 
 // 스테이지 전용 팀(랭크 상대에는 없음). boost·extras는 마스터 이상 팀을 기존 팀보다 강하게 만드는 값이에요.
 const NEW_DEFS = [
@@ -205,6 +210,17 @@ const NEW_DEFS = [
     memberGrades: { S: 'S+' }, memberStats: { S: COSMOS_REWARD.potentialStats },
     members: { S: ['코스모스', 'cosmos'], L: ['사건의 지평선', 'event_horizon'], WS: ['빅뱅', 'comet_spike'] },
     extras: { S: 'cos_king_core', L: 'cos_king_void', WS: 'cos_king_nova' } },
+  // 심해 리그(v28): 10팀, 7~10단계에서 재료를 얻어요 (12/17 Song 요청)
+  { id:'ds_surf', name:'파도타기 클럽', theme:'deepsea', themeName:'바다', tagline:'서핑 동호회의 쉬운 시작이에요.', grade:'S', level:26, tactic:'balanced', members:{S:['물결 세터','sea_current'],L:['해변 리베로','s1_agile'],WS:['파도 스파이커','s2_slugger']} },
+  { id:'ds_coral', name:'산호초 수비대', theme:'deepsea', themeName:'바다', tagline:'산호초처럼 단단하게 받아 내요.', grade:'S', level:28, tactic:'defense', members:{S:['산호 세터','zero_tempo'],L:['조개 수비수','sea_shell'],WS:['해류 공격수','comet_spike']} },
+  { id:'ds_jelly', name:'해파리 유령단', theme:'deepsea', themeName:'바다', tagline:'느릿한 움직임 뒤에 속임수가 숨어 있어요.', grade:'S', level:30, tactic:'trick', members:{S:['해파리 세터','zero_tempo'],L:['투명 리베로','tidal_dig'],WS:['촉수 스파이커','phantom_feint']} },
+  { id:'ds_dolphin', name:'돌고래 곡예단', theme:'deepsea', themeName:'바다', tagline:'모래 바닥을 깔고 빈 곳을 노려요.', grade:'S', level:30, tactic:'balanced', members:{S:['도약 세터','sand_set'],L:['곡예 수비수','tidal_dig'],WS:['돌핀 스파이커','sky_spike']} },
+  { id:'ds_gull', name:'갈매기 해변단', theme:'deepsea', themeName:'바다', tagline:'서브와 함께 쓰나미가 밀려와요.', grade:'S', level:30, tactic:'attack', members:{S:['갈매기 세터','aurora_set'],L:['해변 수문장','absolute_guard'],WS:['큰 파도','tsunami']} },
+  { id:'ds_whirl', name:'소용돌이 해적단', theme:'deepsea', themeName:'바다', tagline:'타이달 디그EX로 끈질기게 버텨요.', grade:'S', level:30, tactic:'defense', members:{S:['해적 세터','zero_tempo'],L:['소용돌이 리베로','tidal_ex'],WS:['해적 스파이커','comet_ex']} },
+  { id:'ds_angler', name:'심해 아귀단', theme:'deepsea', themeName:'바다', tagline:'심해의 불빛으로 상대를 유인해요.', grade:'S', level:30, tactic:'attack', boost:12, members:{S:['아귀 세터','hunt_set'],L:['심해 수비수','tidal_ex'],WS:['미끼 스파이커','tsunami']}, extras:{S:'sea_current',L:'sea_shell',WS:'sea_wave'} },
+  { id:'ds_kraken', name:'크라켄 함대', theme:'deepsea', themeName:'바다', tagline:'문어발처럼 빈틈없이 공격해요.', grade:'S', level:30, tactic:'defense', boost:16, members:{S:['크라켄 세터','sand_set'],L:['크라켄 수비수','tidal_ex'],WS:['크라켄 윙','tsunami']}, extras:{S:'sea_current',L:'sea_shell',WS:'sea_wave'} },
+  { id:'ds_poseidon', name:'포세이돈 근위대', theme:'deepsea', themeName:'바다', tagline:'심해의 왕을 지키는 정복자급 관문이에요.', grade:'S', level:30, tactic:'defense', boost:28, members:{S:['포세이돈','gravity_set'],L:['삼지창 수문장','tidal_ex'],WS:['해일 기사','comet_ex']}, extras:{S:'sea_current',L:'sea_shell',WS:'sea_wave'} },
+  { id:'ds_boss', name:'샤크', theme:'deepsea', themeName:'바다', tagline:'샤크와 심해의 힘이 기다리는 최종 보스예요.', grade:'S', level:30, tactic:'defense', boost:20, overcap:100, memberGrades:{L:'S+'}, memberStats:{L:SHARK_REWARD.potentialStats}, members:{S:['모래의 왕','sand_set'],L:['샤크','shark'],WS:['쓰나미의 왕','tsunami']}, extras:{S:'sea_king_core',L:'sea_king_guard',WS:'sea_king_tide'} },
   // 정복자 로테이션 팀(v26): 새 특성(카운터 토스·역습 디그·환영 페이크·생명 착취, 3스텝 패시브 6종)을 섞은 개성 팀.
   // 정복자 칸(관문·도전·왕좌)에 들어가면 그 칸의 강화(boost)를 받아요. 여기 boost는 단독으로 쓸 때의 기본값이에요.
   // 조합은 정복자 팀끼리 돌려 본 승률(기존 팀 38~58%)에 맞췄어요. 칸 강화는 능력치 상한에 닿아 있어서 세기는 특성 조합이 정해요.
@@ -349,6 +365,7 @@ const PATH = [
   { id: 'cs_galaxy', chapter: 'cosmic' },
   { id: 'cs_comet', chapter: 'cosmic', gate: true },
   { id: 'cs_boss', chapter: 'cosmic', boss: true, rewardAthlete: COSMOS_REWARD },
+  ...['ds_surf','ds_coral','ds_jelly','ds_dolphin','ds_gull','ds_whirl','ds_angler','ds_kraken','ds_poseidon','ds_boss'].map((id,i)=>({id,chapter:'deepsea',...(i===0?{from:['maestro']}:{}),...(i===8?{gate:true}:{}),...(i===9?{boss:true}:{})})),
 ];
 
 // 다시 도전(이미 깬 스테이지) 보상: 첫 클리어 재화의 이 비율, 노력은 고정. 지면 노력만 조금.
@@ -385,7 +402,7 @@ const slotBoostOf = (p) => (newById.has(p.id) ? newById.get(p.id).boost || 0 : 0
     const mul = (1 + 0.6 * f) * (p.boss ? 1.5 : 1);
     const from = p.from || (prev ? [prev.id] : []);
     const st = {
-      id: p.id, no: i + 1, chapter: p.chapter, boss: !!p.boss, gate: !!p.gate, final: !!p.final, special: !!ch.special,
+      id: p.id, no: i + 1, chapter: p.chapter, theme: def.theme || ch.theme || null, boss: !!p.boss, gate: !!p.gate, final: !!p.final, special: !!ch.special,
       step: inCh.indexOf(p) + 1, rewardAthlete: p.rewardAthlete || null, // step: 장 안에서 몇 단계인지(도깨비 리그 1~10)
       points: !p.boss && ch.points ? ch.points : null, // 짧은 경기(점수 내기). null = 기본 규칙(10점)
       from, need: Math.min(p.need || 1, from.length || 1),
@@ -489,10 +506,11 @@ function periodState(stage, t) {
 // 엔진 규칙 덮어쓰기(simulateMatch의 cfg). 짧은 경기가 아니면 null
 // v27: 코스믹 리그는 우주 기믹 규칙(gimmicks)을 함께 넘겨요(m.sim.rules에 저장돼 다시 계산할 때도 같아요).
 function rulesOf(stage) {
-  if (!stage || (!stage.points && !stage.gimmicks)) return null;
+  if (!stage || (!stage.points && !stage.gimmicks && stage.theme !== 'deepsea')) return null;
   const r = {};
   if (stage.points) r.setPoints = stage.points;
   if (stage.gimmicks) r.gimmicks = stage.gimmicks;
+  if (stage.theme === 'deepsea') r.theme = 'deepsea';
   return r;
 }
 
@@ -518,6 +536,7 @@ function view(cleared, t) {
   return CHAPTERS.filter((ch) => !ch.retired).map((ch) => {
     const list = STAGES.filter((s) => s.chapter === ch.id).map((s) => stageFor(s.id, day)).map((s) => ({
       id: s.id, no: s.no, step: s.step, boss: s.boss, gate: s.gate, final: s.final, points: s.points,
+      material: s.chapter === 'deepsea' && s.step >= 7 ? [{key:'coral',name:'산호 조각',win:1,loss:0},{key:'pearl',name:'흑진주',win:1,loss:0},{key:'scale',name:'심해 비늘',win:1,loss:0},{key:'tooth',name:'샤크 이빨',win:3,loss:1}][s.step-7] : null,
       rewardAthlete: s.rewardAthlete ? rewardView(s.rewardAthlete) : null,
       status: statusOf(s, cleared), from: s.from.map((f) => ({ id: f, name: nameOf(f), cleared: cleared.has(f) })), need: s.need,
       reward: s.reward, replayReward: s.replayReward, replayRate: s.replayRate, team: teamView(s.team),
@@ -527,4 +546,4 @@ function view(cleared, t) {
   });
 }
 
-module.exports = { dayOf, nextResetAt, stageFor, conqDefIdOf, CONQ_POOL, CONQ_BOSSES, periodState, isRetired, DOKKAEBI_REWARD, COSMOS_REWARD, DOKKAEBI_UNTIL, rewardView, rulesOf, STAGE_PREFIX, isStageBotId, CHAPTERS, NEW_DEFS, STAGES, REPLAY, getStage, teamOfStageBot, statusOf, isUnlocked, unlockedBy, view };
+module.exports = { dayOf, nextResetAt, stageFor, conqDefIdOf, CONQ_POOL, CONQ_BOSSES, periodState, isRetired, DOKKAEBI_REWARD, COSMOS_REWARD, SHARK_REWARD, COSMIC_UNTIL, DEEPSEA_FROM, DEEPSEA_UNTIL, DOKKAEBI_UNTIL, rewardView, rulesOf, STAGE_PREFIX, isStageBotId, CHAPTERS, NEW_DEFS, STAGES, REPLAY, getStage, teamOfStageBot, statusOf, isUnlocked, unlockedBy, view };

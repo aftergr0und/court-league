@@ -98,6 +98,12 @@ function createApp(opts = {}) {
   const pinFailures = new Map(); // 사용자ID -> { n, reset } (로그인 PIN 시도 제한)
 
   const findPlayer = (id) => db.players.find((p) => p.id === id);
+  function deepseaData(player) {
+    if (!player.deepsea || typeof player.deepsea !== 'object') player.deepsea = { mats: { coral:0, pearl:0, scale:0, tooth:0 }, crafted:false };
+    player.deepsea.mats = Object.assign({ coral:0, pearl:0, scale:0, tooth:0 }, player.deepsea.mats || {});
+    player.deepsea.crafted = !!player.deepsea.crafted;
+    return player.deepsea;
+  }
   const isAnyBot = (id) => practiceLib.isBotId(id) || botsLib.isRankedBotId(id) || stagesLib.isStageBotId(id); // 연습·랭크 가상·스테이지 상대
   const botTeamOf = (id) => (practiceLib.isBotId(id) ? practiceLib.teamOfBot(id) : stagesLib.isStageBotId(id) ? stagesLib.teamOfStageBot(id) : botsLib.botOf(id));
   // 내가 깬 스테이지(Set): 끝난 스테이지 경기 중 내가 이긴 것. exceptId 경기는 빼고 셉니다(보상 계산용).
@@ -224,6 +230,16 @@ function createApp(opts = {}) {
         const first = won && !stageClearsOf(me.id, m.id, m.stageDay != null ? m.stageDay : stageToday()).has(st.id);
         m.stageFirst = first;
         const name = st.team.name;
+        if (st.chapter === 'deepsea' && st.step >= 7 && st.step <= 10) {
+          const defs = [{key:'coral',name:'산호 조각',win:1,loss:0},{key:'pearl',name:'흑진주',win:1,loss:0},{key:'scale',name:'심해 비늘',win:1,loss:0},{key:'tooth',name:'샤크 이빨',win:3,loss:0}];
+          const d = defs[st.step - 7];
+          const n = won ? d.win : d.key === 'tooth' && (m.sim.sets || []).some((x) => (x[0] || 0) >= 5) ? 1 : d.loss;
+          if (n) {
+            deepseaData(me);
+            me.deepsea.mats[d.key] += n;
+            m.stageMaterial = { key:d.key, name:d.name, n };
+          }
+        }
         if (first) {
           recordTx(me, { amount: st.reward.currency, kind: 'stage_reward', matchId: m.id, note: `스테이지 첫 클리어 보상 · ${name}` });
           recordTx(me, { unit: 'effort', amount: st.reward.effort, kind: 'match_effort', matchId: m.id, note: `스테이지 첫 클리어 노력 · ${name}` });
@@ -545,17 +561,20 @@ function createApp(opts = {}) {
       s: shopLib.legendPool(db.legends).map((l) => pick(l, { source: 'shop' })),
       dok: shopLib.dokLegendPool(db.legends).map((l) => pick(l, { source: 'dok_market', price: cfg.DOK_MARKET.price })),
       cosmic: shopLib.cosmicLegendPool(db.legends).map((l) => pick(l, { source: 'cosmic_market', price: cfg.COSMIC_MARKET.prices[l.traitKey] })),
-      sPlus: [pick(stagesLib.DOKKAEBI_REWARD, { grade: 'S+', source: '도깨비 리그 10단계 보상' }), pick(stagesLib.COSMOS_REWARD, { grade: 'S+', source: '코스믹 리그 10단계 보상' })],
+      deepsea: shopLib.snackLegendPool(db.legends).map((l) => pick(l, { source: 'snack', price: cfg.SNACK_BAR.prices[l.traitKey] })),
+      shark: pick(stagesLib.SHARK_REWARD, { grade: 'S+', source: '심해 매점 조합' }),
+      sPlus: [pick(stagesLib.DOKKAEBI_REWARD, { grade: 'S+', source: '도깨비 리그 10단계 보상' }), pick(stagesLib.COSMOS_REWARD, { grade: 'S+', source: '코스믹 리그 10단계 보상' }), pick(stagesLib.SHARK_REWARD, { grade: 'S+', source: '심해 매점 조합' })],
     };
   });
 
   // 특성 카탈로그(화면이 목록을 따로 들고 있지 않도록). 로그인 없이 볼 수 있어요.
   route('GET', '/api/traits', () => ({
     // (12/13 Song) 도깨비 리그 보스 전용 특성(exclusive 'dokkaebi_boss')은 도감에 안 보여요(한계 돌파 뽑기에도 안 나와요: athletes.limitBreakCandidates)
-    traits: Object.entries(volley.balance.traits).filter(([, t]) => t.exclusive !== 'dokkaebi_boss' && t.exclusive !== 'cosmic_boss').map(([key, t]) => {
+    traits: Object.entries(volley.balance.traits).filter(([, t]) => t.exclusive !== 'dokkaebi_boss' && t.exclusive !== 'cosmic_boss' && t.exclusive !== 'deepsea_boss').map(([key, t]) => {
       const o = { key, label: t.label, desc: t.desc, step: t.step, kind: t.kind, pos: t.pos.slice() };
-      if (t.theme === 'dokkaebi' || t.theme === 'cosmic') o.theme = t.theme; // (12/14) 도감에서 도깨비·코스믹 리그 구역을 나눠 보여줘요
+      if (t.theme === 'dokkaebi' || t.theme === 'cosmic' || t.theme === 'deepsea') o.theme = t.theme; // (12/17) 심해 리그 구역
       for (const f of ['cdMs', 'firstMs', 'durationMs']) if (t[f] != null) o[f] = t[f];
+      if (o.cdMs == null && t.fishCdMs != null) o.cdMs = t.fishCdMs; // (12/17) 샤크 물고기 쿨타임
       if (t.statBonus != null) o.statBonus = JSON.parse(JSON.stringify(t.statBonus));
       return o;
     }),
@@ -871,6 +890,54 @@ function createApp(opts = {}) {
   };
   route('POST', '/api/cosmic-market/buy', limitedBuy('cosmic'));
 
+  // 심해 매점은 심해 S급 3종을 한 번씩 팔고 재료로 샤크를 조합해요 (12/17 Song 요청)
+  function snackView(me) {
+    const ch = stagesLib.CHAPTERS.find((c) => c.id === 'deepsea') || {};
+    const t = now(), period = t < ch.from ? 'soon' : t >= ch.until ? 'closed' : 'on';
+    const owned = me ? ownedLegendIdsOf(me) : new Set();
+    const pool = shopLib.fullLegendPool ? shopLib.fullLegendPool(db.legends).filter(shopLib.isSnackLegend) : shopLib.AUTO_LEGENDS.filter(shopLib.isSnackLegend);
+    const items = pool.map((l) => {
+      const price = cfg.SNACK_BAR.prices[l.traitKey];
+      const spec = { grade:'S', position:l.position, name:l.name, story:l.story||'', level:progression.START_LEVEL, potentialStats:Object.assign({},l.potentialStats), traitKey:l.traitKey, wsStyle:l.position==='WS'?(l.wsStyle||'power'):null, legendId:l.id, price };
+      return { legendId:l.id, price, owned:owned.has(l.id), athlete:shopLib.athleteInfo(shopLib.athleteFromSpec(spec,{id:'snack_preview',ownerId:'shop',createdAt:0}).athlete), _spec:spec };
+    });
+    const ds = me ? deepseaData(me) : {};
+    const athlete = shopLib.athleteFromSpec(Object.assign({}, stagesLib.SHARK_REWARD, { potentialStats:Object.assign({},stagesLib.SHARK_REWARD.potentialStats) }), {id:'shark_preview',ownerId:'shop',createdAt:0}).athlete;
+    return { from:ch.from, until:ch.until, now:t, period, items, mats:Object.assign({coral:0,pearl:0,scale:0,tooth:0},ds.mats||{}), recipe:cfg.SNACK_BAR.recipe, shark:{crafted:!!ds.crafted,athlete:shopLib.athleteInfo(athlete)}, matDefs:[{key:'coral',name:'산호 조각',stage:7,win:1,loss:0},{key:'pearl',name:'흑진주',stage:8,win:1,loss:0},{key:'scale',name:'심해 비늘',stage:9,win:1,loss:0},{key:'tooth',name:'샤크 이빨',stage:10,win:3,loss:1}] };
+  }
+  const publicSnack = (v) => Object.assign({},v,{items:v.items.map(({_spec,...it})=>it)});
+  route('GET','/api/snack-bar',({req})=>publicSnack(snackView(optionalPlayer(req))));
+  route('POST','/api/snack-bar/buy',({req,body})=>{
+    const me=requirePlayer(req), v=snackView(me);
+    if(v.period==='soon') throw new HttpError(409,'매점은 아직 열리지 않았어요.','snack_market_soon');
+    if(v.period==='closed') throw new HttpError(409,'매점이 닫혔어요.','snack_market_closed');
+    const it=v.items.find(x=>x.legendId===String(body.legendId||''));
+    if(!it) throw bad('없는 선수예요.','bad_legend'); if(it.owned) throw new HttpError(409,'이미 가진 선수예요.','already_owned');
+    if((me.currency||0)<it.price) throw new HttpError(409,'재화가 부족해요.','insufficient_funds');
+    const spec=snackView(me).items.find(x=>x.legendId===it.legendId)._spec;
+    const made=shopLib.athleteFromSpec(spec,{id:newId('ath'),ownerId:me.id,createdAt:now()}); if(made.error) throw new HttpError(500,'선수를 만들 수 없어요.','server');
+    made.athlete.origin='snack'; const tx=recordTx(me,{amount:-it.price,kind:'athlete_purchase',athleteId:made.athlete.id,note:`매점 ${spec.name} 구매`});
+    db.athletes.push(made.athlete); me.ownedAthleteIds=(me.ownedAthleteIds||[]).concat(made.athlete.id); store.save();
+    return {athlete:athleteView(made.athlete),currency:me.currency||0,transaction:tx,market:publicSnack(snackView(me))};
+  });
+  route('POST','/api/snack-bar/craft',({req})=>{
+    const me=requirePlayer(req), v=snackView(me);
+    if(v.period==='soon') throw new HttpError(409,'매점은 아직 열리지 않았어요.','snack_market_soon');
+    if(v.period==='closed') throw new HttpError(409,'매점이 닫혔어요.','snack_market_closed');
+    if((me.deepsea && me.deepsea.crafted) || (me.ownedAthleteIds||[]).map(findAthlete).some(a=>a&&a.legendId==='shark')) throw new HttpError(409,'이미 조합했어요.','already_owned');
+    for(const [k,n] of Object.entries(cfg.SNACK_BAR.recipe)) if((v.mats[k]||0)<n) throw new HttpError(409,'재료가 부족해요.','not_enough_materials');
+    const made=shopLib.athleteFromSpec(Object.assign({},stagesLib.SHARK_REWARD,{potentialStats:Object.assign({},stagesLib.SHARK_REWARD.potentialStats)}),{id:newId('ath'),ownerId:me.id,createdAt:now()});
+    if(made.error) throw new HttpError(500,'선수를 만들 수 없어요.','server'); made.athlete.origin='snack_craft';
+    me.deepsea=me.deepsea||{mats:v.mats,crafted:false}; for(const [k,n] of Object.entries(cfg.SNACK_BAR.recipe)) me.deepsea.mats[k]-=n; me.deepsea.crafted=true;
+    db.athletes.push(made.athlete); me.ownedAthleteIds=(me.ownedAthleteIds||[]).concat(made.athlete.id); store.save();
+    return {athlete:athleteView(made.athlete),market:publicSnack(snackView(me))};
+  });
+
+  if (opts.testRoutes) {
+    route('POST','/__test/skip',({req})=>{const me=requirePlayer(req),m=openStagesOf(me.id).find(x=>x.status==='playing');if(!m||!m.sim)throw new HttpError(404,'진행 중인 경기가 없어요.','no_match');m.sim.endsAt=now();store.save();return {ok:true,matchId:m.id};});
+    route('GET','/__test/mats',({req,query})=>{const me=requirePlayer(req),mats=Object.assign({coral:0,pearl:0,scale:0,tooth:0},me.deepsea&&me.deepsea.mats||{});for(const k of Object.keys(mats)){const v=query.get(k);if(v!=null&&Number.isFinite(Number(v)))mats[k]=Math.max(0,Math.floor(Number(v)));}me.deepsea=Object.assign({crafted:false},me.deepsea||{},{mats});store.save();return {ok:true,mats:me.deepsea.mats};});
+  }
+
   // 구매: 검증 → 재화 차감 + 거래 기록 → 선수 생성(소유권) → 산 슬롯 표시를 한 번에 처리합니다(await 없음).
   route('POST', '/api/shop/buy', ({ req, body }) => {
     const me = requirePlayer(req);
@@ -1041,8 +1108,11 @@ function createApp(opts = {}) {
     const live = stagesLib.STAGES.filter((s) => !stagesLib.isRetired(s)); // (12/15) 끝난 도깨비 리그는 빼요
     const total = live.length;
     const current = live.filter((s) => stagesLib.statusOf(s, cleared) === 'open').map((s) => s.id);
+    const ds = deepseaData(me), mats = ds.mats;
+    const matDefs = [{key:'coral',name:'산호 조각',stage:7,win:1,loss:0},{key:'pearl',name:'흑진주',stage:8,win:1,loss:0},{key:'scale',name:'심해 비늘',stage:9,win:1,loss:0},{key:'tooth',name:'샤크 이빨',stage:10,win:3,loss:1}];
     return {
       chapters, cleared: cleared.size, total, open: current, now: now(),
+      deepsea: { mats, recipe: cfg.SNACK_BAR.recipe, matDefs, crafted: ds.crafted },
       active: active ? stageView(active) : null, // 첫 클리어 도전(1개)
       replays: replays.map(stageView), // 깬 스테이지 다시 하기(최대 replayMax개)
       replayMax: STAGE_REPLAY_MAX,
@@ -1273,7 +1343,7 @@ function createApp(opts = {}) {
       const unlocked = m.stageFirst ? stagesLib.unlockedBy(st.id, before, m.stageDay).map((s) => ({ id: s.id, name: s.team.name, chapter: s.chapter })) : [];
       const ch = stagesLib.CHAPTERS.find((c) => c.id === st.chapter);
       const rewardAth = m.stageAthleteId ? findAthlete(m.stageAthleteId) : null;
-      stage = { id: st.id, no: st.no, step: st.step, name: st.team.name, chapter: st.chapter, chapterName: ch ? ch.name : '', special: st.special, boss: st.boss, final: st.final, firstClear: !!m.stageFirst, unlocked, rewardAthlete: rewardAth ? { id: rewardAth.id, name: rewardAth.name, grade: rewardAth.grade, level: rewardAth.level, position: rewardAth.position } : null };
+      stage = { id: st.id, no: st.no, step: st.step, name: st.team.name, chapter: st.chapter, chapterName: ch ? ch.name : '', special: st.special, boss: st.boss, final: st.final, firstClear: !!m.stageFirst, unlocked, rewardAthlete: rewardAth ? { id: rewardAth.id, name: rewardAth.name, grade: rewardAth.grade, level: rewardAth.level, position: rewardAth.position } : null, materials: m.stageMaterial ? [{ key:m.stageMaterial.key, name:m.stageMaterial.name, n:m.stageMaterial.n }] : [] };
     }
     return { matchId: m.id, finished: true, practice: m.practice || null, rbot: m.rbot || null, stage, tierGap, won, score, sets, elo, reward, effort: effortOf(me.id), opponentEffort: effortOf(side === 'a' ? m.b : m.a), players, opponentName: nameOf(side === 'a' ? m.b : m.a), mvp, tactic: m.sim.tactics ? m.sim.tactics[side === 'a' ? 0 : 1] : null };
   });

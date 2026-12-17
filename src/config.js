@@ -123,6 +123,7 @@ module.exports = {
   DOK_MARKET: { price: 150000 },
   // (12/14 Song 요청) 우주 정거장: 코스믹 리그 기간에만 한정 판매. 특성(traitKey)별 가격.
   COSMIC_MARKET: { prices: { comet_ex: 300000, gravity_set: 150000, event_horizon: 150000 } },
+  SNACK_BAR: { prices: { sand_set: 300000, tsunami: 300000, tidal_ex: 300000 }, recipe: { coral: 13, pearl: 10, scale: 8, tooth: 8 } },
   TRAINING: {
     // 선수 1명을 대상으로 노력을 내고 즉시 경험치를 지급하는 훈련 등급.
     basic: { effort: 10, exp: 40 },

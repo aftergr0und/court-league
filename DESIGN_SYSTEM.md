@@ -189,6 +189,7 @@ bronze `#B8733F` · silver `#8C99A6` · gold `#D9A520` · platinum `#22B3A6` · 
 | 도감 | `.tr-grp`, `.tr-list > .tr-row`(`.tr-h`, `.tr-d`, `.tr-m`), `.cx-list > .cx-card(.sp)`, `.cx-league-h` |
 | 패치 내역 | `.patch-h`, `.card.patch-card`(`.patch-top`) |
 | 관리자 | `.alist`, `.arow`, `.practice-row`, `.roster-grid` (기능 위주, 꾸밈 최소) |
+| 심해 이벤트 | `.ds-inventory`(보유/필요 재료), `.ds-recipe`(조합 재료와 획득처), `.event-fold`(기간 전·종료 이벤트 접기) |
 
 ### 5.4 경기 중계(아레나) `#watch`
 `.arena`(어두운 방송 화면) 구성:

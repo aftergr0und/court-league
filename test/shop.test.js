@@ -107,7 +107,9 @@ test('S급 풀: 4스텝 특성마다 정확히 한 명(도깨비 특성은 도�
   assert.ok(pool.every((l) => T[l.traitKey].family !== 'dokkaebi'), '일반 상점엔 도깨비 특성 없음');
   const cos = shop.cosmicLegendPool(LEGENDS.concat(ex));
   assert.ok(cos.length === 3 && pool.every((l) => !shop.isCosmicLegend(l)), '우주 정거장 풀 3명, 일반 상점엔 없음');
-  const keys = pool.concat(dok, cos).map((l) => l.traitKey);
+  const snack = shop.snackLegendPool(LEGENDS.concat(ex)); // v28 매점(심해 리그) 한정
+  assert.ok(snack.length === 3 && pool.every((l) => !shop.isSnackLegend(l)), '매점 풀 3명, 일반 상점엔 없음');
+  const keys = pool.concat(dok, cos, snack).map((l) => l.traitKey);
   assert.equal(new Set(keys).size, keys.length, '특성 중복 없음');
   const elig = Object.keys(T).filter((k) => T[k].step === 4);
   assert.deepEqual(keys.slice().sort(), elig.slice().sort());
@@ -481,10 +483,10 @@ test('GET /api/traits: 전체 카탈로그(key·label·desc·step·kind·pos)를
   try {
     const r = await t.call('GET', '/api/traits');
     assert.equal(r.status, 200);
-    assert.equal(r.json.traits.length, Object.keys(T).filter((k) => !['dokkaebi_boss', 'cosmic_boss'].includes(T[k].exclusive)).length); // 보스 전용 특성은 도감에서 빠져요
+    assert.equal(r.json.traits.length, Object.keys(T).filter((k) => !['dokkaebi_boss', 'cosmic_boss', 'deepsea_boss'].includes(T[k].exclusive)).length); // 보스 전용 특성은 도감에서 빠져요
     const s1 = r.json.traits.find((x) => x.key === 's1_power');
     assert.deepEqual(s1, Object.assign({ key: 's1_power', label: T.s1_power.label, desc: T.s1_power.desc, step: 1, kind: 'stat', pos: T.s1_power.pos }, T.s1_power.statBonus ? { statBonus: T.s1_power.statBonus } : {}));
-    for (const x of r.json.traits) for (const f of ['cdMs', 'firstMs', 'durationMs']) assert.equal(x[f], T[x.key][f] == null ? undefined : T[x.key][f], x.key + ' ' + f);
+    for (const x of r.json.traits) for (const f of ['cdMs', 'firstMs', 'durationMs']) assert.equal(x[f], T[x.key][f] != null ? T[x.key][f] : f === 'cdMs' && T[x.key].fishCdMs != null ? T[x.key].fishCdMs : undefined, x.key + ' ' + f); // (12/17) 샤크는 물고기 쿨타임
     const sky = r.json.traits.find((x) => x.key === 'sky_spike');
     if (T.sky_spike.cdMs != null) assert.equal(sky.cdMs, T.sky_spike.cdMs);
     assert.equal(r.json.traits.find((x) => x.key === 'sky_spike').step, 4);

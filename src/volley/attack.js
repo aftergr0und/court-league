@@ -8,6 +8,7 @@ const { DIR, depthX, findRole, findAll, whoGa, who, tacticOf, traitOf, isClutch 
 const stamina = require('./stamina');
 const skills = require('./skills');
 const cosmic = require('./cosmic');
+const deepsea = require('./deepsea');
 const { damageOf, spikeDamageOf } = stamina;
 const { planMove, commitMove } = require('./movement');
 
@@ -72,7 +73,7 @@ function launch(ctx, { by, from, tMs, typeKey, kind, sigmaMul = 1, depthRange = 
   const bk = kind === 'spike' ? berserkK(ctx, by) : 0;
   const bkSpeed = bk ? 1 + (traitOf(ctx, by, 'berserkSpeed') - 1) * bk : 1;
   const minSpeed = L.minSpeed != null ? L.minSpeed : cfg.launch.minSpeed; // 세터 페인트처럼 느린 공은 종류별 하한을 씁니다
-  const speedStat = Math.max(minSpeed, (L.base + L.perAttack * atk) * (kind === 'spike' ? traitOf(ctx, by, 'spikeSpeedMul') || 1 : 1) * (typeKey === 'serve_spike' ? traitOf(ctx, by, 'serveSpeedMul') || 1 : 1) * (skill && skill.speedMul || 1) * bkSpeed * extraSpeed * (ctx.cosmic && kind === 'spike' ? cosmic.spikeSpeedMul(ctx, team, by, tMs) : 1)); // 구속(공격력 기반, 특성: 캐논 스파이크·서브 마스터, 스카이 스파이크)
+  const speedStat = Math.max(minSpeed, (L.base + L.perAttack * atk) * (kind === 'spike' ? traitOf(ctx, by, 'spikeSpeedMul') || 1 : 1) * (typeKey === 'serve_spike' ? traitOf(ctx, by, 'serveSpeedMul') || 1 : 1) * (skill && skill.speedMul || 1) * bkSpeed * extraSpeed * (ctx.cosmic && kind === 'spike' ? cosmic.spikeSpeedMul(ctx, team, by, tMs) : 1) * (ctx.deepsea && kind === 'spike' ? deepsea.spikeSpeedMul(ctx, by, tMs) : 1)); // 구속(공격력 기반, 특성: 캐논 스파이크·서브 마스터, 스카이 스파이크)
   // 특성: 스나이퍼(리워크) - 스파이크는 상대 중 지금 체력이 가장 낮은 선수를 노려요. 헌터는 반드시 그 선수를 노려요(skill.aimAt).
   let aimAt = skill && skill.aimAt || null, skillTaunt = null;
   // v26 특성: 도발 - 상대 리베로가 도발을 가졌으면 스파이크가 tauntChance 확률로 그 리베로 쪽으로 가요.
@@ -145,6 +146,7 @@ function launch(ctx, { by, from, tMs, typeKey, kind, sigmaMul = 1, depthRange = 
   if (ctx.cosmic) mo *= cosmic.dmgMul(ctx, team, by, tMs); // v27 코스믹 코트 단계·우주 기믹·우주 유영
   if (kind === 'spike') {
     mo *= traitOf(ctx, by, 'spikeDmgMul') || 1; // 특성: 파괴자
+    if (ctx.deepsea) mo *= deepsea.spikeDmgMul(ctx, by, tMs); // v28 거대 오징어에 감긴 선수
     if (bk) mo *= 1 + (traitOf(ctx, by, 'berserkDmg') - 1) * bk; // v26 특성: 광전사
   }
   if (mo !== 1) { sd.dmg *= mo; sd.bonus = sd.dmg - baseDmg; }
@@ -384,6 +386,8 @@ function spike(ctx, team, tossInfo, anchorMs) {
   if (skill && skill.wisp) wispify(ctx, shot, skill.wisp);
   if (gw) { shot.dmg *= gWin ? gw : traitOf(ctx, tossInfo.setter, 'gambleLose') || 1; shot.dmgBonus = shot.dmg - shot.baseDmg; shot.gamble = gWin ? 'win' : 'lose'; }
   if (tossInfo.tempoShift) shot.tempoShift = true; // v26 템포 체인저: 템포가 바뀐 공격
+  const fishOn = ctx.deepsea && kind === 'spike' ? deepsea.fishOn(ctx, team) : null; // v28 샤크: 물고기가 붙은 공은 블로킹을 뚫어요(12/17 Song)
+  if (fishOn) { shot.blockMul = 0; shot.fishPierce = true; }
 
   const text = typeKey === 'feint' ? '강타 자세에서 살짝 떨어뜨리는 페인트를' : typeKey === 'spike_quick' ? '속공 스파이크를' : typeKey === 'spike_strong' ? '강력한 스파이크를' : typeKey === 'free' ? '가볍게 넘기는 공을' : '스파이크를';
   const touch = { type: 'touch', t: shot.tMs, p: atker.id, action: kind, strong: typeKey === 'spike_strong' };
@@ -394,6 +398,7 @@ function spike(ctx, team, tossInfo, anchorMs) {
   if (skill && skill.variant) touch.variant = skill.variant; // 도깨비 수호신: 'wisp'(도깨비불) | 'club'(도깨비 방망이)
   if (skill && skill.cometN) touch.cometN = skill.cometN; // v27 코메트 스파이크 EX: 몇 번째 스파이크(4번째 = 은빛 혜성)
   if (skill && skill.cometEx) touch.cometEx = true;
+  if (fishOn) touch.fish = fishOn;
   if (ctx.cosmic && ctx.cosmic[team] && ctx.cosmic[team].level) touch.cosmic = ctx.cosmic[team].level; // v27 코스믹 코트 단계(중계 연출)
   if (jumpY != null) { touch.jump = Math.round(jumpY * 100) / 100; touch.jumpMul = cfg.traits.sky_spike.jumpMul; } // 타점 높이(m)와 배율(중계용)
   if (skill && skill.aimAt && skill.aimAt.id) touch.target = skill.aimAt.id; // 헌터가 노린 선수

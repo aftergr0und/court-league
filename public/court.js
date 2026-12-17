@@ -46,7 +46,7 @@
   // v15·v16 액티브 스킬 연출: 발동 이름표(작은 알약) 표시 시간(3스텝/4스텝), 스카이 스파이크 점프(보통 스파이크 점프 1.8의 약 2배)
   var TAG_MS3 = 1000, TAG_MS4 = 1200;
   // 쿨타임 표시용 기본값(match_start의 trait에 cdMs·firstMs·durationMs가 없는 예전 기록용). balance.js traits와 같은 값이에요.
-  var SKILL_CAT = { hunter: { first: 10000, cd: 30000 }, sky_spike: { first: 30000, cd: 100000 }, zero_tempo: { first: 15000, cd: 60000 }, absolute_guard: { first: 15000, cd: 45000 }, last_stand: { first: 0, cd: 30000, dur: 10000 } };
+  var SKILL_CAT = { hunter: { first: 10000, cd: 30000 }, sky_spike: { first: 30000, cd: 100000 }, zero_tempo: { first: 15000, cd: 60000 }, absolute_guard: { first: 15000, cd: 45000 }, last_stand: { first: 0, cd: 30000, dur: 10000 }, shark: { first: 8000, cd: 30000 } };
   var SKY_JUMP = 4.0, SKY_PRE = 480, SKY_POST = 520;
   var SKILL_ICON = ['①', '②', '③', '④'];
   // (v23) 필드 연출 대상: k = 'win'(지속 구간) | 'one'(한 번 터지는 버스트, len ms) | 'shots'(스파이크 N번이 끝날 때까지)
@@ -58,7 +58,7 @@
     dok_gamtu: { k: 'win', dur: 12000 }, dok_ttukttak: { k: 'win', dur: 10000 }, dok_onefoot: { k: 'win', dur: 10000 }, dok_lure: { k: 'shots' },
     phantom_feint: { k: 'shots' }, counter_set: { k: 'one', len: 1400 }, riposte_dig: { k: 'win', dur: 10000 }, life_drain: { k: 'win', dur: 12000 } }; // (v26) 개성 특성 // (12/13) 도깨비 리그 특성 // (v24) 오로라·타이달·코메트도 지속 구간 필드 연출
   var EX_LV = { jump_serve_ace: 1, hunt_exec: 1, hunt_set: 1, cannon: 1, wall: 1, iron_wall_dig: 1 }; // 기본형보다 한 단계 위(같은 모티프 + 겹겹이 더)
-  var SKILL_EN = { phantom_feint: 'PHANTOM FEINT', counter_set: 'COUNTER TOSS', riposte_dig: 'RIPOSTE DIG', life_drain: 'LIFE DRAIN', dok_gamtu: 'GOBLIN HAT', dok_ttukttak: 'TTUKTTAK TOSS', dok_onefoot: 'ONE-LEG SMASH', dok_lure: 'WILL-O-WISP', dokkaebi: 'DOKKAEBI', sky_spike: 'SKY SPIKE', hunter: 'HUNTER', zero_tempo: 'ZERO TEMPO', absolute_guard: 'ABSOLUTE GUARD', aurora_set: 'AURORA SET', tidal_dig: 'TIDAL DIG', comet_spike: 'COMET SPIKE', last_stand: 'LAST STAND', cannon: 'CANNON EX', wall: 'IRON WALL', server: 'SERVE MASTER', iron: 'IRON BODY', sniper: 'SNIPER', quick_combo: 'QUICK COMBO', hunt_set: 'HUNTER TOSS', iron_wall_dig: 'IRON DIG', poacher: 'POACHER', jump_serve_ace: 'JUMP SERVE ACE', hunt_exec: 'HUNTER EX', comet_ex: 'COMET SPIKE EX', gravity_set: 'GRAVITY TOSS', event_horizon: 'EVENT HORIZON', cosmos: 'COSMIC COURT' };
+  var SKILL_EN = { phantom_feint: 'PHANTOM FEINT', counter_set: 'COUNTER TOSS', riposte_dig: 'RIPOSTE DIG', life_drain: 'LIFE DRAIN', dok_gamtu: 'GOBLIN HAT', dok_ttukttak: 'TTUKTTAK TOSS', dok_onefoot: 'ONE-LEG SMASH', dok_lure: 'WILL-O-WISP', dokkaebi: 'DOKKAEBI', sky_spike: 'SKY SPIKE', hunter: 'HUNTER', zero_tempo: 'ZERO TEMPO', absolute_guard: 'ABSOLUTE GUARD', aurora_set: 'AURORA SET', tidal_dig: 'TIDAL DIG', comet_spike: 'COMET SPIKE', last_stand: 'LAST STAND', cannon: 'CANNON EX', wall: 'IRON WALL', server: 'SERVE MASTER', iron: 'IRON BODY', sniper: 'SNIPER', quick_combo: 'QUICK COMBO', hunt_set: 'HUNTER TOSS', iron_wall_dig: 'IRON DIG', poacher: 'POACHER', jump_serve_ace: 'JUMP SERVE ACE', hunt_exec: 'HUNTER EX', comet_ex: 'COMET SPIKE EX', gravity_set: 'GRAVITY TOSS', event_horizon: 'EVENT HORIZON', cosmos: 'COSMIC COURT', sand_set: 'SAND BEACH', tsunami: 'TSUNAMI', tidal_ex: 'TIDAL DIG EX', shark: 'DEEP SEA PREDATOR' };
   // (v27) 우주 4스텝 컷신은 비슷한 기본형 연출(실루엣·포즈·문양)을 빌려 쓰고 색만 우주 팔레트로 그려요
   var CS_ALIAS = { comet_ex: 'comet_spike', gravity_set: 'aurora_set', event_horizon: 'tidal_dig' };
 
@@ -376,6 +376,8 @@
     // 전부 이벤트 시각에서만 계산해요. 그래서 배속·되감기·탐색을 해도 같은 시각엔 같은 그림이에요.
     var skEvs = events.filter(function (e) { return e.type === 'skill'; }).sort(function (a, b) { return a.t - b.t; });
     this.cutins = skEvs.filter(function (e) { return e.phase === 'use' || (e.key === 'last_stand' && e.phase === 'on'); }); // 발동 이름표용(이름은 예전 컷인에서 그대로)
+    var FISH_NM = { piranha: '피라냐', whiteshark: '백상아리', squid: '거대 오징어', whale: '향유고래' }; // (12/17) 샤크 이름표에 물고기 이름
+    this.cutins = this.cutins.map(function (e) { return e.key === 'shark' && e.fish ? Object.assign({}, e, { label: (e.label || '샤크') + ' · ' + (FISH_NM[e.fish] || e.fish) }) : e; });
     // (v26) 개성 패시브가 실제로 먹힌 순간도 작은 이름표로(템포 체인지·승부수·도발·연속 리시브·무회전·광폭)
     var pTag = function (t, pid, key, label) { var P = self.players[pid]; if (P) self.cutins.push({ t: t, key: key, team: P.team, pid: pid, label: label, step: 3, passive: true }); };
     var lastBers = {};
@@ -400,7 +402,7 @@
       if (e.type === 'set_start') csScore = [0, 0];
       else if (e.type === 'rally_start') { csScore = e.score || csScore; csTouch = []; csRally++; }
       else if (e.type === 'touch') csTouch.push(e.p);
-      else if (e.type === 'skill' && e.phase === 'use' && e.step >= 4 && e.key !== 'dokkaebi' && self.players[e.pid]) csPend.push(e);
+      else if (e.type === 'skill' && e.phase === 'use' && e.step >= 4 && e.key !== 'dokkaebi' && e.key !== 'shark' && self.players[e.pid]) csPend.push(e);
       else if (e.type === 'point') {
         var key = [0, 1].some(function (k) { var x = csScore[k] + 1; return x >= need1 && x - csScore[1 - k] >= 2; });
         var last = csTouch.filter(function (id) { return self.players[id] && self.players[id].team === e.team; }).slice(-2);
@@ -514,6 +516,7 @@
     });
     if (root.CourtCosmic) root.CourtCosmic.parse(this, events); // (v27) 코스믹 코트·우주 기믹·은빛 혜성·빅뱅 연출 목록
     if (root.CourtCannon) root.CourtCannon.parse(this, events); // (12/15) 캐논 EX 바주카 컷신
+    if (root.CourtOcean) root.CourtOcean.parse(this, events); // (v28) 심해 코트·물고기·향유고래·쓰나미 연출
   }
   // 이 시각에 보이는 도깨비 수호신 연출(거대 도깨비는 타격 DK_GIANT_PRE 전부터, 착지 연출은 DK_LAND_MS 동안)
   Replay.prototype.dkAt = function (t) {
@@ -634,7 +637,7 @@
     var D = this.durationMs, P = [], self = this;
     (this.cutscenes || []).forEach(function (c) { P.push({ e: c.t, d: c.len || CS_LEN, c: c }); });
     (this.hitStops || []).forEach(function (h) { if (h.hold > 0) P.push({ e: h.t, d: h.hold, h: h }); });
-    (this.cinePauses || []).forEach(function (q) { if (q.len > 0) P.push({ e: q.t, d: q.len, cp: q }); }); // (12/15) 특수 컷신 정지(캐논 EX 바주카 등)
+    (this.cinePauses || []).forEach(function (q) { if (q.len > 0) P.push({ e: q.t, d: q.len, cp: q, c: q.c || null }); }); // (12/15) 특수 컷신 정지(캐논 EX 바주카 등)
     P = P.filter(function (p) { return p.e >= 0 && p.e <= D; }).sort(function (a, b) { return a.e - b.e; });
     var E = [0], W = [0], K = [null], pi = 0, w = 0, e = 0;
     function rate(x) { var r = self.rateAt(x); return r > 1 ? 1 : r < TL_MINRATE ? TL_MINRATE : r; }
@@ -660,7 +663,7 @@
     if (K[hi]) { // 멈춤 구간 안
       var p = K[hi], u = w - W[lo]; out.e = E[lo];
       if (p.c) out.cs = { c: p.c, u: u };
-      else if (p.cp) { out.cp = { o: p.cp, u: u }; this.cpNow = out.cp; } // 특수 컷신: 멈춘 동안 경과 u(ms)로 그려요
+      else if (p.cp) { out.cp = { o: p.cp, u: u }; this.cpNow = out.cp; if (p.cp.c) out.cs = { c: p.cp.c, u: u }; } // 특수 컷신: 멈춘 동안 경과 u(ms)로 그려요
       else { out.hs = p.h; hn = { u: u, hold: p.h.hold, kind: p.h.kind, t: p.h.t }; }
     } else {
       out.e = E[lo] + (E[hi] - E[lo]) * (w - W[lo]) / Math.max(1e-6, W[hi] - W[lo]);
@@ -1257,6 +1260,7 @@
   // 배경(화면 기준): 위에서 내려오는 조명, 좌우 스포트라이트, 아주 흐린 관중석 줄
   Renderer.prototype.drawArena = function () {
     var c = this.ctx, w = this.w, h = this.h;
+    if (this.replay.ocean && root.CourtOcean) { root.CourtOcean.arena(this); return; }
     var g = c.createRadialGradient(w / 2, 0, 0, w / 2, 0, Math.max(w, h) * 0.95);
     g.addColorStop(0, '#1B2A4A'); g.addColorStop(0.6, '#0C1426'); g.addColorStop(1, '#070B14');
     c.fillStyle = g; c.fillRect(0, 0, w, h);
@@ -1328,6 +1332,7 @@
   Renderer.prototype.draw = function (st, rt) {
     if (this.canvas.clientWidth && Math.abs(this.canvas.clientWidth - this.w) > 1) this.size();
     else if (typeof window !== 'undefined' && (window.innerHeight > window.innerWidth) !== this.sizedPortrait) this.size(); // 화면 회전
+    this._oceanTime = st.t; // 심해 배경도 경기 시각을 기준으로 그려 탐색·되감기에서 같게 유지해요.
     this.followCam(st);
     if ((this.frames++ % 90) === 0) this.col = colors();
     var c = this.ctx, C = this.col, s = this.s, self = this, court = this.replay.court;
@@ -1365,6 +1370,7 @@
     var kick = hitKick(st.hits);
     if (kick && kick.amp >= amp) { sx = kick.x; sy = kick.y; }
     if (root.CourtCannon) { var cnS = root.CourtCannon.shake(this, st); if (cnS) { sx += cnS.x; sy += cnS.y; } } // (12/15) 캐논 EX 바주카 발사·폭발 진동
+    if (root.CourtOcean) { var ocS = root.CourtOcean.shake(this, st); if (ocS) { sx += ocS.x; sy += ocS.y; } } // (v28.1) 향유고래 착수 충격
     // 카메라: 110km/h 이상 스파이크가 상대 코트 바닥에 꽂히는 순간 공 쪽으로 확대합니다.
     var cam = this.replay.cameraAt(st.t), z = cam.z, tx = 0, ty = 0;
     if (z > 1.001) {
@@ -1430,6 +1436,7 @@
     if (st.sk && st.sk.ls) this.drawLastStand(st);
     this.drawDokkaebiWorld(st, 'back'); // (v25) 거대한 도깨비·도깨비불의 밤
     if (root.CourtCosmic) this.safeFx(function () { root.CourtCosmic.world(self, st, 'back'); }); // (v27) 우주 코트(오로라·별·성운)·우주 기믹
+    if (root.CourtOcean) this.safeFx(function () { root.CourtOcean.world(self, st, 'back'); }); // (v28) 모래 바닥·쓰나미
     this.drawDokPassives(st); // (12/13) 도깨비 패시브 표식
     // 선수
     Object.keys(st.players).forEach(function (id) {
@@ -1511,6 +1518,7 @@
     this.drawDokkaebiWorld(st, 'front'); // (v25) 도깨비불 공·방망이 강타·착지
     this.drawPowerRecv(st); // (12/14) 강한 스파이크를 받는 리시버
     if (root.CourtCosmic) this.safeFx(function () { root.CourtCosmic.world(self, st, 'front'); }); // (v27) 별빛 스파이크·은빛 혜성·빅뱅
+    if (root.CourtOcean) this.safeFx(function () { root.CourtOcean.world(self, st, 'front'); }); // (v28) 물고기·향유고래·물 소용돌이
     if (root.CourtCannon) this.safeFx(function () { root.CourtCannon.world(self, st); }); // (12/15) 캐논 EX 바주카
     this.drawDokMoves(st); // (12/13) 도깨비 선수 전용 스파이크(오픈·퀵)·서브 연출
     // 스파이크 타격 이펙트(섬광·충격파·속도선)와 상단 중앙 구속 표시
@@ -1586,6 +1594,7 @@
     if (root.CourtCosmic) this.safeFx(function () { root.CourtCosmic.overlay(self, st); }); // (v27) 코스믹 게이지·우주 기믹 알림
     if (root.CourtCannon) this.safeFx(function () { root.CourtCannon.overlay(self, st); }); // (12/15) 캐논 EX 바주카
     if (rt && rt.c) this.drawCutscene(rt); // 4스텝 컷신 { c: 컷신, u: 시작 뒤 경과 ms } — 재생 시계를 멈춘 동안 화면(app.js)이 실제 시간으로 넘겨줘요
+    if (this.replay.cpNow && this.replay.cpNow.o && this.replay.cpNow.o.oceanWhale && root.CourtOcean) { var cp = this.replay.cpNow; this.safeFx(function () { root.CourtOcean.cutscene(this, { c: cp.o.oceanWhale, u: cp.u }); }.bind(this)); } // (v28.1) 향유고래 cine pause 전용 컷신
     if (st.phase === 'end') this.drawHighlights();
   };
 
@@ -1600,6 +1609,7 @@
     absolute_guard: { main: '#7FE6FF', hi: '#E8FBFF', acc: '#FFE08A' },
     aurora_set: { main: '#4DFFC3', hi: '#E6FFF7', acc: '#3FB8FF' },
     tidal_dig: { main: '#3D8BFF', hi: '#DDF1FF', acc: '#38E0FF' },
+    sand_set: { main: '#D9B879', hi: '#FFF2D2', acc: '#55CBD5' }, tsunami: { main: '#36C5D1', hi: '#E9FFFF', acc: '#76AEEA' }, tidal_ex: { main: '#27AFBC', hi: '#E2FFFF', acc: '#6DD7E0' },
     comet_spike: { main: '#FF8A3D', hi: '#FFF0D6', acc: '#FF3D5A' },
     // (v27) 우주: 은빛 혜성, 중력 렌즈(보라·시안), 사건의 지평선(보라·강착원반 주황), 코스믹 코트
     comet_ex: { main: '#D6E4FF', hi: '#FFFFFF', acc: '#8FA8FF' }, gravity_set: { main: '#9B6BFF', hi: '#F1E8FF', acc: '#4DD2FF' },
@@ -2172,6 +2182,7 @@
 
   // 스킬별 두 번째 시그니처 레이어(csSig 위에 겹쳐요). layer 0 = 실루엣 뒤, 1 = 실루엣 앞. 가산 합성 상태. v = 피크 시작 뒤 ms.
   Renderer.prototype.csFlair = function (c, key, layer, u, cx, cy, S, dir, fa, pal) {
+    if (root.CourtOcean && root.CourtOcean.csFlair && root.CourtOcean.csFlair(this, c, key, layer, u, cx, cy, S, dir, fa, pal)) return; // (12/17) 심해 4스텝 컷신 배경
     var w = this.w, h = this.h, v = u - CS_PEAK, i, j, x, y, g, a, n, fl = Math.floor(u / 55);
     if (v < -120 || fa <= 0.01) return;
     c.lineCap = 'round'; c.lineJoin = 'round';
@@ -2411,6 +2422,7 @@
   Renderer.prototype.drawCutscene = function (cs) {
     if (cs.c.key === 'dokkaebi') { this.drawDokkaebiCutscene(cs); return; }
     if (cs.c.key === 'cosmos') { var me = this; if (root.CourtCosmic) this.safeFx(function () { root.CourtCosmic.cutscene(me, cs); }); return; } // (v27) 코스믹 코트 단계 상승
+    if (cs.c.key === 'whale' || cs.c.key === 'shark_fish') { var ocean = this; if (root.CourtOcean) this.safeFx(function () { root.CourtOcean.cutscene(ocean, cs); }); return; }
     var c = this.ctx, w = this.w, h = this.h, u = cs.u, k = cs.c, dir = k.team === 0 ? 1 : -1, pal = SK_PAL[k.key] || SK_PAL.hunter, key = CS_ALIAS[k.key] || k.key;
     var env = smooth(u / 260) * (1 - smooth((u - 1320) / 380)); if (env <= 0.002) return;
     var en = SKILL_EN[k.key] || SKILL_EN[key] || '', ko = k.label || '', i, a, g;
@@ -5461,7 +5473,7 @@
     var ux = Math.sin(pose.ang), uy = -Math.cos(pose.ang), nx = uy * dir, ny = -ux * dir; // u = 몸통 방향(머리 쪽), n = 등 쪽
     var shX = hipX + ux * torsoL * 0.84, shY = hipY + uy * torsoL * 0.84;
     var hdX = hipX + ux * (torsoL + headR * 1.15), hdY = hipY + uy * (torsoL + headR * 1.15);
-    var dep = p.hp <= 0.05, bodyCol = dep ? '#3A4150' : team.body, rimCol = dep ? '#56607A' : team.rim, self = this;
+    var dep = p.hp <= 0.05, shk = !dep && this.isSharkS(p.id), bodyCol = dep ? '#3A4150' : shk ? SHK.skin : team.body, rimCol = dep ? '#56607A' : shk ? '#5E3218' : team.rim, self = this; // (12/17 Song) 슬라이딩에도 샤크 스킨
     function leg(front, far) {
       var sx = hipX + dir * (front ? 0.26 : -0.3) * s, sy = g - pose.lift * s;
       var hl = pose.heel * (front ? 1 : 0.65), lx = hipX - ux * legLen * 0.78 + nx * s * 0.55 * hl, ly = hipY - uy * legLen * 0.78 + ny * s * 0.55 * hl;
@@ -5472,20 +5484,24 @@
       var bx = lerp(shX + dir * 0.4 * s, shX - dir * 0.5 * s, pose.wind), by = shY + 0.5 * s;               // 준비 자세 ↔ 뒤로 젖힘
       var tx = lerp(bx, shX + ux * reach - nx * s * (0.1 + o), pose.arm), ty = lerp(by, shY + uy * reach - ny * s * (0.1 + o), pose.arm); // 공 쪽으로 쭉
       tx = lerp(tx, shX + dir * (0.18 + o) * s, pose.push); ty = lerp(ty, g, pose.push);                    // 바닥 짚기
+      if (shk) { self._armSkin = far ? '#A96343' : SHK.skin; self._armBand = team.glow; }
       self.limbArm(shX, shY, tx, Math.min(g, ty), nx, ny, far, alpha);
+      self._armSkin = null; self._armBand = null;
     }
     leg(false, true); arm(true); leg(true, false);
     c.save(); c.globalAlpha = alpha;
     c.translate(hipX, hipY); c.rotate(pose.ang);
     c.fillStyle = bodyCol; c.strokeStyle = rimCol; c.lineWidth = 2;
     rrect(c, -bodyW / 2, -torsoL - s * 0.05, bodyW, torsoL + s * 0.18, bodyW / 2); c.fill(); c.stroke();
-    if (alpha > 0.9) {
+    if (shk) this.drawSharkTorso(c, team, bodyW, torsoL, s, dir);
+    if (alpha > 0.9 && !shk) {
       c.fillStyle = dep ? '#AAB3C5' : team.ink; c.font = '700 ' + Math.max(8, s * 0.3) + 'px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle';
       c.fillText(p.pos, 0, -torsoL * 0.48); c.textBaseline = 'alphabetic';
     }
     c.restore();
     c.save(); c.globalAlpha = alpha;
     c.fillStyle = '#E9EEF7'; c.strokeStyle = 'rgba(8,12,22,0.6)'; c.lineWidth = 1.5; c.beginPath(); c.arc(hdX, hdY, headR, 0, 6.3); c.fill(); c.stroke();
+    if (shk) this.drawSharkHead(c, hdX, hdY, headR, dir, pose.ang, false);
     c.restore();
     arm(false);
   };
@@ -5869,8 +5885,10 @@
     if (dokS && !this._ghosting) this.drawDokAura(x, footY, hipY, headY, s, tA, depleted, f, 'back');
     // (12/14 Song) '코스모스'(S+ 세터) 우주인 스킨: 흰 우주복 + 유리 헬멧, 몸 둘레에 흰빛·먹빛이 빠르게 일렁이는 아우라
     var cosS = !!(RP && RP.trait && RP.trait.key === 'cosmos');
+    var sharkS = !!(RP && RP.trait && RP.trait.key === 'shark');
     if (cosS && !this._ghosting) this.drawCosAura(x, footY, hipY, headY, s, tA, depleted, f, 'back');
-    var bodyCol = depleted ? '#3A4150' : dokS ? '#1A1418' : cosS ? '#15171D' : team.body, rimCol = depleted ? '#56607A' : dokS ? DK.gold : cosS ? '#2E323C' : team.rim, skin = '#E9EEF7';
+    if (sharkS && !this._ghosting) this.drawSharkAura(x, footY, headY, s, tA, depleted, 'back');
+    var bodyCol = depleted ? '#3A4150' : dokS ? '#1A1418' : cosS ? '#15171D' : sharkS ? SHK.skin : team.body, rimCol = depleted ? '#56607A' : dokS ? DK.gold : cosS ? '#2E323C' : sharkS ? '#5E3218' : team.rim, skin = sharkS ? '#C9885B' : '#E9EEF7';
     var self = this;
     function leg(fx, fy, far) { // 발 목표: 엉덩이 아래 기준. 공중이면 접어 올림
       var tx = hipX + f * fx * s, ty = Math.min(footY + fy * s, hipY + legLen * 0.99);
@@ -5880,10 +5898,10 @@
       self._mech = null;
     }
     function arm(hx, hy, far) { // 손 목표: 어깨 기준. 팔꿈치는 아래·뒤로
-      self._armSkin = dokS && !depleted ? (far ? '#8E2A24' : '#D9483B') : null;
+      self._armSkin = dokS && !depleted ? (far ? '#8E2A24' : '#D9483B') : sharkS && !depleted ? (far ? '#A96343' : '#C9885B') : null; self._armBand = sharkS && !depleted ? team.glow : null;
       self._mech = cosS && !depleted ? tA : null; self._mechF = f;
       self.limbArm(armX, armY, armX + f * hx * s, armY + hy * s, -f * 0.6, 0.8, far, 1);
-      self._armSkin = null; self._mech = null;
+      self._armSkin = null; self._armBand = null; self._mech = null;
     }
     // 뒤쪽 팔다리 → 몸통 → 머리 → 앞쪽 팔다리
     leg(P.fBx, P.fBy, true);
@@ -5917,10 +5935,11 @@
       c.restore();
       c.save(); c.shadowColor = DK.gold2; c.shadowBlur = s * 0.25; c.strokeStyle = DK.gold2; c.lineWidth = 1.6; rrect(c, -bodyW / 2, bT, bodyW, bH, bodyW / 2); c.stroke(); c.restore();
     }
+    if (sharkS && !depleted) this.drawSharkTorso(c, team, bodyW, torsoL, s, f); // (12/17 Song) 샤크 스킨 v2
     var hv = p.hv;
     if (hv && hv.hit > 0 && !depleted) { c.shadowBlur = 0; c.globalAlpha = hv.dt < 33 ? 0.95 : 0.4 * hv.hit; c.fillStyle = hv.dt < 33 ? '#FFFFFF' : '#FF6B81'; c.fill(); c.globalAlpha = 1; }
     c.shadowBlur = 0;
-    c.fillStyle = depleted ? '#AAB3C5' : dokS ? DK.gold2 : cosS ? 'rgba(0,0,0,0)' : team.ink; c.font = '700 ' + Math.max(8, s * 0.3) + 'px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = depleted ? '#AAB3C5' : dokS ? DK.gold2 : cosS || sharkS ? 'rgba(0,0,0,0)' : team.ink; c.font = '700 ' + Math.max(8, s * 0.3) + 'px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillText(p.pos, 0, -torsoL * 0.48); c.textBaseline = 'alphabetic';
     c.restore();
     var white = hv && hv.hit > 0 && hv.dt < 33 && !depleted;
@@ -5945,9 +5964,11 @@
       c.fillStyle = '#FFF8E6'; c.beginPath(); c.moveTo(headX + f * headR * 0.38, headY + headR * 0.42); c.lineTo(headX + f * headR * 0.46, headY + headR * 0.66); c.lineTo(headX + f * headR * 0.54, headY + headR * 0.4); c.fill(); // 송곳니
     }
     if (cosS && !depleted && !white) this.drawCosHelmet(headX, headY, headR, s, tA, f, P.lean * f);
+    if (sharkS && !depleted) this.drawSharkHead(c, headX, headY, headR, f, P.lean * f, white);
     arm(P.hFx, P.hFy, false);
     if (dokS && !this._ghosting) this.drawDokAura(x, footY, hipY, headY, s, tA, depleted, f, 'front');
     if (cosS && !this._ghosting) this.drawCosAura(x, footY, hipY, headY, s, tA, depleted, f, 'front');
+    if (sharkS && !this._ghosting) this.drawSharkAura(x, footY, headY, s, tA, depleted, 'front');
     if (FX_V3 && p.act && (p.act.action === 'spike' || (p.act.action === 'serve' && p.act.serveType === 'spike'))) this.drawSpikeSwing(p, armX, armY, f, team);    // 체력 막대: 머리 위(서 있을 때 높이 기준으로 흔들림 적게)
     var bw = s * 1.1, by = Math.min(headY, footY - s * 2.0) - headR - s * 0.37;
     if (!this._ghosting) this.drawHp(p, x, by, bw);
@@ -6157,6 +6178,111 @@
     for (i = n; i >= 0; i--) c.lineTo(Rr[i][0], Rr[i][1]);
     c.closePath(); c.fill();
   }
+  /* (12/17 Song) '샤크'(S+ 리베로) 스킨 v2: 햇볕에 그을린 근육질 비치발리볼 선수.
+   *  몸통: 빛을 받는 쪽이 밝은 구릿빛 + 가슴·복근 음영과 하이라이트, 상어 이빨 목걸이, 빨간 보드 반바지(흰 옆줄·파도 무늬·팀 색 허리띠).
+   *  머리: 뒤로 넘긴 검은 머리 위 상어 지느러미 모히칸, 청록빛이 비치는 스포츠 선글라스, 이를 드러낸 웃음.
+   *  아우라: 발밑을 도는 상어 등지느러미와 물결, 몸 뒤 옅은 바다빛, 위로 떠오르는 기포. drawPlayer와 slideBody(슬라이딩)가 같이 써요. */
+  var SHK = { skin: '#C98756', skinHi: '#EFB384', skinLo: '#8A4F2D', line: 'rgba(92,46,22,0.55)', red: '#E0303C', redLo: '#9C1B26', redHi: '#FF6F78', fin: '#465E6E', finHi: '#9CC3D3', hair: '#141A22', sea: '#46D8E0' };
+  Renderer.prototype.isSharkS = function (pid) { var P = this.replay.players[pid]; return !!(P && P.trait && P.trait.key === 'shark'); };
+  // 몸통 좌표계(엉덩이 원점, 위가 -y)에서 그려요. 끝나면 몸통 캡슐 경로를 다시 잡아 둬요(맞았을 때 번쩍임이 그 경로를 채워요).
+  Renderer.prototype.drawSharkTorso = function (c, team, bodyW, torsoL, s, f) {
+    var T = -torsoL - s * 0.05, H = torsoL + s * 0.18, hw = bodyW / 2, i;
+    c.save(); rrect(c, -hw, T, bodyW, H, hw); c.clip();
+    var g = c.createLinearGradient(-hw * f, 0, hw * f, 0); g.addColorStop(0, SHK.skinLo); g.addColorStop(0.45, SHK.skin); g.addColorStop(1, SHK.skinHi);
+    c.fillStyle = g; c.fillRect(-bodyW, T, bodyW * 2, H);
+    var rg = c.createRadialGradient(f * hw * 0.25, T + H * 0.22, 0, f * hw * 0.25, T + H * 0.22, bodyW * 0.9); rg.addColorStop(0, 'rgba(255,226,190,0.42)'); rg.addColorStop(1, 'rgba(255,226,190,0)');
+    c.fillStyle = rg; c.fillRect(-bodyW, T, bodyW * 2, H);
+    // 가슴: 아래쪽 그림자 + 위쪽 하이라이트
+    var py = -torsoL * 0.66;
+    for (i = -1; i <= 1; i += 2) {
+      c.fillStyle = 'rgba(96,48,22,0.38)'; c.beginPath(); c.ellipse(i * hw * 0.44, py + torsoL * 0.035, hw * 0.46, torsoL * 0.085, i * 0.12, 0, Math.PI); c.fill();
+      c.fillStyle = 'rgba(255,214,170,0.22)'; c.beginPath(); c.ellipse(i * hw * 0.42, py - torsoL * 0.04, hw * 0.34, torsoL * 0.055, i * 0.1, Math.PI, 6.283); c.fill();
+    }
+    c.strokeStyle = SHK.line; c.lineWidth = Math.max(1, s * 0.03); c.lineCap = 'round';
+    c.beginPath(); c.moveTo(0, py - torsoL * 0.06); c.lineTo(0, -torsoL * 0.16); c.stroke(); // 가운데 선
+    // 복근 3줄
+    for (i = 0; i < 3; i++) {
+      var ay = -torsoL * (0.5 - i * 0.12);
+      for (var sd = -1; sd <= 1; sd += 2) {
+        c.fillStyle = 'rgba(255,214,170,0.2)'; rrect(c, sd > 0 ? s * 0.015 : -hw * 0.5, ay - torsoL * 0.045, hw * 0.48, torsoL * 0.085, s * 0.04); c.fill();
+        c.strokeStyle = 'rgba(92,46,22,0.42)'; c.lineWidth = Math.max(1, s * 0.022); c.beginPath(); c.moveTo(sd * hw * 0.06, ay + torsoL * 0.05); c.lineTo(sd * hw * 0.46, ay + torsoL * 0.04); c.stroke();
+      }
+    }
+    // 옆구리 V선
+    c.strokeStyle = SHK.line; c.lineWidth = Math.max(1, s * 0.028);
+    for (i = -1; i <= 1; i += 2) { c.beginPath(); c.moveTo(i * hw * 0.78, -torsoL * 0.42); c.quadraticCurveTo(i * hw * 0.62, -torsoL * 0.12, i * hw * 0.2, -s * 0.12); c.stroke(); }
+    // 상어 이빨 목걸이
+    c.strokeStyle = 'rgba(30,22,16,0.8)'; c.lineWidth = Math.max(1, s * 0.018);
+    c.beginPath(); c.moveTo(-hw * 0.7, -torsoL * 0.86); c.quadraticCurveTo(0, -torsoL * 0.62, hw * 0.7, -torsoL * 0.86); c.stroke();
+    var tg = c.createLinearGradient(0, -torsoL * 0.76, 0, -torsoL * 0.62); tg.addColorStop(0, '#FFFFFF'); tg.addColorStop(1, '#E6D7B0');
+    c.fillStyle = tg; c.beginPath(); c.moveTo(-s * 0.05, -torsoL * 0.745); c.quadraticCurveTo(-s * 0.03, -torsoL * 0.66, 0, -torsoL * 0.6); c.quadraticCurveTo(s * 0.03, -torsoL * 0.66, s * 0.05, -torsoL * 0.745); c.closePath(); c.fill();
+    c.restore();
+    // 보드 반바지: 허리 아래로 살짝 넓게 퍼져 허벅지 윗부분을 덮어요(몸통 클립 밖)
+    var wT = -s * 0.17, wB = s * 0.3, ww = hw * 1.04, wb = hw * 1.22;
+    c.save();
+    c.beginPath(); c.moveTo(-ww, wT); c.lineTo(ww, wT); c.lineTo(wb, wB); c.quadraticCurveTo(wb * 0.5, wB + s * 0.03, s * 0.02, wB - s * 0.07); c.quadraticCurveTo(-wb * 0.5, wB + s * 0.03, -wb, wB); c.closePath();
+    var sg = c.createLinearGradient(-wb * f, 0, wb * f, 0); sg.addColorStop(0, SHK.redLo); sg.addColorStop(0.55, SHK.red); sg.addColorStop(1, SHK.redHi);
+    c.fillStyle = sg; c.fill(); c.strokeStyle = 'rgba(40,6,10,0.7)'; c.lineWidth = 1.4; c.stroke();
+    c.clip();
+    c.fillStyle = '#FFFFFF'; c.globalAlpha = 0.92; c.beginPath(); c.moveTo(f * ww * 0.55, wT); c.lineTo(f * ww * 0.72, wT); c.lineTo(f * wb * 0.86, wB + s * 0.02); c.lineTo(f * wb * 0.66, wB + s * 0.02); c.closePath(); c.fill(); // 옆줄
+    c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = Math.max(1, s * 0.02); c.globalAlpha = 1; // 파도 무늬
+    for (i = 0; i < 2; i++) { var wy = wT + (wB - wT) * (0.45 + i * 0.3), wx = -f * wb * 0.55; c.beginPath(); c.moveTo(wx - s * 0.1, wy); c.quadraticCurveTo(wx - s * 0.05, wy - s * 0.07, wx, wy); c.quadraticCurveTo(wx + s * 0.05, wy + s * 0.05, wx + s * 0.1, wy - s * 0.01); c.stroke(); }
+    c.fillStyle = team.glow; c.fillRect(-bodyW, wT, bodyW * 2, s * 0.06); // 팀 색 허리띠
+    c.strokeStyle = '#FFF4E0'; c.lineWidth = Math.max(1, s * 0.016); c.beginPath(); c.moveTo(-s * 0.02, wT + s * 0.05); c.lineTo(-s * 0.05, wT + s * 0.14); c.moveTo(s * 0.02, wT + s * 0.05); c.lineTo(s * 0.05, wT + s * 0.14); c.stroke(); // 끈
+    c.restore();
+    // 윤곽 빛
+    c.save(); c.strokeStyle = 'rgba(255,210,160,0.55)'; c.lineWidth = 1.2; rrect(c, -hw, T, bodyW, H, hw); c.stroke(); c.restore();
+    rrect(c, -hw, T, bodyW, H, hw); // 번쩍임용 경로
+  };
+  // 머리(월드 좌표, ang = 몸 기울기)
+  Renderer.prototype.drawSharkHead = function (c, hx, hy, r, f, ang, white) {
+    c.save(); c.translate(hx, hy); c.rotate(ang);
+    // 지느러미 모히칸(머리 뒤에 먼저)
+    var fg = c.createLinearGradient(0, -r * 2.1, 0, -r * 0.5); fg.addColorStop(0, SHK.finHi); fg.addColorStop(0.35, SHK.fin); fg.addColorStop(1, '#22303A');
+    c.fillStyle = white ? '#FFFFFF' : fg; c.strokeStyle = 'rgba(8,12,22,0.75)'; c.lineWidth = 1.2;
+    c.beginPath(); c.moveTo(f * r * 0.45, -r * 0.82); c.quadraticCurveTo(f * r * 0.05, -r * 1.55, -f * r * 0.55, -r * 2.05); c.quadraticCurveTo(-f * r * 0.5, -r * 1.35, -f * r * 0.8, -r * 0.6); c.closePath(); c.fill(); c.stroke();
+    // 얼굴
+    var hg = c.createRadialGradient(f * r * 0.3, -r * 0.35, r * 0.1, 0, 0, r * 1.05); hg.addColorStop(0, SHK.skinHi); hg.addColorStop(0.6, SHK.skin); hg.addColorStop(1, SHK.skinLo);
+    c.fillStyle = white ? '#FFFFFF' : hg; c.beginPath(); c.arc(0, 0, r, 0, 6.3); c.fill(); c.stroke();
+    if (!white) {
+      // 뒤로 넘긴 짧은 머리
+      c.save(); c.scale(f, 1); c.fillStyle = SHK.hair; c.beginPath(); c.arc(0, 0, r * 1.03, -Math.PI * 0.3, Math.PI * 0.72, true); c.quadraticCurveTo(-r * 0.35, r * 0.1, -r * 0.1, -r * 0.35); c.quadraticCurveTo(r * 0.25, -r * 0.62, r * 0.6, -r * 0.82); c.closePath(); c.fill(); c.restore();
+      // 선글라스(테 + 청록 반사)
+      var gx0 = -f * r * 0.05, gx1 = f * r * 1.0, gy = -r * 0.2;
+      c.fillStyle = '#0A1016'; c.beginPath(); c.moveTo(gx0, gy - r * 0.16); c.lineTo(gx1, gy - r * 0.2); c.lineTo(gx1 - f * r * 0.06, gy + r * 0.14); c.quadraticCurveTo(f * r * 0.45, gy + r * 0.24, gx0, gy + r * 0.1); c.closePath(); c.fill();
+      var lg = c.createLinearGradient(gx0, gy - r * 0.2, gx1, gy + r * 0.2); lg.addColorStop(0, 'rgba(70,216,224,0)'); lg.addColorStop(0.5, 'rgba(120,240,245,0.75)'); lg.addColorStop(1, 'rgba(70,216,224,0)');
+      c.strokeStyle = lg; c.lineWidth = Math.max(1, r * 0.1); c.beginPath(); c.moveTo(f * r * 0.2, gy - r * 0.08); c.lineTo(f * r * 0.8, gy - r * 0.12); c.stroke();
+      // 이를 드러낸 웃음
+      c.fillStyle = '#FFFFFF'; c.strokeStyle = 'rgba(60,20,10,0.8)'; c.lineWidth = Math.max(0.8, r * 0.06);
+      c.beginPath(); c.moveTo(f * r * 0.25, r * 0.38); c.quadraticCurveTo(f * r * 0.6, r * 0.55, f * r * 0.88, r * 0.3); c.lineTo(f * r * 0.8, r * 0.46); c.quadraticCurveTo(f * r * 0.55, r * 0.62, f * r * 0.3, r * 0.48); c.closePath(); c.fill(); c.stroke();
+      c.beginPath(); for (var k = 1; k < 5; k++) { var tx = f * r * (0.3 + k * 0.12); c.moveTo(tx, r * (0.42 + 0.06 * Math.sin(k))); c.lineTo(tx, r * 0.54); } c.stroke();
+    }
+    c.restore();
+  };
+  // 아우라: back = 발밑을 도는 등지느러미·물결 + 몸 뒤 바다빛, front = 떠오르는 기포
+  Renderer.prototype.drawSharkAura = function (x, footY, headY, s, t, dep, layer) {
+    if (dep) return;
+    var c = this.ctx, i, g0 = this.ground;
+    if (layer === 'back') {
+      c.save(); c.globalCompositeOperation = 'lighter';
+      glow(c, x, (footY + headY) / 2, s * 1.25, SHK.sea, 0.16 + 0.05 * Math.sin(t / 420));
+      c.restore();
+      var a = t / 900, fx = x + Math.cos(a) * s * 0.85, depth = Math.sin(a), fdir = -Math.sin(a) >= 0 ? 1 : -1;
+      if (depth > -0.2) { // 앞쪽 반 바퀴에서만 보이게(몸 뒤로 지나가는 느낌)
+        var fy = g0 + s * 0.06 + depth * s * 0.05, fh = s * (0.34 + 0.05 * Math.sin(t / 160)), al = clamp((depth + 0.2) / 0.5, 0, 1);
+        c.save(); c.globalAlpha = 0.85 * al;
+        c.strokeStyle = 'rgba(200,250,255,0.7)'; c.lineWidth = Math.max(1, s * 0.03);
+        for (i = 1; i <= 3; i++) { c.beginPath(); c.moveTo(fx - fdir * s * 0.12 * i, fy - s * 0.01); c.quadraticCurveTo(fx - fdir * s * 0.2 * i, fy + s * 0.03 * i, fx - fdir * s * 0.32 * i, fy + s * 0.01); c.stroke(); }
+        var fgr = c.createLinearGradient(fx, fy - fh, fx, fy); fgr.addColorStop(0, SHK.finHi); fgr.addColorStop(0.4, SHK.fin); fgr.addColorStop(1, '#1D2A33');
+        c.fillStyle = fgr; c.beginPath(); c.moveTo(fx - fdir * s * 0.16, fy); c.quadraticCurveTo(fx - fdir * s * 0.02, fy - fh * 0.75, fx + fdir * s * 0.07, fy - fh); c.quadraticCurveTo(fx + fdir * s * 0.03, fy - fh * 0.45, fx + fdir * s * 0.13, fy); c.closePath(); c.fill();
+        c.restore();
+      }
+    } else {
+      c.save(); c.strokeStyle = 'rgba(205,250,255,0.75)'; c.lineWidth = 1;
+      for (i = 0; i < 5; i++) { var u = ((t / 1700) + i / 5) % 1, bx = x + Math.sin(t / 380 + i * 2.1) * s * 0.35 + (i - 2) * s * 0.1, by = footY - u * (footY - headY + s * 0.6); c.globalAlpha = 0.7 * Math.sin(Math.PI * u); c.beginPath(); c.arc(bx, by, s * (0.03 + 0.02 * (i % 3)), 0, 6.3); c.stroke(); }
+      c.restore();
+    }
+  };
   Renderer.prototype.drawCosAura = function (x, footY, hipY, headY, s, t, dep, f, layer) {
     var c = this.ctx, k = dep ? 0.35 : 1, i, g = this.ground, midY = (hipY + headY) / 2, H = g - headY + s * 0.5;
     c.save();
@@ -6372,7 +6498,7 @@
     if (this._armSkin) skin = this._armSkin;
     c.strokeStyle = this._armSkin || (far ? '#9AA6BD' : skin); c.lineWidth = aw;
     c.beginPath(); c.moveTo(ax, ay); c.lineTo(j.jx, j.jy); c.lineTo(j.ex, j.ey); c.stroke();
-    if (this._armSkin) { c.strokeStyle = DK.gold2; c.lineWidth = Math.max(1, aw * 0.35); c.beginPath(); c.arc(j.ex - (j.ex - j.jx) * 0.25, j.ey - (j.ey - j.jy) * 0.25, aw * 0.55, 0, 6.3); c.stroke(); } // 금팔찌
+    if (this._armSkin) { c.strokeStyle = this._armBand || DK.gold2; c.lineWidth = Math.max(1, aw * 0.35); c.beginPath(); c.arc(j.ex - (j.ex - j.jx) * 0.25, j.ey - (j.ey - j.jy) * 0.25, aw * 0.55, 0, 6.3); c.stroke(); } // 금팔찌
     c.fillStyle = 'rgba(8,12,22,0.75)'; c.beginPath(); c.arc(j.ex, j.ey, Math.max(2, s * 0.09) + 1.1, 0, 6.3); c.fill();
     c.fillStyle = this._armSkin || (far ? '#9AA6BD' : skin); c.beginPath(); c.arc(j.ex, j.ey, Math.max(2, s * 0.09), 0, 6.3); c.fill();
     c.globalAlpha = 1;

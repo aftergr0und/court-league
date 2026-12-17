@@ -22,11 +22,12 @@ test('(a) 주 특성만 있는 로스터의 결과는 변경 전과 바이트 �
   const A0 = { S: 'wall', L: 'poacher', WS: 'cannon' }, A1 = { S: 'hunt_set', L: 'iron_wall_dig', WS: 'hunt_exec' };
   // v27: 버전 번호(26→27)만 바뀌어 해시를 다시 고정(version을 26으로 돌리면 예전 해시와 같아요: be14d32a…·f3d675fc…)
   // 12/14 능력치·블로킹 개편(세터 토스·고정 능력치, 킬 블록 하향·블록 아웃 리베로 세이브)으로 엔진 결과가 바뀌어 해시를 다시 고정
-  const passive = { 11: 'a8d08ef48f715252', 222: 'ca6c5e98013aae4c', 3333: 'ccac60191712b950' };
+  // 12/17 v28(심해 리그): 버전 번호(27→28)만 바뀌어 해시를 다시 고정(cfg.version 27이면 예전 해시와 같아요: a8d08ef4…·7b35d0fc…)
+  const passive = { 11: '05511bbac4187c8b', 222: '5316f7e5837aca5e', 3333: '98865665261801c6' };
   // 12/14 메타 패치: 철벽 블록·캐논 EX·헌터 토스·철벽 디그·헌터 EX 수치가 바뀌어 액티브 해시만 다시 고정(패시브 해시는 그대로)
   // 12/16 캐논 EX 구속 ×1.9 → ×1.5, 쿨타임 16초 → 38초로 액티브 해시만 다시 고정
   // 12/16 철벽 블록 지속 9초 → 7초, 쿨타임 38초 → 48초로 액티브 해시만 다시 고정
-  const active = { 11: '7b35d0fc7f81070a', 222: '8bd3a7a271680813', 3333: 'e6ced3639e3bf53b' };
+  const active = { 11: '888250a8dcc4d032', 222: '7dbdb550854f952e', 3333: '2c862869bad1a511' };
   for (const seed of [11, 222, 3333]) {
     assert.equal(hash(run(seed, [T0, T1])), passive[seed], `passive seed ${seed}`);
     assert.equal(hash(run(seed, [A0, A1])), active[seed], `active seed ${seed}`);
