@@ -105,7 +105,7 @@
     O.pierce.forEach(function (o) { if (o.tc != null) { Q.push({ t: o.tc, fn: 'dsPierce', e: {} }); Q.push({ t: o.tc + 1, fn: 'dsPierceGo', e: {} }); } });
     O.whales.forEach(function (w) { Q.push({ t: w.t, fn: 'dsWhaleRise', e: {} }); Q.push({ t: w.t + w.landMs, fn: 'dsWhaleBoom', e: {} }); Q.push({ t: w.t + w.landMs + SLAP_HIT, fn: 'dsWaveHit', e: {} }); });
     O.waves.forEach(function (v) { Q.push({ t: v.t, fn: 'dsTsunami', e: {} }); });
-    O.splashes.forEach(function (v) { Q.push({ t: v.t, fn: 'dsWaveHit', e: { heal: v.heal } }); });
+    O.splashes.forEach(function (v) { Q.push({ t: v.t, fn: 'dsTsuHit', e: { heal: v.heal } }); });
     O.sand.forEach(function (v) { Q.push({ t: v.t, fn: 'dsSand', e: {} }); });
     O.tidal.forEach(function (v) { Q.push({ t: v.t + 1, fn: 'dsTidal', e: {} }); });
     Q.sort(function (a, b) { return a.t - b.t; }); rp.cosmicCues = Q;

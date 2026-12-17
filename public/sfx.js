@@ -855,10 +855,11 @@
     cheer(t + 0.15, 'cheer_big', 0.7, 2.6);
   };
   S.dsTsunami = function (t) { // 쓰나미: 점점 커지는 파도 굉음
-    duck(t); cSweep(t, 2.4, 250, 1800, 0.38, 0.6, 'lowpass', 0.35); noise(t, 2.6, 0.22, 'lowpass', 500, 0.7, master);
-    cSweep(t + 0.3, 1.8, 2500, 600, 0.2, 0.8, 'bandpass', 0.3); cTone(t, 'sine', 55, 45, 2.2, 0.3, 0.4, 0.4); fizz(t + 0.5, 16, 0.08, 1.8, 600);
+    duck(t); cSweep(t, 2.4, 250, 1800, 0.17, 0.6, 'lowpass', 0.35); noise(t, 2.6, 0.1, 'lowpass', 500, 0.7, master); // (12/17 Song) 쓰나미 소리 절반 이하로
+    cSweep(t + 0.3, 1.8, 2500, 600, 0.09, 0.8, 'bandpass', 0.3); cTone(t, 'sine', 55, 45, 2.2, 0.14, 0.4, 0.4); fizz(t + 0.5, 16, 0.04, 1.8, 600);
   };
   S.dsWaveHit = function (t, e) { if (e && e.heal) { dsSplash(t, 0.35); cBell(t + 0.05, N[8], 0.05, 0.9); cBell(t + 0.12, N[10], 0.04, 0.9); } else { dsSplash(t, 0.8); kick(t, 0.5, true); } };
+  S.dsTsuHit = function (t, e) { if (e && e.heal) { dsSplash(t, 0.15); cBell(t + 0.05, N[8], 0.025, 0.9); cBell(t + 0.12, N[10], 0.02, 0.9); } else { dsSplash(t, 0.35); kick(t, 0.22, true); } }; // 쓰나미 파도 닿는 소리(작게)
   S.dsSand = function (t) { // 모래 바닥: 모래가 '사악' 흩날리는 소리 + 묵직한 착지
     kick(t, 0.4, true); cSweep(t, 0.5, 6000, 2000, 0.2, 0.5, 'highpass', 0.05);
     for (var i = 0; i < 8; i++) noise(t + 0.02 + Math.random() * 0.4, 0.03, 0.08, 'highpass', 5000 + Math.random() * 3000, 1, master);
