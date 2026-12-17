@@ -142,6 +142,13 @@ function onReceive(ctx, rec, shot, serveMs) {
       const W = {}; for (const k of ['piranha', 'whiteshark', 'squid', 'whale']) W[k] = W0[k] + (WS[k] - W0[k]) * q;
       const r = ctx.rng.next() * (W.piranha + W.whiteshark + W.squid + W.whale);
       const fish = r < W.piranha ? 'piranha' : r < W.piranha + W.whiteshark ? 'whiteshark' : r < W.piranha + W.whiteshark + W.squid ? 'squid' : 'whale';
+      // (12/17 Song) 발동한 리시브는 받는 데미지 -60%: 이미 깎인 체력을 그만큼 돌려주고, 화면에 뜨는 데미지 숫자도 줄여요(rng를 쓰지 않아 다른 판정은 그대로).
+      if (T.procDmgCut && rec.hit && rec.hit.dmg > 0) {
+        const back = rec.hit.dmg * T.procDmgCut;
+        p.hp = Math.min(p.hpMax, p.hp + back);
+        for (let i = ctx.events.length - 1; i >= 0; i--) { const ev = ctx.events[i]; if (ev.type === 'touch' && ev.p === p.id && ev.action === 'receive') { ev.dmg = Math.round((ev.dmg - back) * 10) / 10; ev.hp = Math.round(p.hp * 10) / 10; ev.sharkCut = true; break; } }
+        ctx.emit({ type: 'hp_all', t: Math.round(rec.contactMs), hp: stamina.hpSnapshot(ctx), cause: 'shark' });
+      }
       ctx.emit({ type: 'skill', t: Math.round(rec.contactMs), key: 'shark', team: p.team, pid: p.id, label: T.label, step: T.step, phase: 'use', fish });
       if (fish === 'whale') return whale(ctx, p, rec, serveMs);
       D.fish = { team: p.team, pid: p.id, fish, t: rec.contactMs };
