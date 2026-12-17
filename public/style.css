@@ -1278,3 +1278,5 @@ body.sheet-open { overflow: hidden; }
 @keyframes bs-sway { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(3deg); } }
 @keyframes bs-gull { 0%, 100% { translate: 0 0; } 50% { translate: 26px -6px; } }
 @media (prefers-reduced-motion: reduce) { .bs-sea::before, .bs-sea::after, .bs-palm, .bs-gull { animation: none; } }
+.ds-res { background: linear-gradient(150deg, #0E3C4B, #082632) !important; color: #E8FAF8; border: 1px solid #5BE3E6; }
+.ds-res strong { color: #A8EEF0; } .ds-res .muted { color: #A7C7C8; }
