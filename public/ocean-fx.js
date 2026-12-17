@@ -15,7 +15,8 @@
   var SEA = { foam: '#EFFFFF', aqua: '#5BE3E6', cyan: '#2FC4D2', teal: '#14869A', deep: '#0A3E55', abyss: '#06202E', sand: '#E2C485', sandLo: '#A9854A', blood: '#D8323E', bloodLo: '#7E1220' };
   var WHALE_PRE = 1500;     // 향유고래: 멈춘 채 바닥이 열리고 고래가 솟아오르는 시간(cine pause)
   var PIERCE_HOLD = 300;    // 블로킹 관통 히트스탑(ms)
-  var BOOM_MS = 2800;       // 착수 폭발이 이어지는 시간(물안개·물비 포함)
+  var BOOM_MS = 2800;
+  var SLAP_UP = 650, SLAP_HIT = 1250; // (12/17) 착수 뒤 꼬리가 다시 솟아(SLAP_UP~) 물을 내려쳐요(SLAP_HIT)       // 착수 폭발이 이어지는 시간(물안개·물비 포함)
   var SHARK_CS = 1750;      // 샤크 발동 컷신 길이
   var FISH_KO = { piranha: '피라냐', whiteshark: '백상아리', squid: '거대 오징어', whale: '향유고래' };
   var FISH_EN = { piranha: 'PIRANHA', whiteshark: 'GREAT WHITE', squid: 'GIANT SQUID', whale: 'SPERM WHALE' };
@@ -64,15 +65,21 @@
       w.pause = { t: w.t, len: WHALE_PRE, o: w, oceanWhale: { key: 'whale', team: w.team, pid: w.pid, label: '향유고래' } };
     });
     if (O.whales.length) rp.cinePauses = (rp.cinePauses || []).concat(O.whales.map(function (w) { return w.pause; }));
+    // (12/17) 고래가 솟는 동안(멈춘 화면) 리시브 순간의 충격 섬광·스파이크 잔광이 그대로 멈춰 고래를 가렸어요: 멈춘 동안에도 그 연출만 시간이 흐르게 해요
+    if (O.whales.length) { var oState = rp.stateAt; rp.stateAt = function (e) { var st = oState.apply(this, arguments), cp = this.cpNow; if (st && cp && cp.o && cp.o.oceanWhale) { var u = cp.u || 0; if (st.impact && st.impact.age != null) st.impact = Object.assign({}, st.impact, { age: st.impact.age + u }); if (u > 140) { st.spike = null; if (st.ball && st.ball.kind === 'spike') st.ball = Object.assign({}, st.ball, { kind: 'pass' }); } /* 스파이크 잔광(공 뒤 가로 빛줄기)은 고래가 솟기 전에 걷어요 */ for (var k in st.players) { var pl = st.players[k]; if (pl && pl.flash && pl.flash.age != null) pl.flash = Object.assign({}, pl.flash, { age: pl.flash.age + u }); } } return st; }; }
+    // (12/17) 고래가 솟는 동안 멈춘 화면에 SUPER DIG 섬광이 그대로 남아 고래를 가렸어요: 고래를 부른 리시브의 섬광은 빼요
+    if (O.whales.length && rp.powerRecvs) rp.powerRecvs = rp.powerRecvs.filter(function (d) { return !O.whales.some(function (w) { return d.p === w.pid && Math.abs(d.t - w.t) < 80; }); });
+    if (O.whales.length) { var oQuiet = rp.cineQuiet; rp.cineQuiet = function (t) { var cp = this.cpNow; if (cp && cp.o && cp.o.oceanWhale && cp.u > 140) return true; return oQuiet ? oQuiet.call(this, t) : false; }; }
+    if (O.whales.length && rp.superDigs) rp.superDigs = rp.superDigs.filter(function (d) { return !O.whales.some(function (w) { return d.p === w.pid && Math.abs(d.t - w.t) < 80; }); });
     // 카메라: 향유고래만 직접 잡아요(나머지는 평소처럼 공을 따라가요)
     var oldCam = rp.camXAt, oldCamera = rp.cameraAt;
     function whaleFocus(t) {
       for (var i = 0; i < O.whales.length; i++) {
         var w = O.whales[i], pre = rp.cpNow && rp.cpNow.o === w.pause, d = t - w.t;
-        if (pre || (d >= 0 && d < w.landMs + 2100) || (d < 0 && d > -200)) {
-          if (pre || d <= 0) return { x: w.bx0 + w.dir * 0.8, y: 1.9, z: 1.32, k: pre ? smooth(rp.cpNow.u / 250) : 1 };
+        if (pre || (d >= 0 && d < w.landMs + 2400) || (d < 0 && d > -200)) {
+          if (pre || d <= 0) return { x: w.bx0 + w.dir * 0.8, y: 2.3, z: 1.2, k: pre ? smooth(rp.cpNow.u / 250) : 1 };
           if (d < w.landMs) { var b = rp.ballAt(t); return { x: b && b.vis ? b.x - w.dir * 1.6 : w.x1, y: 2.4, z: 1, k: 1 }; }
-          var dl = d - w.landMs; return { x: w.x1, y: 2.2, z: 1 + 0.35 * Math.exp(-dl / 260) + 0.08 * (1 - smooth(dl / 1400)), k: 1 - smooth((dl - 1500) / 600) };
+          var dl = d - w.landMs; return { x: w.x1, y: 2.2, z: 1 + 0.35 * Math.exp(-dl / 260) + 0.08 * (1 - smooth(dl / 1400)), k: 1 - smooth((dl - 1800) / 600) };
         }
       }
       for (var j = 0; j < O.pierce.length; j++) { // 블로킹 관통: 네트의 관통 지점으로 확 당겼다가 풀려요
@@ -95,7 +102,7 @@
     O.procs.forEach(function (v) { if (!csFish[v.t]) Q.push({ t: v.t, fn: 'dsFish', e: { fish: v.fish } }); }); // 컷신이 있는 발동은 컷신 소리가 대신해요
     O.hits.forEach(function (v) { Q.push({ t: v.t, fn: 'dsBite', e: { fish: v.fish } }); });
     O.pierce.forEach(function (o) { if (o.tc != null) { Q.push({ t: o.tc, fn: 'dsPierce', e: {} }); Q.push({ t: o.tc + 1, fn: 'dsPierceGo', e: {} }); } });
-    O.whales.forEach(function (w) { Q.push({ t: w.t, fn: 'dsWhaleRise', e: {} }); Q.push({ t: w.t + w.landMs, fn: 'dsWhaleBoom', e: {} }); });
+    O.whales.forEach(function (w) { Q.push({ t: w.t, fn: 'dsWhaleRise', e: {} }); Q.push({ t: w.t + w.landMs, fn: 'dsWhaleBoom', e: {} }); Q.push({ t: w.t + w.landMs + SLAP_HIT, fn: 'dsWaveHit', e: {} }); });
     O.waves.forEach(function (v) { Q.push({ t: v.t, fn: 'dsTsunami', e: {} }); });
     O.splashes.forEach(function (v) { Q.push({ t: v.t, fn: 'dsWaveHit', e: { heal: v.heal } }); });
     O.sand.forEach(function (v) { Q.push({ t: v.t, fn: 'dsSand', e: {} }); });
@@ -614,6 +621,37 @@
     c.fillStyle = '#BFF6F6'; c.beginPath(); c.arc(Lw * 0.155, H * 0.29, Lw * 0.004, 0, 6.283); c.fill();
     c.restore();
   }
+  // wave: 몸 물결 세기(0~1), ph: 물결 위상, roll: 몸 비틀기 각도(라디안, cos로 납작해졌다 배가 보였다 해요)
+  function drawWhaleMove(c, Lw, t, flap, wave, ph, roll) {
+    var rs = roll ? Math.cos(roll) : 1; if (Math.abs(rs) < 0.22) rs = rs < 0 ? -0.22 : 0.22;
+    c.save(); c.save(); c.globalCompositeOperation = 'lighter'; glow(c, Lw * 0.05, 0, Lw * 0.62, SEA.cyan, 0.28); c.restore(); if (rs !== 1) c.scale(1, rs);
+    if (!wave) { drawSpermWhale(c, Lw, t, flap); c.restore(); return; }
+    var N = 12, X0 = -Lw * 0.64, X1 = Lw * 0.56, W = (X1 - X0) / N;
+    function off(x) { var xn = (x - X0) / (X1 - X0), am = wave * Lw * 0.085 * Math.pow(1 - xn, 1.5); return am * Math.sin(ph - xn * 3.6); }
+    for (var i = 0; i < N; i++) {
+      var xa = X0 + i * W, xb = xa + W, xm = (xa + xb) / 2, yo = off(xm), sl = (off(xb) - off(xa)) / W;
+      c.save(); c.beginPath(); c.rect(xa - (i ? 0.8 : Lw), -Lw, W + (i ? 1.6 : Lw) + (i === N - 1 ? Lw : 0), Lw * 2); c.clip();
+      c.translate(xm, yo); c.rotate(Math.atan(sl) * 0.85); c.translate(-xm, 0);
+      drawSpermWhale(c, Lw, t, i === 0 ? flap + Math.atan(sl) * 0.6 : flap);
+      c.restore();
+    }
+    // 몸 비틀 때 배 쪽 반짝임
+    if (rs < 0.6) { c.globalCompositeOperation = 'lighter'; glow(c, Lw * 0.15, 0, Lw * 0.35, '#BFF6F6', 0.25 * (1 - Math.max(0, rs) / 0.6)); }
+    c.restore();
+  }
+  // 꼬리 줄기 + 꼬리지느러미만(착수 뒤 물 밖으로 솟는 꼬리)
+  function drawFluke(c, Lw, flap) {
+    var H = Lw * 0.24;
+    var sg = c.createLinearGradient(0, -H * 0.4, 0, H * 0.4); sg.addColorStop(0, '#6F93A6'); sg.addColorStop(1, '#22394A');
+    c.fillStyle = sg; c.beginPath(); c.moveTo(0, -H * 0.42); c.quadraticCurveTo(-Lw * 0.18, -H * 0.3, -Lw * 0.34, -H * 0.12); c.lineTo(-Lw * 0.34, H * 0.12); c.quadraticCurveTo(-Lw * 0.18, H * 0.3, 0, H * 0.42); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(6,16,22,0.85)'; c.lineWidth = Math.max(1, Lw * 0.005); c.stroke();
+    c.save(); c.translate(-Lw * 0.33, 0); c.rotate(flap);
+    var fg = c.createLinearGradient(0, -H, 0, H); fg.addColorStop(0, '#6E92A4'); fg.addColorStop(1, '#2B4352');
+    c.fillStyle = fg; c.beginPath(); c.moveTo(Lw * 0.02, 0); c.quadraticCurveTo(-Lw * 0.07, -H * 0.4, -Lw * 0.17, -H * 1.25); c.quadraticCurveTo(-Lw * 0.07, -H * 1.0, -Lw * 0.035, -H * 0.12); c.lineTo(-Lw * 0.06, 0); c.lineTo(-Lw * 0.035, H * 0.12); c.quadraticCurveTo(-Lw * 0.07, H * 1.0, -Lw * 0.17, H * 1.25); c.quadraticCurveTo(-Lw * 0.07, H * 0.4, Lw * 0.02, 0); c.fill();
+    c.strokeStyle = 'rgba(8,20,28,0.8)'; c.lineWidth = Math.max(1, Lw * 0.004); c.stroke();
+    var rim = c.createLinearGradient(0, -H * 1.25, 0, 0); rim.addColorStop(0, 'rgba(200,250,252,0.55)'); rim.addColorStop(1, 'rgba(200,250,252,0)'); c.fillStyle = rim; c.fill();
+    c.restore();
+  }
   function whaleState(R, w, t) {
     var rp = R.replay, pre = rp.cpNow && rp.cpNow.o === w.pause;
     if (pre) return { ph: 'pre', u: rp.cpNow.u };
@@ -657,8 +695,8 @@
       var ru = clamp((u - 480) / 640, 0, 1), rise = backOut(ru), headTop = lerp(g + s * 0.6, g - s * 3.6, rise), tilt = smooth((u - 1080) / 420); // 선수 뒤로 거대한 몸이 솟구쳤다가 공 쪽으로 몸을 기울여요
       if (layer === 'back') { // ① 바닥이 갈라지며 소용돌이가 열리고 빛기둥이 솟아요
         c.save(); c.globalCompositeOperation = 'lighter';
-        glow(c, x0, g - s * 1.2, s * (2.2 + 1.2 * open), SEA.cyan, 0.55 * smooth(u / 300));
-        var pg = c.createLinearGradient(0, g - s * 9, 0, g); pg.addColorStop(0, 'rgba(160,250,250,0)'); pg.addColorStop(1, 'rgba(160,250,250,' + 0.35 * smooth(u / 400) + ')');
+        glow(c, x0, g - s * 1.2, s * (2.2 + 1.2 * open), SEA.cyan, 0.32 * smooth(u / 300) * (1 - 0.5 * smooth((u - 450) / 300)));
+        var pg = c.createLinearGradient(0, g - s * 9, 0, g); pg.addColorStop(0, 'rgba(160,250,250,0)'); pg.addColorStop(1, 'rgba(160,250,250,' + 0.22 * smooth(u / 400) + ')');
         c.fillStyle = pg; c.fillRect(x0 - s * 1.1 * open, g - s * 9, s * 2.2 * open, s * 9);
         for (j = 0; j < 4; j++) for (i = 0; i < 22; i++) { // 소용돌이 팔
           var uu = i / 22, an = -u / 160 + j * 1.571 + uu * 3.2, rr = s * (0.25 + 2.3 * uu) * open, an2 = an + 0.15, rr2 = s * (0.25 + 2.3 * (uu + 1 / 22)) * open;
@@ -668,8 +706,18 @@
         c.restore();
         if (u > 440) { // 고래 몸은 선수들 뒤에서 솟아요
         c.save(); c.beginPath(); c.rect(-1e4, -1e4, 2e4, g + 1e4 - 2); c.clip();
-        c.translate(x0, headTop + Lw * 0.53); c.rotate(-Math.PI / 2 + d2 * (0.12 * (1 - ru) + 0.95 * tilt)); c.scale(1, d2);
-        drawSpermWhale(c, Lw, t, Math.sin(u / 70) * 0.25);
+        var spin = 2 * Math.PI * smooth((u - 520) / 420); // 솟구치며 몸을 한 바퀴 비틀어요
+        c.translate(x0, headTop + Lw * 0.53); c.rotate(-Math.PI / 2 + d2 * (0.5 * (1 - tilt) + 1.0 * tilt) + Math.sin(u / 110) * 0.06 * (1 - tilt)); c.scale(1, d2);
+        drawWhaleMove(c, Lw, t, Math.sin(u / 55) * 0.5, 0.9 - 0.4 * tilt, u / 70, spin);
+        c.restore();
+        // 솟구친 몸에서 쏟아지는 물(몸 축을 따라 떨어지는 물줄기)
+        c.save();
+        var ax = Math.cos(-Math.PI / 2 + d2 * (0.5 + 0.5 * tilt)), ay = Math.sin(-Math.PI / 2 + d2 * (0.5 + 0.5 * tilt));
+        for (i = 0; i < 40; i++) { var life2 = 560, ag2 = (u - 470 + rnd(w.seed + i * 3) * life2) % life2; if (u < 470 + ag2) continue; var kk2 = rnd(w.seed + i * 11), bxp = x0 + ax * Lw * (0.53 - kk2) * 0 + ax * Lw * 0.0, byp = headTop + Lw * 0.53; var px2 = bxp + ax * Lw * (0.45 - kk2 * 0.9) + (rnd(i + 5) - 0.5) * s * 0.9 * (1 + tilt), py2 = byp + ay * Lw * (0.45 - kk2 * 0.9); drop(c, px2, py2, Math.PI * (rnd(i) > 0.5 ? 0.1 : 0.9), s * (0.6 + 1.6 * rnd(i + 7)), ag2 / 1000, s, g, Math.max(1, s * (0.035 + 0.04 * rnd(i + 2))), i % 3 ? SEA.foam : SEA.aqua, 0.85 * (1 - ag2 / life2)); }
+        c.restore();
+        // 솟구친 순간 바닥을 따라 퍼지는 충격파
+        c.save(); c.globalCompositeOperation = 'lighter';
+        for (i = 0; i < 3; i++) { var q2 = clamp((u - 470) / 650 - i * 0.12, 0, 1); if (q2 > 0 && q2 < 1) gRing(c, x0, g, s * (0.8 + easeOut(q2) * (6 + i * 2.5)), s * (0.2 + easeOut(q2) * 0.5), i % 2 ? SEA.aqua : SEA.foam, 0.9 * (1 - q2), Math.max(1.5, s * 0.09 * (1 - q2))); }
         c.restore();
         }
         return;
@@ -688,6 +736,8 @@
     if (S.ph === 'fly') {
       var b = R.replay.ballAt(t), b2 = R.replay.ballAt(t + 30); if (!b || !b.vis) return;
       var hx = R.X(b.x), hy = R.Y(b.y), ang = b2 && b2.vis ? Math.atan2(R.Y(b2.y) - hy, R.X(b2.x) - hx) : -Math.PI / 2;
+      // (12/17) 공이 화면 위로 넘어갈 만큼 높이 뜨면 고래 몸이 통째로 화면 밖으로 나가요: 몸은 화면 안쪽에 붙잡아 둬요(공은 화면 위)
+      var topW = R.cam ? -R.cam.ty / (R.cam.z || 1) : 0, sA = Math.sin(ang), minY = Math.min(hy, hy - sA * Lw * 0.9) - s * 0.5; hy += Math.max(0, topW + s * 0.4 - minY);
       var ca2 = Math.cos(ang), sa2 = Math.sin(ang), px = hx - ca2 * Lw * 0.45, py = hy - sa2 * Lw * 0.45 + s * 0.3;
       var tailX = hx - ca2 * Lw, tailY = hy - sa2 * Lw + s * 0.3;
       if (layer === 'back') { // 몸 뒤로 휘날리는 물 리본(지나온 길)
@@ -703,7 +753,13 @@
       }
       c.save(); c.beginPath(); c.rect(-1e4, -1e4, 2e4, g + 1e4 - 2); c.clip();
       c.translate(px, py); c.rotate(ang); if (ca2 < 0) c.scale(1, -1);
-      drawSpermWhale(c, Lw, t, Math.sin(S.d / 85) * 0.4);
+      var roll2 = 2 * Math.PI * smooth((S.d - w.landMs * 0.22) / (w.landMs * 0.45));
+      drawWhaleMove(c, Lw, t, Math.sin(S.d / 60) * 0.55, 0.85, S.d / 55, roll2);
+      c.restore();
+      // 지나온 자리에 남는 물 고리(몸을 감싸며 뒤로 퍼져요)
+      c.save(); c.globalCompositeOperation = 'lighter';
+      for (i = 0; i < 6; i++) { var rt = Math.floor(S.d / 230) * 230 - i * 230, ra2 = S.d - rt; if (rt < 0 || ra2 > 900) continue; var rb = R.replay.ballAt(w.t + rt); if (!rb || !rb.vis) continue; var rx2 = R.X(rb.x) - ca2 * Lw * 0.5, ry2 = R.Y(rb.y) - sa2 * Lw * 0.5 + s * 0.3, qq = ra2 / 900;
+        c.save(); c.translate(rx2, ry2); c.rotate(ang); c.strokeStyle = colorA(i % 2 ? SEA.aqua : '#E9FFFF', 0.8 * (1 - qq)); c.lineWidth = Math.max(1.2, s * 0.1 * (1 - qq)); c.beginPath(); c.ellipse(0, 0, s * (0.35 + 0.5 * qq), s * (1.1 + 1.6 * easeOut(qq)), 0, 0, 6.283); c.stroke(); c.restore(); }
       c.restore();
       // 몸을 감고 도는 두 줄기 물 나선
       c.save(); c.globalCompositeOperation = 'lighter';
@@ -751,12 +807,20 @@
       }
       return;
     }
+    // 임팩트 프레임: 착수 순간 화면이 어두워지고 하얀 방사선이 튀어요
+    if (d < 170) {
+      var ia = 1 - d / 170;
+      c.save(); c.fillStyle = 'rgba(2,12,20,' + 0.5 * ia + ')'; c.fillRect(x - s * 30, g - s * 30, s * 60, s * 31);
+      c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
+      for (i = 0; i < 26; i++) { var ra3 = rnd(w.seed + i * 7) * Math.PI + Math.PI, r0 = s * (1.2 + rnd(i + 3)), r1 = s * (7 + 6 * rnd(i + 9)); taper(c, x + Math.cos(ra3) * r0, g - s + Math.sin(ra3) * r0, x + Math.cos(ra3) * r1, g - s + Math.sin(ra3) * r1, s * (0.12 + 0.1 * rnd(i)), 0.5, '#FFFFFF', 0.9 * ia); }
+      c.restore();
+    }
     // 처박히는 고래 꼬리(꼬리지느러미가 마지막으로 물을 때려요)
     if (d < 520) {
       var ang = Math.PI / 2 - w.dir * 0.45 * ((R.X(1) - R.X(0)) > 0 ? 1 : -1), sink = Lw * 0.5 + easeOut(d / 520) * Lw * 0.55;
       c.save(); c.beginPath(); c.rect(-1e4, -1e4, 2e4, g + 1e4 - 2); c.clip();
       c.translate(x + Math.cos(ang) * (sink - Lw), g + Math.sin(ang) * (sink - Lw)); c.rotate(ang); if (Math.cos(ang) < 0) c.scale(1, -1);
-      drawSpermWhale(c, Lw, d, Math.sin(d / 45) * 0.6); c.restore();
+      drawWhaleMove(c, Lw, d, Math.sin(d / 45) * 0.6, 0.6 * (1 - d / 520), d / 40, 0); c.restore();
     }
     // 거대한 물기둥: 솟구쳤다가(0~450ms) 꼭대기부터 무너져요
     var colH = d < 450 ? s * 9 * easeOut(d / 450) : s * 9 - 0.5 * 9.8 * s * Math.pow((d - 450) / 1000, 2) * 1.6, colA = 1 - smooth((d - 900) / 900);
@@ -792,6 +856,30 @@
     // 물비: 하늘에서 쏟아지는 빗줄기
     if (d > 450) { var ra = smooth((d - 450) / 300) * (1 - smooth((d - BOOM_MS + 700) / 700)); c.strokeStyle = 'rgba(220,250,252,' + 0.7 * ra + ')'; c.lineWidth = Math.max(1, s * 0.03); for (i = 0; i < 70; i++) { var rx = x + (rnd(w.seed + i * 17) - 0.5) * s * 13, cyc = 520 + 300 * rnd(i + 40), ry = g - s * 9 + (((d + rnd(i + 50) * cyc) % cyc) / cyc) * s * 9; c.beginPath(); c.moveTo(rx, ry); c.lineTo(rx - s * 0.05, ry + s * 0.35); c.stroke(); if (ry > g - s * 0.45) { c.globalAlpha = 0.6 * ra; gRing(c, rx, g, s * 0.15, s * 0.04, SEA.foam, 0.7 * ra, 1); c.globalAlpha = 1; } } }
     c.restore();
+    // 꼬리 내려치기: 몸이 잠긴 뒤 꼬리가 물 밖으로 솟았다가 바닥을 내려쳐요
+    var sd = d - SLAP_UP;
+    if (sd > 0 && d < SLAP_HIT + 260) {
+      var sx2 = R.X(w.x1) - w.dir * s * 1.6 * ((R.X(1) - R.X(0)) > 0 ? 1 : -1), dd2 = w.dir * ((R.X(1) - R.X(0)) > 0 ? 1 : -1);
+      var up = d < SLAP_HIT - 180 ? backOut(sd / (SLAP_HIT - 180 - SLAP_UP)) : 1, fall = smooth((d - (SLAP_HIT - 180)) / 180), sink2 = smooth((d - SLAP_HIT) / 260);
+      var baseAng = -Math.PI / 2 - dd2 * (0.25 + 1.15 * fall); // 위로 솟은 꼬리가 앞으로 넘어지며 내려쳐요
+      c.save(); c.beginPath(); c.rect(-1e4, -1e4, 2e4, g + 1e4 - 2); c.clip();
+      c.translate(sx2, g + s * 0.4 + sink2 * s * 2.6); c.rotate(baseAng + Math.PI); c.scale(1, dd2);
+      var LwT = Lw * (0.8 + 0.55 * up); c.save(); c.globalCompositeOperation = 'lighter'; glow(c, -LwT * 0.3, 0, LwT * 0.45, SEA.cyan, 0.35 * (1 - sink2)); c.restore(); drawFluke(c, LwT, Math.sin(d / 50) * 0.35 * (1 - fall) + 0.5 * fall);
+      c.restore();
+      breachSkirt(R, sx2, smooth(sd / 160) * (1 - sink2), d, w.seed + 77);
+      // 꼬리에서 흘러내리는 물
+      c.save(); for (i = 0; i < 18; i++) { var la = (sd + rnd(i + 40) * 400) % 400, tip = (0.3 + 0.7 * rnd(i + 41)) * LwT * 0.5 * up; drop(c, sx2 + Math.cos(baseAng) * tip + (rnd(i) - 0.5) * s * 0.5, g + s * 0.4 + Math.sin(baseAng) * tip, -Math.PI / 2, s * 0.3, la / 1000, s, g, Math.max(1, s * 0.04), i % 3 ? SEA.foam : SEA.aqua, 0.85 * (1 - la / 400) * (1 - sink2)); } c.restore();
+    }
+    var hd = d - SLAP_HIT;
+    if (hd > 0 && hd < 1300) { // 꼬리가 때린 자리: 넓게 퍼지는 물 부채와 물보라
+      var hx2 = R.X(w.x1) - w.dir * s * 1.6 * ((R.X(1) - R.X(0)) > 0 ? 1 : -1) + w.dir * s * 2.4 * ((R.X(1) - R.X(0)) > 0 ? 1 : -1);
+      c.save(); c.lineCap = 'round';
+      for (k = 0; k < 11; k++) { var sd3 = (k / 10) * 2 - 1, hg = s * (2.2 + 1.6 * (1 - Math.abs(sd3))) * easeOut(hd / 320) * (1 - smooth((hd - 380) / 700)); if (hg < 2) continue; var b0 = hx2 + sd3 * s * 0.9, tp = hx2 + sd3 * s * (2 + 1.6 * Math.abs(sd3)) * easeOut(hd / 500); c.strokeStyle = 'rgba(240,255,255,0.9)'; c.lineWidth = s * (0.22 - Math.abs(sd3) * 0.08); c.beginPath(); c.moveTo(b0, g); c.quadraticCurveTo((b0 + tp) / 2, g - hg * 1.05, tp, g - hg * 0.65); c.stroke(); }
+      if (hd < 1100) for (i = 0; i < 70; i++) { var an4 = Math.PI * (0.1 + 0.8 * rnd(w.seed + i * 13)); drop(c, hx2 + (rnd(i * 5) - 0.5) * s * 1.2, g - s * 0.2, an4, s * (3.5 + 6 * rnd(w.seed + i * 17)), hd / 1000, s, g, Math.max(1, s * (0.035 + 0.05 * rnd(i + 8))), i % 4 ? SEA.foam : SEA.aqua, 1 - hd / 1100); }
+      c.globalCompositeOperation = 'lighter'; if (hd < 220) { spark4(c, hx2, g - s * 0.6, s * 2.8 * (1 - hd / 220), '#FFFFFF', 1 - hd / 220); }
+      for (i = 0; i < 2; i++) { var q4 = clamp(hd / 800 - i * 0.15, 0, 1); if (q4 > 0 && q4 < 1) gRing(c, hx2, g, s * (0.5 + easeOut(q4) * 6), s * (0.15 + easeOut(q4) * 0.4), i ? SEA.aqua : SEA.foam, 0.9 * (1 - q4), Math.max(1.5, s * 0.09 * (1 - q4))); }
+      c.restore();
+    }
     // 섬광
     c.save(); c.globalCompositeOperation = 'lighter';
     if (d < 320) { spark4(c, x, g - s * 1, s * 4 * (1 - d / 320), '#FFFFFF', 1 - d / 320); glow(c, x, g - s * 1.5, s * 6, '#FFFFFF', 0.8 * (1 - d / 320)); }
@@ -1121,6 +1209,7 @@
       var cp = R.replay.cpNow && R.replay.cpNow.o === w.pause, d = st.t - w.t - w.landMs;
       if (cp) { var u = R.replay.cpNow.u; best = Math.max(best, u < 460 ? 2.5 * smooth(u / 460) : 9 * Math.exp(-(u - 460) / 260)); return; } // 바닥이 울리다 솟구칠 때 크게
       if (d >= 0 && d < 1300) best = Math.max(best, 16 * Math.pow(1 - d / 1300, 2.2));
+      var sh = d - SLAP_HIT; if (sh >= 0 && sh < 450) best = Math.max(best, 10 * Math.pow(1 - sh / 450, 2));
     });
     O.procs.forEach(function (v) { var d = st.t - v.t; if (v.fish !== 'whale' && d >= 220 && d < 520) best = Math.max(best, 6 * Math.pow(1 - (d - 220) / 300, 2)); });
     O.hits.forEach(function (v) { var d = st.t - v.t; if (d >= 180 && d < 450) best = Math.max(best, 5 * Math.pow(1 - (d - 180) / 270, 2)); });
