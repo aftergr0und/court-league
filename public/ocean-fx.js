@@ -40,13 +40,13 @@
         else if (e.phase === 'whale') O.whales.push({ t: e.t, team: e.team, pid: e.pid, x0: e.x0, x1: e.x1, landMs: e.landMs || 2400, seed: (e.t | 0) % 6151 });
         else if (e.phase === 'sand') O.sand.push({ t: e.t, side: e.side, x: e.x, r: e.r || 2, until: e.until, seed: (e.t | 0) % 5113 });
         else if (e.phase === 'tsunami') O.waves.push({ t: e.t, team: e.team, x0: e.x0, x1: e.x1, speed: e.speed || 2.6, until: e.until, seed: (e.t | 0) % 4027 });
-        else if (e.phase === 'pierce') { O.pierce.push({ t: e.t, tc: e.t, y: e.y, fish: 'whiteshark', p: e.p }); O.clears.push(e.t + 1); } // (12/17 Song) 블로커가 실제로 막으러 뛰었을 때만
+        else if (e.phase === 'pierce') { if (lastFish === 'whiteshark') { O.pierce.push({ t: e.t, tc: e.t, y: e.y, fish: 'whiteshark', p: e.p }); O.clears.push(e.t + 1); } } // (12/17 Song) 블로커가 실제로 막으러 뛰었을 때만
         else if (e.phase === 'tsunami_hit') O.splashes.push({ t: e.t, pid: e.pid, heal: e.heal != null, seed: (e.t | 0) % 3001 });
       } else if (e.type === 'skill' && e.key === 'tidal_ex') {
         if (e.phase === 'use') O.tidal.push({ t: e.t, pid: e.pid, until: e.t + 10000 });
         else if (e.phase === 'off') { for (var j = O.tidal.length - 1; j >= 0; j--) if (O.tidal[j].pid === e.pid && O.tidal[j].t <= e.t) { O.tidal[j].until = e.t; break; } }
       } else if (e.type === 'point' || e.type === 'rally_start') O.clears.push(e.t);
-      else if (e.type === 'touch' && e.action === 'spike' && e.fish) lastFish = e.fish;
+      else if (e.type === 'touch' && e.action === 'spike') lastFish = e.fish || null;
     });
     O.clears.sort(function (a, b) { return a - b; });
     // 샤크 발동 컷신: 물고기 종류마다 경기 첫 발동만(멈춤이 너무 잦지 않게). 향유고래는 따로(cine pause)
@@ -486,7 +486,7 @@
     if (ta > 0.01) {
       var sc = 1 + 0.6 * (1 - easeOut(clamp(d / 220, 0, 1))), fs = Math.max(13, s * 0.5) * sc, tx = x + dx * s * 1.2, ty = y - s * 1.1 - s * 0.25 * easeOut(k);
       c.save(); c.globalAlpha = ta; c.textAlign = 'center'; c.textBaseline = 'middle'; F.font(c, fs, 900);
-      c.lineJoin = 'round'; c.lineWidth = Math.max(3, fs * 0.22); c.strokeStyle = 'rgba(3,24,34,0.92)'; c.strokeText('블로킹 관통!', tx, ty);
+      
       var tg = c.createLinearGradient(0, ty - fs / 2, 0, ty + fs / 2); tg.addColorStop(0, '#FFFFFF'); tg.addColorStop(1, col); c.fillStyle = tg; c.fillText('블로킹 관통!', tx, ty);
       F.font(c, fs * 0.32, 800); c.globalAlpha = ta * 0.9; c.fillStyle = '#BFF6F6'; c.fillText('BLOCK PIERCE', tx, ty + fs * 0.62);
       c.restore();
@@ -510,7 +510,6 @@
     if (a <= 0.01) return;
     c.save(); c.globalAlpha = a; c.textAlign = 'center'; c.textBaseline = 'middle'; F.font(c, fs, 900);
     var txt = (FISH_KO[v.fish] || '') + '!';
-    c.lineWidth = Math.max(3, fs * 0.22); c.lineJoin = 'round'; c.strokeStyle = 'rgba(3,24,34,0.9)'; c.strokeText(txt, bx, by);
     c.fillStyle = col; c.fillText(txt, bx, by);
     c.globalCompositeOperation = 'lighter'; glow(c, bx, by, fs * 1.6, col, 0.35 * a);
     c.restore(); c.textBaseline = 'alphabetic';
@@ -522,7 +521,7 @@
     var c = R.ctx, s = R.s, x = R.X(p.x), y = R.ground - (p.jump || 0) * s - s * 2.75 - easeOut(age / 600) * s * 0.3, a = smooth(age / 120) * (1 - smooth((age - 850) / 350)), fs = Math.max(11, s * 0.36) * (1 + 0.3 * (1 - easeOut(age / 220)));
     c.save(); c.globalAlpha = a; c.textAlign = 'center'; c.textBaseline = 'middle'; F.font(c, fs, 900);
     var txt = v.fish === 'squid' ? '휘감김 · 출혈!' : '출혈!';
-    c.lineWidth = Math.max(3, fs * 0.22); c.lineJoin = 'round'; c.strokeStyle = 'rgba(40,4,10,0.9)'; c.strokeText(txt, x, y); c.fillStyle = '#FF5A64'; c.fillText(txt, x, y);
+    c.fillStyle = '#FF5A64'; c.fillText(txt, x, y); // (12/17 Song) 검정 테두리 없이
     c.restore(); c.textBaseline = 'alphabetic';
   }
 
