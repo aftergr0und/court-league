@@ -832,6 +832,7 @@
     else if (f === 'squid') { for (var j = 0; j < 4; j++) cTone(t + 0.08 + j * 0.06, 'sine', 300 - j * 30, 160, 0.12, 0.08, 0.01, 0.4); noise(t + 0.1, 0.35, 0.12, 'lowpass', 500, 2, master); }
     (DS_FISH_NOTE[f] || []).forEach(function (n, k) { cBell(t + 0.06 + k * 0.06, N[n], 0.05, 1.0); });
   };
+  S.dsBleedTick = function (t) { kick(t, 0.5, true); noise(t, 0.09, 0.2, 'bandpass', 500, 2, master); cTone(t, 'sine', 150, 55, 0.22, 0.2, 0.004, 0.15); }; // 출혈 틱: 묵직한 '퍽'
   S.dsBite = function (t, e) { // 상대에게 옮겨 붙음: 물어뜯기 + 출혈 '츄왁'
     var sq = e && e.fish === 'squid';
     if (sq) { for (var i = 0; i < 3; i++) { noise(t + i * 0.09, 0.12, 0.2, 'bandpass', 700 - i * 100, 3, master); cTone(t + i * 0.09, 'sine', 220, 120, 0.15, 0.12, 0.01, 0.3); } }

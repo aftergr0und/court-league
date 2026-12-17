@@ -35,8 +35,8 @@
     events.forEach(function (e) {
       if (e.type === 'deepsea') {
         if (e.phase === 'fish') O.procs.push({ t: e.t, team: e.team, pid: e.pid, fish: e.fish, seed: (e.t | 0) % 9973 });
-        else if (e.phase === 'fish_hit') { O.hits.push({ t: e.t, fish: e.fish, target: e.target, until: e.until, seed: (e.t | 0) % 7919 }); O.clears.push(e.t); }
-        else if (e.phase === 'fish_off') { for (var i = O.hits.length - 1; i >= 0; i--) if (O.hits[i].target === e.target && O.hits[i].t <= e.t) { O.hits[i].until = Math.min(O.hits[i].until, e.t); break; } }
+        else if (e.phase === 'fish_hit') { O.hits.push({ t: e.t, fish: e.fish, target: e.target, until: e.until, bleedUntil: e.bleedUntil != null ? e.bleedUntil : e.until, tickMs: e.tickMs || 800, seed: (e.t | 0) % 7919 }); O.clears.push(e.t); }
+        else if (e.phase === 'fish_off') { for (var i = O.hits.length - 1; i >= 0; i--) if (O.hits[i].target === e.target && O.hits[i].t <= e.t) { O.hits[i].until = Math.min(O.hits[i].until, e.t); O.hits[i].bleedUntil = Math.min(O.hits[i].bleedUntil, e.t); break; } }
         else if (e.phase === 'whale') O.whales.push({ t: e.t, team: e.team, pid: e.pid, x0: e.x0, x1: e.x1, landMs: e.landMs || 2400, seed: (e.t | 0) % 6151 });
         else if (e.phase === 'sand') O.sand.push({ t: e.t, side: e.side, x: e.x, r: e.r || 2, until: e.until, seed: (e.t | 0) % 5113 });
         else if (e.phase === 'tsunami') O.waves.push({ t: e.t, team: e.team, x0: e.x0, x1: e.x1, speed: e.speed || 2.6, until: e.until, seed: (e.t | 0) % 4027 });
@@ -101,6 +101,7 @@
     var csFish = {}; rp.cutscenes.forEach(function (c) { if (c.key === 'shark_fish') csFish[c.t] = 1; });
     O.procs.forEach(function (v) { if (!csFish[v.t]) Q.push({ t: v.t, fn: 'dsFish', e: { fish: v.fish } }); }); // 컷신이 있는 발동은 컷신 소리가 대신해요
     O.hits.forEach(function (v) { Q.push({ t: v.t, fn: 'dsBite', e: { fish: v.fish } }); });
+    O.hits.forEach(function (v) { for (var k = 1; v.t + k * v.tickMs <= v.bleedUntil + 1; k++) Q.push({ t: v.t + k * v.tickMs, fn: 'dsBleedTick', e: {} }); }); // (12/17) 출혈 한 틱마다 묵직한 '퍽'
     O.pierce.forEach(function (o) { if (o.tc != null) { Q.push({ t: o.tc, fn: 'dsPierce', e: {} }); Q.push({ t: o.tc + 1, fn: 'dsPierceGo', e: {} }); } });
     O.whales.forEach(function (w) { Q.push({ t: w.t, fn: 'dsWhaleRise', e: {} }); Q.push({ t: w.t + w.landMs, fn: 'dsWhaleBoom', e: {} }); Q.push({ t: w.t + w.landMs + SLAP_HIT, fn: 'dsWaveHit', e: {} }); });
     O.waves.forEach(function (v) { Q.push({ t: v.t, fn: 'dsTsunami', e: {} }); });
@@ -532,7 +533,9 @@
     var p = st.players[v.target]; if (!p) return;
     var c = R.ctx, s = R.s, B = bodyOf(R, p), age = t - v.t, out = 1 - smooth((t - v.until) / 300), pin = easeOut(age / 160), i, k;
     if (p.slide) B.chest = R.ground - s * 0.35;
-    if (v.fish === 'squid') { squidWrap(R, v, t, B, layer, out, age); if (layer === 'front') bleed(R, v, t, B.x, B.chest, out, age); return; }
+    var bo = out * (1 - smooth((t - v.bleedUntil) / 350)); // (12/17 Song) 출혈은 처음 몇 초만 짧고 굵게, 그 뒤에도 물고기는 붙어 있어요
+    if (layer === 'front') bleedTicks(R, v, t, B, p);
+    if (v.fish === 'squid') { squidWrap(R, v, t, B, layer, out, age); if (layer === 'front' && bo > 0.01) bleed(R, v, t, B.x, B.chest, bo, age); return; }
     if (layer !== 'front') return;
     var side = -B.f, bx = B.x + side * s * 0.18, byy = v.fish === 'whiteshark' ? B.sh + s * 0.08 : B.chest;
     // 몸부림: 빠른 비틀기 + 떨림 + 몸을 흔들며 물어뜯기
@@ -543,7 +546,18 @@
     c.translate(-sz * 0.44, 0);
     fishDraw(c, v.fish, sz, Math.sin(age / 30) * 0.9, Math.sin(age / 30 + 1.2) * 0.8, 0.15 + 0.15 * Math.sin(age / 45), t);
     c.restore();
-    bleed(R, v, t, bx, byy, out, age);
+    if (bo > 0.01) bleed(R, v, t, bx, byy, bo, age);
+  }
+  // 출혈 한 틱: 물린 자리에서 붉은 섬광과 핏방울이 확 튀어요
+  function bleedTicks(R, v, t, B, p) {
+    var step = v.tickMs || 800, k = Math.floor((t - v.t) / step), ag = (t - v.t) - k * step, tk = v.t + k * step;
+    if (k < 1 || tk > v.bleedUntil + 1 || ag > 300) return;
+    var c = R.ctx, s = R.s, g = R.ground, y = p.slide ? g - s * 0.35 : B.chest, q = ag / 300, i, sd = v.seed + k * 31;
+    c.save(); c.globalCompositeOperation = 'lighter';
+    glow(c, B.x, y, s * (0.9 + 1.3 * easeOut(q)), '#FF2B3E', 0.7 * (1 - q));
+    if (ag < 110) spark4(c, B.x, y, s * 1.4 * (1 - ag / 110), '#FFE3E6', 1 - ag / 110);
+    c.restore();
+    c.save(); for (i = 0; i < 18; i++) drop(c, B.x, y, Math.PI * (0.1 + 0.8 * rnd(sd + i * 3)), s * (2.5 + 4 * rnd(sd + i * 7)) * (rnd(sd + i) > 0.5 ? 1 : -1), ag / 1000, s, g, Math.max(1, s * (0.04 + 0.04 * rnd(sd + i + 5))), '#E3192F', 1 - q); c.restore();
   }
   // 출혈: 물린 자리에서 뿜어 나오는 피 방울(중력) + 붉은 맥동 + 바닥 핏자국
   function bleed(R, v, t, x, y, a, age) {
@@ -1221,7 +1235,7 @@
       var sh = d - SLAP_HIT; if (sh >= 0 && sh < 450) best = Math.max(best, 10 * Math.pow(1 - sh / 450, 2));
     });
     O.procs.forEach(function (v) { var d = st.t - v.t; if (v.fish !== 'whale' && d >= 220 && d < 520) best = Math.max(best, 6 * Math.pow(1 - (d - 220) / 300, 2)); });
-    O.hits.forEach(function (v) { var d = st.t - v.t; if (d >= 180 && d < 450) best = Math.max(best, 5 * Math.pow(1 - (d - 180) / 270, 2)); });
+    O.hits.forEach(function (v) { var d = st.t - v.t; if (d >= 180 && d < 450) best = Math.max(best, 5 * Math.pow(1 - (d - 180) / 270, 2)); if (d > 0 && st.t <= v.bleedUntil + 1) { var st2 = v.tickMs || 800, ag2 = d - Math.floor(d / st2) * st2; if (d >= st2 && ag2 < 160) best = Math.max(best, 2.5 * Math.pow(1 - ag2 / 160, 2)); } });
     O.waves.forEach(function (v) { var d = st.t - v.t; if (d >= 0 && st.t < v.until) best = Math.max(best, d < 500 ? 6 * (1 - d / 500) + 1.5 : 1.5); });
     O.sand.forEach(function (v) { var d = st.t - v.t; if (d >= 0 && d < 400) best = Math.max(best, 4 * Math.pow(1 - d / 400, 2)); });
     O.pierce.forEach(function (o) { if (!o.pause) return; if (R.replay.cpNow && R.replay.cpNow.o === o.pause) { best = Math.max(best, 3); return; } var d = st.t - o.tc; if (d >= 0 && d < 380) best = Math.max(best, 9 * Math.pow(1 - d / 380, 2)); });

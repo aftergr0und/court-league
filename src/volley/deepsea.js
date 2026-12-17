@@ -167,15 +167,15 @@ function biteOn(ctx, p, fish, t) {
   const prev = p.deepseaBite;
   p.deepseaBite = { fish, from: t, until, recv: F.recv || 0, spikeSpeedMul: F.spikeSpeedMul || 1, spikeDmgMul: F.spikeDmgMul || 1, token: {} };
   if (prev) ctx.deepsea.pending = ctx.deepsea.pending.filter((q) => q.tag !== 'bite:' + p.id);
-  ctx.emit({ type: 'deepsea', phase: 'fish_hit', t: Math.round(t), fish, target: p.id, until: Math.round(until) });
+  const TS = ctx.cfg.traits.shark, BL_MS = Math.min(TS.bleedMs || 4000, F.ms), BL_TICK = TS.bleedTickMs || 800, BL_N = Math.max(1, Math.round(BL_MS / BL_TICK));
+  ctx.emit({ type: 'deepsea', phase: 'fish_hit', t: Math.round(t), fish, target: p.id, until: Math.round(until), bleedUntil: Math.round(t + BL_N * BL_TICK), tickMs: BL_TICK });
   ctx.log(t, `${FISH[fish]}가 ${who(ctx, p)}에게 달라붙어 물어뜯습니다!`, 'trait');
   const tok = p.deepseaBite.token;
-  // (12/17 Song) 출혈 동안 체력이 끊김 없이 계속 깎이도록 0.2초마다 조금씩(초당 bleed는 같아요)
-  const BLEED_STEP = 200;
-  for (let at = t + BLEED_STEP; at <= until + 1; at += BLEED_STEP) {
-    later(ctx, at, (tAt) => {
+  // (12/17 Song) 출혈은 짧고 굵게: 총량(F.bleed × 최대 체력)을 처음 bleedMs 안에 bleedTickMs마다 묵직하게 나눠 넣어요. 물고기는 그 뒤에도 ms 동안 붙어 리시브·스파이크 약화를 이어가요.
+  for (let k = 1; k <= BL_N; k++) {
+    later(ctx, t + k * BL_TICK, (tAt) => {
       if (!p.deepseaBite || p.deepseaBite.token !== tok) return;
-      stamina.applyDamage(ctx, p, p.hpMax * F.bleed * BLEED_STEP / 1000, tAt);
+      stamina.applyDamage(ctx, p, p.hpMax * F.bleed / BL_N, tAt);
       ctx.emit({ type: 'hp_all', t: Math.round(tAt), hp: stamina.hpSnapshot(ctx), cause: 'bleed' });
     }, 'bite:' + p.id);
   }
