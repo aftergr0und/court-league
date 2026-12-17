@@ -165,6 +165,7 @@ function biteOn(ctx, p, fish, t) {
   if (!F) return;
   const until = t + F.ms;
   const prev = p.deepseaBite;
+  stamina.sync(ctx, p, t); // (12/17 Song) 물고기가 붙는 순간까지의 회복은 평소대로 계산해요
   p.deepseaBite = { fish, from: t, until, recv: F.recv || 0, spikeSpeedMul: F.spikeSpeedMul || 1, spikeDmgMul: F.spikeDmgMul || 1, token: {} };
   if (prev) ctx.deepsea.pending = ctx.deepsea.pending.filter((q) => q.tag !== 'bite:' + p.id);
   const TS = ctx.cfg.traits.shark, BL_MS = Math.min(TS.bleedMs || 4000, F.ms), BL_TICK = TS.bleedTickMs || 800, BL_N = Math.max(1, Math.round(BL_MS / BL_TICK));
@@ -181,6 +182,7 @@ function biteOn(ctx, p, fish, t) {
   }
   later(ctx, until, (tAt) => {
     if (!p.deepseaBite || p.deepseaBite.token !== tok) return;
+    stamina.sync(ctx, p, tAt); // 붙어 있던 동안의 회복(×0.3)을 여기까지 정산해요
     p.deepseaBite = null;
     ctx.emit({ type: 'deepsea', phase: 'fish_off', t: Math.round(tAt), target: p.id });
   }, 'bite:' + p.id);

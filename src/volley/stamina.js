@@ -58,7 +58,8 @@ function recoverOnPenetration(ctx, p, tMs) {
 function regenRate(ctx, p) {
   const [lo, hi] = ctx.cfg.regen.ratePerSec;
   const f = ((p.eff || p.stats).defense - ctx.cfg.stats.min) / (ctx.cfg.stats.max - ctx.cfg.stats.min);
-  return lerp(lo, hi, f) * (traitOf(ctx, p, 'regenMul') || 1); // 특성: 회복의 달인
+  const bleedMul = p.deepseaBite ? (ctx.cfg.traits.shark.bleedRegenMul || 1) : 1; // (12/17 Song) 심해 물고기에 물린 동안 상시 회복 ×0.3
+  return lerp(lo, hi, f) * (traitOf(ctx, p, 'regenMul') || 1) * bleedMul; // 특성: 회복의 달인
 }
 
 // tMs 시각까지의 상시 회복을 반영합니다. (상시 회복 역할이 없는 선수는 아무 일도 없음)
