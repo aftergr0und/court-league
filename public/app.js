@@ -684,6 +684,13 @@
       (st.unlocked && st.unlocked.length ? '<div class="muted">새로 열림: ' + st.unlocked.map(function (u) { return esc(u.name); }).join(', ') + '</div>' : '') + '</div>';
   }
 
+  // (12/17 Song) 신청 뒤 1분 안에 시작하지 않으면 자동 취소: 남은 시간 표시(1초마다 갱신)
+  function ttlText(exp) {
+    if (!exp) return '';
+    var left = Math.ceil((exp - (Date.now() + (state.clockOffset || 0))) / 1000);
+    return left > 0 ? left + '초 안에 시작하지 않으면 자동으로 취소돼요.' : '시간이 지나 곧 취소돼요.';
+  }
+  setInterval(function () { var els = document.querySelectorAll('.om-ttl[data-exp]'); for (var i = 0; i < els.length; i++) els[i].textContent = ttlText(Number(els[i].getAttribute('data-exp'))); }, 1000);
   function openCard(m) {
     var conf = state.confirm && state.confirm.id === m.id ? state.confirm : null;
     var id = esc(m.id), other = esc(m.otherName);
@@ -692,6 +699,7 @@
       return '<article class="card"><div class="om-head"><span class="chip">신청함</span><strong>상대: ' + other + '</strong></div>' +
         '<p class="muted">상대에게 이 PIN을 알려 주세요. 상대가 입력하면 경기가 시작돼요.</p>' +
         '<div class="pin" role="img" aria-label="PIN ' + esc(m.pin) + '">' + digits + '</div>' +
+        '<p class="muted om-ttl" data-exp="' + (m.expiresAt || '') + '">' + ttlText(m.expiresAt) + '</p>' +
         '<div class="acts"><button type="button" class="btn small" data-act="cancel" data-id="' + id + '">신청 취소</button></div></article>';
     }
     var myTeam = window.CourtReplay.teamTheme(m.id)[m.youAre === 'BLUE' ? 0 : 1];
@@ -705,6 +713,7 @@
     if (m.role === 'starter' && m.status === 'playing' && m.kind === 'volley') {
       return '<article class="card"><div class="om-head"><span class="chip">입장 완료</span><strong>상대: ' + other + '</strong>' + teamTag + '</div>' +
         '<p>' + other + '님이 입장했어요. 준비되면 경기를 시작하세요.</p><p class="muted" style="font-size:.85rem">시작하면 몇 초 뒤 두 사람 모두에게 같은 경기가 중계돼요. 승패는 선수 능력치로 정해져요.</p>' +
+        '<p class="muted om-ttl" data-exp="' + (m.expiresAt || '') + '">' + ttlText(m.expiresAt) + '</p>' +
         '<div class="acts"><button type="button" class="btn primary" data-act="start" data-id="' + id + '">경기 시작</button>' +
         '<button type="button" class="btn small" data-act="cancel" data-id="' + id + '">경기 취소</button></div></article>';
     }
@@ -726,6 +735,7 @@
       var draft = state.pinDraft[m.id] || '';
       return '<article class="card"><div class="om-head"><span class="chip">신청 받음</span><strong>' + other + '님이 경기를 신청했어요</strong></div>' +
         '<p class="muted">상대에게 받은 PIN 4자리를 입력하세요.</p>' +
+        '<p class="muted om-ttl" data-exp="' + (m.expiresAt || '') + '">' + ttlText(m.expiresAt) + '</p>' +
         '<form class="row-form" data-form="join" data-id="' + id + '"><input class="pin-input" type="tel" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="PIN 4자리" value="' + esc(draft) + '">' +
         '<button type="submit" class="btn primary">입장</button><button type="button" class="btn" data-act="decline" data-id="' + id + '">거절</button></form></article>';
     }

@@ -378,12 +378,14 @@ function createApp(opts = {}) {
     m.growthLog = null;
   }
 
+  // 신청만 하고 아직 시작하지 않은 대결(입장 대기, 또는 입장했지만 시작 버튼을 안 누른 경기). 스테이지·연습·랭크 봇 경기는 만들 때 바로 시작돼요.
+  const notStarted = (m) => !m.sim && !m.stage && (m.status === 'waiting' || (m.status === 'playing' && m.kind === 'volley'));
   // 만료된 경기를 정리합니다. 요청이 올 때마다 가볍게 실행합니다.
   function sweep() {
     const t = now();
     let changed = false;
     for (const m of db.matches) {
-      if (m.status === 'waiting' && t - m.createdAt > cfg.WAITING_TTL_MS) { m.status = 'expired'; changed = true; }
+      if (notStarted(m) && t - m.createdAt > cfg.MATCH_START_TTL_MS) { m.status = 'cancelled'; m.cancelReason = 'timeout'; changed = true; } // (12/17 Song) 신청 뒤 1분 안에 시작 안 하면 자동 취소
       else if (m.status === 'playing' && m.sim) {
         // 시뮬레이션 경기: 끝나는 시각이 되면 결과를 확정합니다(점수는 이때 반영).
         if (t >= m.sim.endsAt) {
@@ -474,7 +476,7 @@ function createApp(opts = {}) {
       id: m.id, role, status: m.status, otherId, otherName: nameOf(otherId),
       createdAt: m.createdAt, joinedAt: m.joinedAt || null,
       kind: kindOf(m), practice: m.practice || null, rbot: m.rbot || null, stage: m.stage || null,
-      expiresAt: m.status === 'waiting' ? m.createdAt + cfg.WAITING_TTL_MS : m.sim ? m.sim.endsAt : (m.joinedAt || m.createdAt) + cfg.PLAYING_TTL_MS,
+      expiresAt: notStarted(m) ? m.createdAt + cfg.MATCH_START_TTL_MS : m.status === 'waiting' ? m.createdAt + cfg.WAITING_TTL_MS : m.sim ? m.sim.endsAt : (m.joinedAt || m.createdAt) + cfg.PLAYING_TTL_MS,
       // 승자는 경기가 끝나기 전에는 내려 주지 않습니다.
       sim: m.sim ? { startAt: m.sim.startAt, endsAt: m.sim.endsAt, durationMs: m.sim.durationMs } : null,
       youAre: role === 'starter' ? 'BLUE' : 'RED',

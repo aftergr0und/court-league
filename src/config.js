@@ -48,7 +48,8 @@ module.exports = {
   LOGIN_PIN_DIGITS: 4,
   LOGIN_PIN_MAX_ATTEMPTS: 10, // 이 횟수만큼 틀리면 잠시 잠깁니다(계정은 그대로 남아요).
   LOGIN_PIN_LOCK_MS: 10 * 60 * 1000,
-  WAITING_TTL_MS: DAY, // 상대가 입장하지 않으면 이 시간 뒤 만료
+  WAITING_TTL_MS: DAY, // (예전 값) 입장 대기 만료 — 지금은 MATCH_START_TTL_MS가 먼저 적용돼요
+  MATCH_START_TTL_MS: 60 * 1000, // (12/17 Song) 경기 신청 뒤 1분 안에 경기가 시작되지 않으면(입장·시작 전) 자동 취소
   PLAYING_TTL_MS: 12 * HOUR, // 결과를 입력하지 않으면 이 시간 뒤 만료(점수 반영 없음)
   SIM_START_DELAY_MS: 6000, // '경기 시작'을 누르고 이만큼 뒤에 경기가 시작됩니다(카운트다운). 모두가 같은 시각에 봅니다.
   MAX_OPEN_MATCHES: 5, // 한 사람이 동시에 시작해 둘 수 있는 경기 수

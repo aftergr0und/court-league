@@ -164,9 +164,10 @@ test('PIN을 5번 틀리면 경기가 취소된다', async () => {
   } finally { await t.close(); }
 });
 
-test('만료: 입장하지 않은 신청과 결과를 안 넣은 경기는 점수 없이 닫힌다', async () => {
+test('자동 취소(12/17): 신청 뒤 1분 안에 시작하지 않은 경기(입장 대기·입장 후 시작 전)는 점수 없이 취소된다', async () => {
   const t = await boot();
   try {
+    t.state.manual = false; // 배구 경기 흐름
     const admin = await t.adminLogin();
     const A = await t.addPlayer(admin, '에이');
     const B = await t.addPlayer(admin, '비');
@@ -174,14 +175,16 @@ test('만료: 입장하지 않은 신청과 결과를 안 넣은 경기는 점�
     const ta = await t.login(A), tb = await t.login(B);
     const m1 = (await t.call('POST', '/api/matches', { token: ta, body: { opponentId: B.id } })).json.match;
     const m2 = (await t.call('POST', '/api/matches', { token: ta, body: { opponentId: C.id } })).json.match;
-    await t.call('POST', `/api/matches/${m1.id}/join`, { token: tb, body: { pin: m1.pin } });
-    t.clock.t += cfg.PLAYING_TTL_MS + 1000;
+    assert.equal(m2.expiresAt, m2.createdAt + cfg.MATCH_START_TTL_MS, '남은 시간 표시용 만료 시각');
+    await t.call('POST', `/api/matches/${m1.id}/join`, { token: tb, body: { pin: m1.pin } }); // 입장만 하고 시작 버튼은 안 눌러요
+    t.clock.t += cfg.MATCH_START_TTL_MS - 1000;
     let meA = (await t.call('GET', '/api/me', { token: ta })).json;
-    assert.deepEqual(meA.open.map((o) => o.id), [m2.id], '진행 중이던 경기만 먼저 만료, 입장 대기는 더 오래 유지');
-    t.clock.t += cfg.WAITING_TTL_MS;
+    assert.equal(meA.open.length, 2, '1분이 지나기 전에는 그대로');
+    t.clock.t += 2000;
     meA = (await t.call('GET', '/api/me', { token: ta })).json;
-    assert.equal(meA.open.length, 0, '입장 대기 경기도 만료');
-    assert.equal((await t.call('POST', `/api/matches/${m1.id}/result`, { token: ta, body: { winnerId: A.id } })).status, 409);
+    assert.equal(meA.open.length, 0, '1분이 지나면 둘 다 자동 취소');
+    assert.equal((await t.call('POST', `/api/matches/${m2.id}/join`, { token: (await t.login(C)) , body: { pin: m2.pin } })).status, 409, '취소된 신청에는 입장 불가');
+    assert.equal((await t.call('POST', `/api/matches/${m1.id}/start`, { token: ta })).status >= 400, true, '취소된 경기는 시작 불가');
     const s = (await t.call('GET', '/api/state')).json;
     assert.ok(s.ranking.every((r) => r.rating === cfg.START_RATING));
   } finally { await t.close(); }
