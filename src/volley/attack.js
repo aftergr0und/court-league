@@ -387,7 +387,7 @@ function spike(ctx, team, tossInfo, anchorMs) {
   if (gw) { shot.dmg *= gWin ? gw : traitOf(ctx, tossInfo.setter, 'gambleLose') || 1; shot.dmgBonus = shot.dmg - shot.baseDmg; shot.gamble = gWin ? 'win' : 'lose'; }
   if (tossInfo.tempoShift) shot.tempoShift = true; // v26 템포 체인저: 템포가 바뀐 공격
   const fishOn = ctx.deepsea && kind === 'spike' ? deepsea.fishOn(ctx, team) : null; // v28 샤크: 물고기가 붙은 공은 블로킹을 뚫어요(12/17 Song)
-  if (fishOn) { shot.blockMul = 0; shot.fishPierce = true; }
+  if (fishOn === 'whiteshark') { shot.blockMul = 0; shot.fishPierce = true; } // (12/17 Song) 블로킹 관통은 백상아리일 때만
 
   const text = typeKey === 'feint' ? '강타 자세에서 살짝 떨어뜨리는 페인트를' : typeKey === 'spike_quick' ? '속공 스파이크를' : typeKey === 'spike_strong' ? '강력한 스파이크를' : typeKey === 'free' ? '가볍게 넘기는 공을' : '스파이크를';
   const touch = { type: 'touch', t: shot.tMs, p: atker.id, action: kind, strong: typeKey === 'spike_strong' };

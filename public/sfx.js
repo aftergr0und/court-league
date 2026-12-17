@@ -840,6 +840,7 @@
   };
   S.dsPierce = function (t) { // 블로킹 관통 히트스탑 순간: 물 칼날이 벽에 박히는 '쉭-챙'(풀릴 때 dsPierceGo가 부서지는 소리)
     cSweep(t - 0.05, 0.22, 1200, 9000, 0.22, 3, 'bandpass', 0.9); smp(t, 'shatter', 0.45, 1.3, { wet: 0.5 }); zing(t, 5200, 0.12); dsSplash(t + 0.01, 0.5);
+    dsChomp(t + 0.2, 0.55); dsChomp(t + 0.26, 0.4); // (12/17) 백상아리가 블로킹을 물어뜯는 '콰직'
   };
   S.dsPierceGo = function (t) { kick(t, 1); smp(t, 'shatter', 0.8, 1.1, { wet: 0.6 }); cSweep(t, 0.5, 9000, 900, 0.32, 1, 'highpass', 0.05); cTone(t, 'sine', 120, 40, 0.5, 0.6, 0.003, 0.2); dsSplash(t + 0.02, 0.7); for (var i = 0; i < 6; i++) cBell(t + 0.03 + i * 0.03, N[Math.min(10, 4 + i)], 0.05, 0.7); };
   S.dsWhaleRise = function (t) { // 향유고래가 솟아요: 깊은 물속 굉음 + 고래 울음 + 솟구치는 물기둥

@@ -40,7 +40,7 @@
         else if (e.phase === 'whale') O.whales.push({ t: e.t, team: e.team, pid: e.pid, x0: e.x0, x1: e.x1, landMs: e.landMs || 2400, seed: (e.t | 0) % 6151 });
         else if (e.phase === 'sand') O.sand.push({ t: e.t, side: e.side, x: e.x, r: e.r || 2, until: e.until, seed: (e.t | 0) % 5113 });
         else if (e.phase === 'tsunami') O.waves.push({ t: e.t, team: e.team, x0: e.x0, x1: e.x1, speed: e.speed || 2.6, until: e.until, seed: (e.t | 0) % 4027 });
-        else if (e.phase === 'pierce') O.pierce.push({ t: e.t, tc: e.t, y: e.y, fish: lastFish || 'piranha', p: e.p }); // (12/17 Song) 블로커가 실제로 막으러 뛰었을 때만
+        else if (e.phase === 'pierce') { O.pierce.push({ t: e.t, tc: e.t, y: e.y, fish: 'whiteshark', p: e.p }); O.clears.push(e.t + 1); } // (12/17 Song) 블로커가 실제로 막으러 뛰었을 때만
         else if (e.phase === 'tsunami_hit') O.splashes.push({ t: e.t, pid: e.pid, heal: e.heal != null, seed: (e.t | 0) % 3001 });
       } else if (e.type === 'skill' && e.key === 'tidal_ex') {
         if (e.phase === 'use') O.tidal.push({ t: e.t, pid: e.pid, until: e.t + 10000 });
@@ -448,7 +448,10 @@
         for (var j = 1; j <= 4; j++) { px = x + Math.cos(ca + (rnd(i * 7 + j) - 0.5) * 0.6) * len * j / 4 * 0.35; py = y + Math.sin(ca + (rnd(i * 5 + j) - 0.5) * 0.6) * len * j / 4; c.lineTo(px, py); } c.stroke(); }
       c.restore();
       // 공을 문 물고기 지느러미가 벽을 가르는 빛
-      c.save(); c.globalCompositeOperation = 'lighter'; taper(c, x - dx * s * 1.6, y, x + dx * s * 0.4, y, s * 0.02, s * 0.22, col, 0.9 * pop); c.restore();
+      // (12/17 Song) 백상아리가 이빨로 블로킹을 물어뜯어요: 거대 턱이 크게 벌어졌다가 블록 손 위에서 콰직 닫혀요
+      var snap = easeOut(clamp((a - 40) / 200, 0, 1)), jx = x - dx * s * 0.75 + dx * s * 0.55 * snap, shk = a > 240 ? Math.sin(a / 14) * s * 0.03 : 0;
+      jaws(c, jx + shk, y, s * 1.5, 1 - snap, dx > 0 ? 0 : Math.PI, '#E9FFFF', pop);
+      if (snap > 0.9) { c.save(); c.globalCompositeOperation = 'lighter'; for (i = 0; i < 12; i++) { var ta = rnd(o.seed + i * 9) * 6.283, tl = s * (0.5 + 1.4 * rnd(i + 5)) * clamp((a - 200) / 80, 0, 1); taper(c, x + Math.cos(ta) * s * 0.3, y + Math.sin(ta) * s * 0.3, x + Math.cos(ta) * tl, y + Math.sin(ta) * tl, s * 0.05, 0.5, i % 2 ? '#FF5A5A' : '#FFFFFF', 0.9); } glow(c, x, y, s * 1.0, '#FF4655', 0.45 * clamp((a - 200) / 80, 0, 1)); c.restore(); }
       if (A.hold) return;
     }
     // ② 풀린 뒤: 블록 벽 파편·물 충격파·관통 궤적·글자
@@ -459,6 +462,12 @@
     if (d < 360) spark4(c, x, y, s * 1.6 * (1 - d / 360), '#FFFFFF', 1 - d / 360);
     for (i = 0; i < 16; i++) { var la = (rnd(o.seed + i) - 0.5) * 0.7, ll = s * (1.5 + 3 * rnd(i + 2)) * easeOut(clamp(d / 260, 0, 1)), ly = y + (rnd(i + 7) - 0.5) * s * 0.8; taper(c, x + dx * ll * Math.cos(la), ly + ll * Math.sin(la) * 0.3, x, ly, s * 0.05, 0.5, '#E9FFFF', 0.7 * (1 - smooth(d / 420))); }
     c.restore();
+    // 백상아리 소멸: 닫힌 턱이 부서져 물방울·거품으로 흩어져요(상대에게 옮겨 붙지 않고 여기서 끝)
+    if (d < 700) {
+      var jf = 1 - smooth((d - 120) / 220); if (jf > 0.01) jaws(c, x - dx * s * 0.2, y, s * 1.5 * (1 + 0.25 * easeOut(clamp(d / 200, 0, 1))), 0, dx > 0 ? 0 : Math.PI, '#E9FFFF', jf);
+      c.save(); for (i = 0; i < 46; i++) { var dsp = s * (2.5 + 5 * rnd(o.seed + i * 5)), dan = (rnd(o.seed + i * 3) - 0.5) * Math.PI * 1.6; drop(c, x, y, dan + (dx > 0 ? 0 : Math.PI), dsp, Math.max(0, d - 80) / 1000, s, g, Math.max(1, s * (0.04 + 0.06 * rnd(i + 8))), i % 3 ? SEA.foam : '#B9E4EE', 1 - smooth((d - 120) / 580)); } c.restore();
+      c.save(); c.globalCompositeOperation = 'lighter'; for (i = 0; i < 10; i++) { var bq = clamp((d - 60 - i * 25) / 500, 0, 1); if (bq > 0 && bq < 1) { c.strokeStyle = colorA('#E9FFFF', 0.8 * (1 - bq)); c.lineWidth = Math.max(1, s * 0.03); c.beginPath(); c.arc(x + (rnd(i + o.seed) - 0.5) * s * 2.2 * bq + dx * s * 0.6 * bq, y - bq * s * 1.6 + (rnd(i + 4) - 0.5) * s * 0.8, s * (0.1 + 0.16 * rnd(i + 9)), 0, 6.283); c.stroke(); } } c.restore();
+    }
     // 부서진 블록 벽 조각(유리처럼 반짝이며 공 방향으로 날아가 떨어져요)
     c.save();
     for (i = 0; i < 22; i++) {

@@ -43,7 +43,10 @@ function tryBlock(ctx, defTeam, shot) {
     const bw0 = skills.win(ctx, blocker, tMs); if (bw0 && bw0.wBlockMul) pc *= bw0.wBlockMul;
     const sbm0 = shot.by ? traitOf(ctx, shot.by, 'spikeBlockMul') : null; if (sbm0 != null) pc *= sbm0;
     const h = Math.sin(Math.round(tMs) * 12.9898 + 78.233) * 43758.5453, roll = h - Math.floor(h);
-    if (roll < pc) ctx.emit({ type: 'deepsea', phase: 'pierce', t: Math.round(tMs), p: blocker.id, team: defTeam, y: Math.round(y * 100) / 100 });
+    if (roll < pc) { // 관통: 백상아리는 블로킹을 물어뜯고 사라져요(상대에게 옮겨 붙지 않아요)
+      ctx.emit({ type: 'deepsea', phase: 'pierce', t: Math.round(tMs), p: blocker.id, team: defTeam, y: Math.round(y * 100) / 100 });
+      if (ctx.deepsea) ctx.deepsea.fish = null;
+    }
     return null;
   }
   let chance = lerp(B.chance[0], B.chance[1], fs('defense'));
