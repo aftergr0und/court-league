@@ -1061,7 +1061,7 @@
     var craft = m.shark || {}, short = Object.keys(recipe).some(function (k) { return (Number(mats[k]) || 0) < recipe[k]; });
     var craftBtn = craft.crafted ? '<button class="btn small" disabled>조합 완료</button>' : '<button class="btn small primary" data-act="snack-craft"' + (short ? ' disabled' : '') + '>조합하기</button>';
     var shark = craft.athlete || {};
-    var panel = '<section class="ds-craft"><div class="ds-shark"><span class="ds-shark-mark" aria-hidden="true">🦈</span><div><b>' + esc(shark.name || '샤크') + '</b><span>' + gradeBadge('S+') + ' 리베로 · Lv ' + (shark.level || 30) + '</span><small>심해 포식자 · 방어 +20, 스피드 +25 · 서브·스파이크 리시브에 성공하면 50% 확률로 바다 생물이 공에 붙고, 그 리시브의 데미지는 60% 줄어요(쿨타임 30초).</small></div></div><ul class="ds-recipe">' + recipeHtml + '</ul><div class="arow"><span class="muted grow">' + (short ? '재료를 더 모아 주세요.' : '재료를 모두 모았어요.') + '</span>' + craftBtn + '</div></section>';
+    var panel = '<section class="ds-craft"><div class="ds-shark"><span class="ds-shark-mark" aria-hidden="true">🦈</span><div><b>' + esc(shark.name || '샤크') + '</b><span>' + gradeBadge('S+') + ' 리베로 · Lv ' + (shark.level || 30) + '</span><small>심해 포식자 · 방어 +20, 스피드 +25 · 서브·스파이크 리시브에 성공하면 65% 확률로 바다 생물이 공에 붙고, 그 리시브의 데미지는 60% 줄어요(쿨타임 30초).</small></div></div><ul class="ds-recipe">' + recipeHtml + '</ul><div class="arow"><span class="muted grow">' + (short ? '재료를 더 모아 주세요.' : '재료를 모두 모았어요.') + '</span>' + craftBtn + '</div></section>';
     var scene = '<div class="bs-scene" aria-hidden="true"><i class="bs-sun"></i><i class="bs-gull g1"></i><i class="bs-gull g2"></i>' +
       '<svg class="bs-palm" viewBox="0 0 60 90"><path d="M30 88 C31 66 33 46 29 30" stroke="#6B4524" stroke-width="4" fill="none" stroke-linecap="round"/>' +
       '<path d="M29 30 C18 20 6 22 0 30 C10 26 20 27 29 32Z M29 30 C38 18 52 18 60 26 C50 24 40 26 30 32Z M29 30 C24 16 14 8 6 8 C16 12 24 20 28 31Z M29 30 C34 14 44 6 54 6 C44 12 36 20 30 31Z" fill="#1F7A55"/></svg>' +
@@ -1503,7 +1503,7 @@ function loadTraits() {
       sect('코스믹 리그 S급 · 우주 정거장 한정', state.codex.cosmic || [], '우주 정거장에서만 파는 한정 선수예요. 코스믹 리그가 열린 동안만 영입할 수 있어요.') +
       '<h2 class="cx-league-h ds">🌊 심해 리그 선수</h2>' +
       sect('심해 리그 S급 · 매점 한정', state.codex.deepsea || [], '심해 리그 매점에서만 영입할 수 있는 S급 선수예요.') +
-      sect('S+ 리베로 샤크', sharkPlus, '심해 리그 7~10단계에서 산호 조각 13·흑진주 10·심해 비늘 8·샤크 이빨 8개를 모아 매점에서 조합해요. 7~9단계는 이기면 1개, 10단계(보스 샤크)는 이기면 3개, 져도 5점 이상 따면 1개를 얻어요. 리시브할 때 50% 확률(쿨타임 30초)로 공에 물고기를 붙여요: 피라냐·백상아리·거대 오징어는 스파이크를 받은 상대에게 출혈(체력이 계속 줄어요)과 리시브 약화를 걸어요. 백상아리가 붙은 공은 블로킹을 이빨로 물어뜯으며 뚫고, 그때 백상아리는 사라져요. 향유고래는 공과 함께 상대 코트로 날아가 득점해요. 서브와 스파이크 리시브 모두에서 발동하고, 발동한 리시브는 받는 데미지가 60% 줄어요. 빠른 공을 받을수록 더 센 물고기가 나와요.') + '</section>';
+      sect('S+ 리베로 샤크', sharkPlus, '심해 리그 7~10단계에서 산호 조각 13·흑진주 10·심해 비늘 8·샤크 이빨 8개를 모아 매점에서 조합해요. 7~9단계는 이기면 1개, 10단계(보스 샤크)는 이기면 3개, 져도 5점 이상 따면 1개를 얻어요. 리시브할 때 65% 확률(쿨타임 30초)로 공에 물고기를 붙여요: 피라냐·백상아리·거대 오징어는 스파이크를 받은 상대에게 출혈(체력이 계속 줄어요)과 리시브 약화를 걸어요. 백상아리가 붙은 공은 블로킹을 이빨로 물어뜯으며 뚫고, 그때 백상아리는 사라져요. 향유고래는 공과 함께 상대 코트로 날아가 득점해요. 서브와 스파이크 리시브 모두에서 발동하고, 발동한 리시브는 받는 데미지가 60% 줄어요. 빠른 공을 받을수록 더 센 물고기가 나와요.') + '</section>';
   }
   function renderTraits() {
     if (state.codexTab === 'players') return renderPlayerCodex();
