@@ -190,6 +190,7 @@ bronze `#B8733F` · silver `#8C99A6` · gold `#D9A520` · platinum `#22B3A6` · 
 | 패치 내역 | `.patch-h`, `.card.patch-card`(`.patch-top`) |
 | 관리자 | `.alist`, `.arow`, `.practice-row`, `.roster-grid` (기능 위주, 꾸밈 최소) |
 | 심해 이벤트 | `.ds-inventory`(보유/필요 재료), `.ds-recipe`(조합 재료와 획득처), `.event-fold`(기간 전·종료 이벤트 접기) |
+| 매점(바닷가 상점) | `.beach-shop`(크림·모래 바탕), `.bs-awning`(빨강·흰 줄무늬 차양), `.bs-scene`(해·갈매기·야자수·파도·모래), `.bs-sign`(나무 간판), `.bs-shelf`(나무 선반 진열대) |
 
 ### 5.4 경기 중계(아레나) `#watch`
 `.arena`(어두운 방송 화면) 구성:

@@ -1223,3 +1223,58 @@ body.sheet-open { overflow: hidden; }
 @media (max-width: 560px) { .ds-recipe { grid-template-columns: 1fr; } .ds-inventory { align-items: flex-start; } }
 @media (prefers-color-scheme: dark) { .event-fold { background: var(--surface); } .cx-league-h.ds { color: #8ED8DB; } .tr-theme.deepsea h3 { color: #8ED8DB; } }
 @media (prefers-reduced-motion: reduce) { .ds-league *, .ds-market * { scroll-behavior: auto !important; } }
+
+/* ---------- (12/17 Song) 매점: 바닷가 상점 ---------- */
+.beach-shop { --dk-ink: #3A2A16; --dk-mute: #7A6446; padding-top: 0; border: 1px solid #C99B5E; color: #3A2A16;
+  background: linear-gradient(180deg, #F7E7C4 0%, #EFD6A4 100%); box-shadow: 0 10px 24px rgba(91,60,24,.18); }
+.beach-shop .bs-awning { height: 26px; margin: 0 -16px 0; position: relative;
+  background: repeating-linear-gradient(90deg, #E2574C 0 28px, #FFF7EA 28px 56px); }
+.beach-shop .bs-awning::after { content: ""; position: absolute; left: 0; right: 0; bottom: -11px; height: 12px;
+  background: radial-gradient(circle at 14px 0, #E2574C 13px, transparent 14px) 0 0 / 56px 12px repeat-x,
+              radial-gradient(circle at 42px 0, #FFF7EA 13px, transparent 14px) 0 0 / 56px 12px repeat-x; }
+.beach-shop .dk-hero { position: relative; overflow: hidden; margin: 0 -16px 12px; padding: 30px 16px 54px; border-bottom: 0;
+  background: linear-gradient(180deg, #7FD3EA 0%, #B7E8F2 55%, #E8F7F5 100%); }
+.bs-scene { position: absolute; inset: 0; pointer-events: none; }
+.bs-sun { position: absolute; top: 18px; right: 22%; width: 46px; height: 46px; border-radius: 50%;
+  background: radial-gradient(circle, #FFF6C8 0 45%, #FFD66B 70%, rgba(255,214,107,0) 72%); box-shadow: 0 0 34px 10px rgba(255,220,120,.55); }
+.bs-gull { position: absolute; width: 18px; height: 7px; border-top: 2px solid #35505A; border-radius: 50% 50% 0 0; animation: bs-gull 9s ease-in-out infinite; }
+.bs-gull::after { content: ""; position: absolute; left: 8px; top: -2px; width: 18px; height: 7px; border-top: 2px solid #35505A; border-radius: 50% 50% 0 0; }
+.bs-gull.g1 { top: 26px; left: 52%; } .bs-gull.g2 { top: 44px; left: 62%; transform: scale(.75); animation-delay: -4s; }
+.bs-palm { position: absolute; right: 4%; bottom: 10px; width: 74px; height: 110px; transform-origin: 50% 100%; animation: bs-sway 6s ease-in-out infinite; }
+.bs-sea { position: absolute; left: 0; right: 0; bottom: 22px; height: 30px;
+  background: linear-gradient(180deg, #2E9CC0, #46B9D3); }
+.bs-sea::before, .bs-sea::after { content: ""; position: absolute; left: -40px; right: -40px; height: 10px;
+  background: radial-gradient(ellipse 20px 6px at 20px 10px, #E9FBFB 60%, transparent 62%) 0 0 / 40px 10px repeat-x; animation: bs-wave 4s linear infinite; }
+.bs-sea::before { top: -6px; opacity: .9; } .bs-sea::after { top: 10px; opacity: .55; animation-duration: 6s; animation-direction: reverse; }
+.bs-sand { position: absolute; left: 0; right: 0; bottom: 0; height: 26px; background: linear-gradient(180deg, #F3DDAA, #E6C88A);
+  box-shadow: inset 0 3px 0 rgba(255,255,255,.55); }
+.beach-shop .dk-kick { position: relative; }
+.beach-shop .dk-badge { color: #fff; background: #E2574C; letter-spacing: .14em; }
+.beach-shop .dk-period { color: #20586A; font-weight: 700; }
+.beach-shop .dk-title { position: relative; margin: 6px 0 4px; text-shadow: none; }
+.bs-sign { display: inline-block; padding: 4px 18px 6px; border-radius: 8px; color: #FFF6E2; letter-spacing: .14em; transform: rotate(-2deg);
+  background: repeating-linear-gradient(0deg, #9A6436 0 7px, #8A5A31 7px 9px); border: 3px solid #6B4524;
+  box-shadow: 0 4px 0 #5A3A1E, 0 8px 14px rgba(60,36,12,.3); text-shadow: 0 2px 0 #5A3A1E; }
+.beach-shop .dk-sub { position: relative; max-width: 30em; color: #1E4E5E; font-weight: 600; }
+/* 진열대: 크림색 종이 카드 + 나무 선반 */
+.beach-shop .bs-shelf { padding: 4px 2px 14px; border-bottom: 10px solid #A8723F; box-shadow: 0 6px 0 -2px #7E5330; border-radius: 0 0 4px 4px; }
+.beach-shop .dkm-card { background: #FFFBF1; border: 1px solid #E2C796; color: #3A2A16; box-shadow: 0 3px 0 #E2C796, 0 8px 16px rgba(120,84,40,.12); }
+.beach-shop .dkm-card::after { background: linear-gradient(90deg, transparent, rgba(255,255,255,.5), transparent); }
+.beach-shop .dkm-card .nm { color: #2A1E10; }
+.beach-shop .dkm-card .mk-meta, .beach-shop .dkm-card .mk-story, .beach-shop .dkm-card .dkm-hp, .beach-shop .dkm-card .muted { color: #7A6446; }
+.beach-shop .dkm-price { color: #C0392B; } .beach-shop .dkm-price small { color: #7A6446; }
+.beach-shop .dkm-lim { color: #fff; background: #2E9CC0; letter-spacing: .08em; }
+.beach-shop .dkm-card .btn.primary, .beach-shop .btn.primary { background: #E2574C; color: #fff; border: 0; }
+.beach-shop .dkm-card .btn.primary.arm { background: #B8322A; box-shadow: 0 0 12px rgba(226,87,76,.5); }
+.beach-shop .btn:not(.primary) { background: #F1E2C2; color: #6B4F2C; border: 1px solid #D9BC86; }
+/* 샤크 조합대: 젖은 모래 위 나무 상자 */
+.beach-shop .ds-craft { background: repeating-linear-gradient(0deg, #FCEFD0 0 22px, #F6E4BE 22px 24px); border: 2px solid #C99B5E; color: #3A2A16; }
+.beach-shop .ds-shark { border-bottom-color: rgba(122,100,70,.25); }
+.beach-shop .ds-shark-mark { background: #2E9CC0; box-shadow: 0 0 0 3px #FFFBF1, 0 0 0 5px #2E9CC0; }
+.beach-shop .ds-shark > div > span, .beach-shop .ds-shark small, .beach-shop .ds-recipe li small { color: #7A6446; }
+.beach-shop .ds-recipe li { background: #FFFBF1; border: 1px dashed #D9BC86; color: #3A2A16; }
+.beach-shop .ds-count { color: #20586A; }
+@keyframes bs-wave { from { transform: translateX(0); } to { transform: translateX(40px); } }
+@keyframes bs-sway { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(3deg); } }
+@keyframes bs-gull { 0%, 100% { translate: 0 0; } 50% { translate: 26px -6px; } }
+@media (prefers-reduced-motion: reduce) { .bs-sea::before, .bs-sea::after, .bs-palm, .bs-gull { animation: none; } }
