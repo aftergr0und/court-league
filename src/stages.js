@@ -17,9 +17,9 @@ const isStageBotId = (id) => typeof id === 'string' && id.startsWith(STAGE_PREFI
 
 // 장(챕터). points: 이 장의 일반 스테이지는 몇 점 내기인지(12/12 Song 요청 '낮은 티어는 5점 내기', 보스는 기본 10점 그대로). 없으면 기본 규칙.
 // reward: 첫 클리어 기본 보상(장 안에서 뒤로 갈수록 최대 +60%, 보스는 ×1.5).
-const COSMIC_UNTIL = Date.UTC(2026, 11, 18, 16, 0, 0); // 12/19(토) 01:00 KST 코스믹 리그·우주 정거장 종료 (12/17 Song 요청)
-const DEEPSEA_FROM = COSMIC_UNTIL + 2 * 3600000; // 12/19(토) 03:00 KST 심해 리그·매점 오픈
-const DEEPSEA_UNTIL = DEEPSEA_FROM + 3.5 * 86400000; // 3일 12시간 뒤 12/22(화) 15:00 KST 종료
+const COSMIC_UNTIL = Date.UTC(2026, 11, 18, 15, 0, 0); // 12/19(토) 00:00 KST 코스믹 리그·우주 정거장 종료 (12/18 Song 요청)
+const DEEPSEA_FROM = COSMIC_UNTIL; // 같은 시각에 심해 리그·매점 오픈
+const DEEPSEA_UNTIL = DEEPSEA_FROM + 3.5 * 86400000; // 3일 12시간 뒤 12/22(화) 12:00 KST 종료
 const DOKKAEBI_UNTIL = Date.UTC(2026, 11, 15, 12, 45, 0); // 도깨비 리그 끝: 12/15 21:45 (한국 시간). (12/15) 도깨비 리그는 없앴지만 코스믹 리그 일정이 이 시각에 묶여 있어서 그대로 둬요.
 const CHAPTERS = [
   { id: 'bronze', name: '브론즈', tier: 'bronze', mode: 'branch', points: 5, desc: '한 팀을 이기면 여러 팀이 열려요. 마음에 드는 길로 가세요.', reward: { currency: 500, effort: 40 } },

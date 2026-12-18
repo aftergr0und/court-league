@@ -27,14 +27,14 @@ async function fixture(now) {
 async function close(f){await new Promise(r=>f.app.server.close(r));}
 
 test('심해 일정·기본 재료·챕터별 재료 설정', async()=>{
-  assert.equal(stages.COSMIC_UNTIL,stamp(19,1)); assert.equal(stages.DEEPSEA_FROM,stamp(19,3)); assert.equal(stages.DEEPSEA_UNTIL,stamp(22,15));
+  assert.equal(stages.COSMIC_UNTIL,stamp(19,0)); assert.equal(stages.DEEPSEA_FROM,stamp(19,0)); assert.equal(stages.DEEPSEA_UNTIL,stamp(22,12));
   assert.deepEqual(cfg.SNACK_BAR.recipe,{coral:13,pearl:10,scale:8,tooth:8});
   const f=await fixture(stamp(19,4)); try { const r=await f.call('GET','/api/snack-bar',{token:f.token});assert.deepEqual(r.json.mats,{coral:0,pearl:0,scale:0,tooth:0});assert.equal(r.json.period,'on');assert.equal(r.json.items.length,3);assert.equal(r.json.shark.athlete.name,'샤크');
     const stagesApi=(await f.call('GET','/api/stages',{token:f.token})).json;assert.deepEqual(stagesApi.deepsea.mats,{coral:0,pearl:0,scale:0,tooth:0});const ch=stagesApi.chapters.find(x=>x.id==='deepsea');assert.deepEqual(ch.stages.find(x=>x.id==='ds_angler').material,{key:'coral',name:'산호 조각',win:1,loss:0});assert.equal(ch.stages.find(x=>x.id==='ds_boss').rewardAthlete,null);
     const codex=(await f.call('GET','/api/codex')).json;assert.equal(codex.deepsea.length,3);assert.equal(codex.shark.traitKey,'shark');
     const cosmic=(await f.call('GET','/api/cosmic-market',{token:f.token})).json;assert.equal(cosmic.period,'closed');
   } finally {await close(f);}
-  const boundary=await fixture(stamp(19,1));try{const r=await boundary.call('GET','/api/cosmic-market',{token:boundary.token});assert.equal(r.json.period,'closed');}finally{await close(boundary);}
+  const boundary=await fixture(stamp(19,0));try{assert.equal((await boundary.call('GET','/api/snack-bar',{token:boundary.token})).json.period,'on');const r=await boundary.call('GET','/api/cosmic-market',{token:boundary.token});assert.equal(r.json.period,'closed');}finally{await close(boundary);}
 });
 
 test('매점 조합: 재료 부족, 성공 차감, 중복 방지, 기간 제한',async()=>{
@@ -44,7 +44,7 @@ test('매점 조합: 재료 부족, 성공 차감, 중복 방지, 기간 제한'
     f.player.deepsea.mats.tooth=8;r=await f.call('POST','/api/snack-bar/craft',{token:f.token,body:{}});assert.equal(r.status,200);assert.equal(r.json.athlete.level,30);assert.equal(f.app.store.data.athletes.find(a=>a.id===r.json.athlete.id).origin,'snack_craft');assert.equal(f.player.deepsea.mats.coral,0);
     r=await f.call('POST','/api/snack-bar/craft',{token:f.token,body:{}});assert.equal(r.json.code,'already_owned');
   }finally{await close(f);}
-  const early=await fixture(stamp(19,2));try{const r=await early.call('POST','/api/snack-bar/craft',{token:early.token,body:{}});assert.equal(r.json.code,'snack_market_soon');}finally{await close(early);}
+  const early=await fixture(stamp(18,23));try{const r=await early.call('POST','/api/snack-bar/craft',{token:early.token,body:{}});assert.equal(r.json.code,'snack_market_soon');}finally{await close(early);}
   const late=await fixture(stamp(22,16));try{const r=await late.call('POST','/api/snack-bar/craft',{token:late.token,body:{}});assert.equal(r.json.code,'snack_market_closed');}finally{await close(late);}
 });
 

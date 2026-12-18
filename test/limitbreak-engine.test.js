@@ -27,7 +27,8 @@ test('(a) 주 특성만 있는 로스터의 결과는 변경 전과 바이트 �
   // 12/14 메타 패치: 철벽 블록·캐논 EX·헌터 토스·철벽 디그·헌터 EX 수치가 바뀌어 액티브 해시만 다시 고정(패시브 해시는 그대로)
   // 12/16 캐논 EX 구속 ×1.9 → ×1.5, 쿨타임 16초 → 38초로 액티브 해시만 다시 고정
   // 12/16 철벽 블록 지속 9초 → 7초, 쿨타임 38초 → 48초로 액티브 해시만 다시 고정
-  const active = { 11: '888250a8dcc4d032', 222: '7dbdb550854f952e', 3333: '2c862869bad1a511' };
+  // 12/18 캐논 EX 캐논 샷 3번 → 2번으로 액티브 해시만 다시 고정
+  const active = { 11: '62c0bf82e057dc93', 222: '7999f75eab656276', 3333: '8ab75335ffd12ea5' };
   for (const seed of [11, 222, 3333]) {
     assert.equal(hash(run(seed, [T0, T1])), passive[seed], `passive seed ${seed}`);
     assert.equal(hash(run(seed, [A0, A1])), active[seed], `active seed ${seed}`);

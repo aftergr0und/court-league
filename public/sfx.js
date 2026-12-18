@@ -472,7 +472,7 @@
       smp(p, 'hit_spike', 0.95, 0.65, { punch: 1 }); smp(p, 'floor', 0.7, 0.7, { punch: 1 });
       noise(p, 0.5, 0.35, 'lowpass', 1800, 0.7, master); fizz(p + 0.03, 14, 0.18, 0.7, 700); bell(p + 0.05, N[5], 0.1, 1.2, 0.9);
     },
-    // 캐논 EX: 낮은 충전음이 차오르다 피크(약 0.52초)에서 대포 3연발 '쾅-쾅-쾅'
+    // 캐논 EX: 낮은 충전음이 차오르다 피크(약 0.52초)에서 대포 2연발 '쾅-쾅'
     cs_cannon: function (t) {
       duck(t);
       var o = ctx.createOscillator(), g = ctx.createGain(), fl = ctx.createBiquadFilter();
@@ -482,7 +482,7 @@
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.15, t + 0.46); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.56);
       o.connect(fl); fl.connect(g); out(g, 1, 0.3); o.start(t); o.stop(t + 0.6);
       airSwell(t, 0.5, 0.2);
-      [0, 1, 2].forEach(function (i) {
+      [0, 1].forEach(function (i) {
         var p = t + 0.52 + i * 0.21;
         kick(p, 1 - i * 0.08); kick(p + 0.01, 0.9, true); cleanBoom(p, 0.9 - i * 0.1, i === 0);
         smp(p, 'hit_spike', 0.8, 0.6 - i * 0.04, { punch: 1 }); noise(p, 0.3, 0.3, 'lowpass', 1600, 0.7, master);

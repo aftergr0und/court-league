@@ -1897,7 +1897,7 @@
         for (i = 0; i < 16; i++) { var f = rnd(i + 1), off = (rnd(i + 6) - 0.5) * S * 0.28 * f; glow(c, hx + tdx * tlen * f - tdy * off, hy + tdy * tlen * f + tdx * off, S * 0.04 * (1.2 - f), i % 3 ? pal.main : pal.hi, 0.9 * ta2 * (1 - f)); }
         glow(c, hx, hy, S * 0.7, pal.main, 0.85 * ta2); glow(c, hx, hy, S * 0.28, '#FFFFFF', ta2);
       }
-    } else if (key === 'cannon') { // 캐논 EX: 총구 불꽃 고리 + 충격 원뿔 + 묵직한 포탄 줄기, 3번 끊어 쏘는 3충전
+    } else if (key === 'cannon') { // 캐논 EX: 총구 불꽃 고리 + 충격 원뿔 + 묵직한 포탄 줄기, 2번 끊어 쏘는 2충전
       var mx = cx + dir * S * 0.46, my = cy + S * 0.02;
       if (layer === 0) {
         var cka = fa * smooth(v / 70) * (1 - 0.5 * q), cl = w * 1.1 * easeOut(v / 260), cwd = h * 0.34 * easeOut(v / 300), cxe = mx + dir * cl;
@@ -1914,12 +1914,12 @@
         }
         return;
       }
-      for (j = 0; j < 3; j++) { // 충전 점 3개가 차례로 켜져요
-        glow(c, cx + (j - 1) * S * 0.14, cy - S * 0.62, S * 0.055, j === 2 ? pal.hi : pal.acc, fa * (0.2 + 0.8 * smooth((v - j * 210) / 60)));
+      for (j = 0; j < 2; j++) { // 충전 점 2개가 차례로 켜져요
+        glow(c, cx + (j - 0.5) * S * 0.14, cy - S * 0.62, S * 0.055, j === 1 ? pal.hi : pal.acc, fa * (0.2 + 0.8 * smooth((v - j * 210) / 60)));
       }
-      for (j = 0; j < 3; j++) { // 3번의 발사 맥동
+      for (j = 0; j < 2; j++) { // 2번의 발사 맥동
         var pv = v - j * 210; if (pv < 0 || pv > 760) continue;
-        var pk = easeOut(pv / 420), pa = fa * (1 - clamp(pv / 520, 0, 1)), py = my + (j - 1) * S * 0.05;
+        var pk = easeOut(pv / 420), pa = fa * (1 - clamp(pv / 520, 0, 1)), py = my + (j - 0.5) * S * 0.05;
         glow(c, mx, py, S * (0.55 - 0.25 * pk), pal.main, 0.9 * pa);
         if (pa > 0.01) {
           c.strokeStyle = j % 2 ? pal.hi : pal.acc; c.lineWidth = 3 * (1 - pk) + 1; c.globalAlpha = pa;
@@ -2428,9 +2428,9 @@
     var en = SKILL_EN[k.key] || SKILL_EN[key] || '', ko = k.label || '', i, a, g;
     var pk = u - CS_PEAK, fd = smooth((u - CS_FADE) / 450), fa = 1 - fd; // 피크 이후 시간, 페이드 진행
     var peakE = smooth((u - 440) / 120) * (1 - smooth((u - 1180) / 320)); // 피크 강도(색보정·후광)
-    // ⓪ 타격 박자 화면 흔들림: 이미 그려진 코트를 몇 px 밀어 다시 찍어요(캐논은 3번 끊어서)
+    // ⓪ 타격 박자 화면 흔들림: 이미 그려진 코트를 몇 px 밀어 다시 찍어요(캐논은 2번 끊어서)
     var shA = 0, shk = CS_SHAKE[key] || 4;
-    if (pk >= 0 && pk < 700) { if (key === 'cannon') { for (i = 0; i < 3; i++) { var sv = pk - i * 210; if (sv >= 0 && sv < 170) shA = Math.max(shA, shk * (1 - sv / 170) * (1 - sv / 170)); } } else if (pk < 320) shA = shk * Math.pow(1 - pk / 320, 2); }
+    if (pk >= 0 && pk < 700) { if (key === 'cannon') { for (i = 0; i < 2; i++) { var sv = pk - i * 210; if (sv >= 0 && sv < 170) shA = Math.max(shA, shk * (1 - sv / 170) * (1 - sv / 170)); } } else if (pk < 320) shA = shk * Math.pow(1 - pk / 320, 2); }
     c.save(); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     if (shA > 0.3) { var fl2 = Math.floor(u / 30); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(this.canvas, Math.round((rnd(fl2) * 2 - 1) * shA * this.dpr), Math.round((rnd(fl2 + 7) * 2 - 1) * shA * this.dpr)); c.restore(); }
     // 제로 템포: 배경에서 색이 빠져요(채도 제거) — 시간이 멈춘 느낌

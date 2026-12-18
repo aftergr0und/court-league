@@ -81,7 +81,7 @@ test('v20: 액티브 발동 이벤트는 특성의 step이고, 첫 사용은 fir
   }
 });
 
-test('v20: 캐논 EX — 발동하면 다음 스파이크 3번이 캐논 샷(구속 빠름)', () => {
+test('v20: 캐논 EX — 발동하면 다음 스파이크 2번이 캐논 샷(구속 빠름)', () => {
   let shots = 0, fast = 0, plain = 0, uses = 0;
   for (const seed of SEEDS) {
     const r = run(seed, { WS: 'cannon' });

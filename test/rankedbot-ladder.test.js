@@ -104,7 +104,7 @@ test('사다리: 소개·선수 이름이 예전 특성 이름(철벽 돼요·�
 test('사다리: v22 승급 특성(철벽 블록·캐논 EX·헌터 토스·철벽 디그·헌터 EX) 팀은 점수에 맞게 낮은 레벨로 보정돼 있다', () => {
   const byId = (id) => bots.DEFS.find((d) => d.id === id);
   // 시뮬레이션 보정값: 4단계 특성 팀은 같은 점수대의 3단계 팀보다 레벨이 낮다
-  assert.ok(byId('rampart').level <= 18 && byId('aurora').level <= 27 && byId('crimson').level <= 26);
+  assert.ok(byId('rampart').level <= 18 && byId('aurora').level <= 28 && /* 12/18 캐논 샷 2번 너프 보정 */ byId('crimson').level <= 26);
   assert.equal(byId('rampart').members.S[1], 'wall');
   assert.equal(byId('rampart').members.L[1], 'iron_wall_dig');
   assert.equal(byId('aurora').members.WS[1], 'cannon');
