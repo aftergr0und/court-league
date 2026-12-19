@@ -1260,7 +1260,7 @@
   // 배경(화면 기준): 위에서 내려오는 조명, 좌우 스포트라이트, 아주 흐린 관중석 줄
   Renderer.prototype.drawArena = function () {
     var c = this.ctx, w = this.w, h = this.h;
-    if (this.replay.ocean && root.CourtOcean) { root.CourtOcean.arena(this); return; }
+    if (this.replay.ocean && this.replay.ocean.arena && root.CourtOcean) { root.CourtOcean.arena(this); return; }
     var g = c.createRadialGradient(w / 2, 0, 0, w / 2, 0, Math.max(w, h) * 0.95);
     g.addColorStop(0, '#1B2A4A'); g.addColorStop(0.6, '#0C1426'); g.addColorStop(1, '#070B14');
     c.fillStyle = g; c.fillRect(0, 0, w, h);

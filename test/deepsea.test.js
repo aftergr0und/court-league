@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const vm = require('node:vm');
 const stages = require('../src/stages');
 const volley = require('../src/volley');
 const cfg = require('../src/config');
@@ -73,8 +74,31 @@ test('v28 trait definitions and deterministic shark events',()=>{for(const k of 
 // ── v28 엔진 효과(12/17): 모래사장·쓰나미·타이달 디그EX·샤크 ──
 const T28 = volley.balance.traits;
 const R28 = () => ({ S: { defense: 130, speed: 180, attack: 130, penetration: 0 }, L: { defense: 180, speed: 130, attack: 60, penetration: 0, agility: 180 }, WS: { defense: 130, speed: 130, attack: 180, penetration: 3 } });
-const sim28 = (seed, traits) => volley.simulateMatch({ seed, rosters: [R28(), R28()], traits });
+const sim28 = (seed, traits, cfg) => volley.simulateMatch({ seed, rosters: [R28(), R28()], traits, cfg });
 const ds = (r, phase) => r.events.filter((e) => e.type === 'deepsea' && e.phase === phase);
+
+test('심해 특성 연출은 모든 경기에서, 바닷속 배경은 심해 경기에서만 적용된다', () => {
+  const ctx = vm.createContext({ Math, console, location: { search: '' } });
+  ctx.window = ctx;
+  for (const filename of ['court.js', 'cosmic-fx.js', 'cannon-fx.js', 'ocean-fx.js']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', filename), 'utf8'), ctx, { filename });
+  }
+  const replay = (match) => new ctx.CourtReplay.Replay(match.events);
+  const shark = replay(sim28(3, [{ L: 'shark' }, {}]));
+  assert.ok(shark.ocean?.procs.length);
+  assert.equal(shark.ocean.arena, false);
+  assert.ok(shark.cutscenes.some(c => c.key === 'shark_fish'));
+  assert.ok(shark.ocean.whales.length);
+  assert.ok(shark.cinePauses.some(p => p.oceanWhale));
+  assert.ok(shark.cosmicCues.some(c => c.fn === 'dsWhaleRise'));
+
+  for (const [pos, trait, list] of [['S', 'sand_set', 'sand'], ['WS', 'tsunami', 'waves'], ['L', 'tidal_ex', 'tidal']]) {
+    const rp = replay(sim28(1, [{ [pos]: trait }, {}]));
+    assert.ok(rp.ocean?.[list].length, trait);
+  }
+  assert.equal(replay(sim28(1, [{}, {}])).ocean, undefined);
+  assert.equal(replay(sim28(1, [{}, {}], { rules: { theme: 'deepsea' } })).ocean.arena, true);
+});
 
 test('샤크: 리시브 성공에서만 발동하고 발동 뒤 30초 쿨타임, 물고기는 우리 스파이크를 받은 상대에게 붙어 출혈을 준다', () => {
   let hits = 0, bleeds = 0, whales = 0;

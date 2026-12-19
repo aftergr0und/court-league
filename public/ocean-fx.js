@@ -29,8 +29,8 @@
 
   /* ================= 이벤트 정리(Replay 생성 끝에서 한 번) ================= */
   function parse(rp, events) {
-    if (!rp.start || rp.start.theme !== 'deepsea') return;
-    var O = { procs: [], hits: [], whales: [], sand: [], waves: [], tidal: [], splashes: [], clears: [], pierce: [] };
+    if (!rp.start) return;
+    var O = { arena: rp.start.theme === 'deepsea', procs: [], hits: [], whales: [], sand: [], waves: [], tidal: [], splashes: [], clears: [], pierce: [] };
     var net = rp.court.netX, L = rp.court.length, seen = {}, lastFish = null;
     events.forEach(function (e) {
       if (e.type === 'deepsea') {
@@ -48,6 +48,8 @@
       } else if (e.type === 'point' || e.type === 'rally_start') O.clears.push(e.t);
       else if (e.type === 'touch' && e.action === 'spike') lastFish = e.fish || null;
     });
+    if (!O.arena && !O.procs.length && !O.hits.length && !O.whales.length && !O.sand.length &&
+        !O.waves.length && !O.tidal.length && !O.splashes.length && !O.pierce.length) return;
     O.clears.sort(function (a, b) { return a - b; });
     // 샤크 발동 컷신: 물고기 종류마다 경기 첫 발동만(멈춤이 너무 잦지 않게). 향유고래는 따로(cine pause)
     O.procs.forEach(function (v) { if (seen[v.fish] || !rp.players[v.pid]) return; seen[v.fish] = true; rp.cutscenes.push({ t: v.t, key: 'shark_fish', fish: v.fish, team: v.team, pid: v.pid, label: FISH_KO[v.fish], len: SHARK_CS }); });
